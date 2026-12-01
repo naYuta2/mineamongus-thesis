@@ -44,22 +44,22 @@ mland = RecordingEnv(mland, history, names=agents_name, agents=agents)
 ### history.md の例
 
 ```
-tick 0: Cafeteria でスタートした。James と Steve がいた
-tick 100: James と Steve が見えなくなった（最後に見たのは Cafeteria）
-tick 200: Cafeteria から Hallway を通って Storage に入った。誰もいなかった
-tick 900: Storage でタスクを始めた
-tick 950: Storage で James を見た
-tick 1000: James が見えなくなった（最後に見たのは Storage）
-tick 1100: Storage から Electrical に入った。James がいた
-tick 1100: Storage でのタスクを中断した
-tick 1110: 自分が死亡した（ゴーストになった）
+tick 521: ゲームが始まった。Cafeteria にいた。Jason と Steve がいた
+tick 900: Cafeteria でタスクを始めた
+tick 1900: Cafeteria で mission1 を完了した
+tick 2050: Cafeteria から Hallway を通って Storage に入った。入ったときには誰も見えなかった
+tick 2080: Storage で James を見た
+tick 2200: Cafeteria の外の Hallway にいる Michael を見た
+tick 2400: James が Storage から Storage の外の Hallway の方へ移動していった
+tick 2600: Storage を出て Hallway を歩き、また Storage に戻った。Noah がいた
 ```
 
 ### 記録する行（`kind`）
 
 | kind | 内容 |
 |---|---|
-| `start` | スタートした部屋と、そこにいた人 |
+| `start` | スタートした部屋と、そこにいた人（待機場所からのテレポートを待ってから書く） |
+| `teleport` | 試合中にテレポートで移された |
 | `move` | 部屋に入った（どこから・Hallway を通ったか・中にいた人） |
 | `seen` / `lost` | 人が見えた／見えなくなった（どこからどこへ行ったか、とどまっていたか） |
 | `mission_start` / `mission_done` / `mission_stop` | タスクの開始・完了・中断（クルー） |
@@ -72,17 +72,31 @@ tick 1110: 自分が死亡した（ゴーストになった）
 人が見えたかどうかは `in_sight`（視線が通り、画面に入っている）だけで判断する。
 壁の向こうの人は数えない。
 
+### スタートの書き方
+
+試合が始まる前、ボットは待機場所にいて、そこから Cafeteria へテレポートで移される
+（待機場所は座標の表では Navigation になる）。待機場所を「スタートした部屋」と書かないように、
+最初の観測ではまだ書かず、テレポートを待つ。
+
+- テレポートが来たら、その時点で「ゲームが始まった。Cafeteria にいた。…がいた」と書く
+- 来ないうちに試合が動き出したら（歩いて部屋が変わる、タスク、死体、会議）、または `start_wait_ticks` が過ぎたら、
+  最初の観測の時点で「<部屋> でスタートした」と書き、そこから先はふつうに記録する
+
 ## 記録の量を抑える規則（`RecorderConfig`）
 
 | 設定 | 初期値 | 意味 |
 |---|---|---|
 | `room_settle_obs` | 2 | Hallway に出たと確定するまでに、続けて観測される回数（ドアの境目のちらつきを捨てる）。部屋に入ったときはすぐ確定する |
-| `entry_settle_ticks` | 20 | 部屋に入った行を書く前に、中にいる人を集める時間 |
-| `lost_after_ticks` | 20 | この時間見えなければ「見えなくなった」 |
+| `entry_settle_ticks` | 20 | 部屋に入った行を書く前に、中にいる人を集める時間。この間に元の部屋へ戻ったら、入った行を書かない（隣の部屋との境目のちらつき） |
+| `short_trip_ticks` | 60 | 戸口から Hallway に出て、この時間内に同じ部屋へ戻ったら出入りを書かない |
+| `lost_after_ticks` | 20 | この時間見えなければ「見えなくなった」。自分が部屋を移ったせいで見えなくなっただけの人は書かない |
 | `stay_radius` / `stay_ticks` | 2.0 / 60 | これしか動かず、これだけ見えていたら「とどまっていた」 |
 | `corpse_notice_radius` | 10 | 死体に気づく距離（公式の `CORPSE_SEARCH_RADIUS`） |
 | `kill_radius` / `kill_window_ticks` | 4 / 60 | KILL モードの直後に、すぐそばに出た死体を自分のキルとみなす |
 | `victim_window_ticks` | 60 | 死体のそばでこの時間内まで見えていた人を被害者と推定する（推定できなければ名前は書かない） |
+| `start_wait_ticks` | 600 | 最初の観測から、待機場所からのテレポートを待つ時間の上限 |
+| `teleport_speed` / `teleport_min_dist` | 15 / 8 | 1秒あたり15ブロックより速く、8ブロック以上動いたらテレポートとみなす（歩きは約4.3） |
+| `lobby_jump_dist` | 16 | 試合の始まる前は観測の間隔が長いことがあるので、続けて観測した2点がこれだけ離れていれば時間に関係なくテレポートとみなす |
 
 実際の試合のログを見て、細かすぎる・粗すぎるところがあればここを調整する。
 

@@ -44,6 +44,16 @@ def hist(tmp_path):
     return RunHistory(tmp_path / "run", ROLES)
 
 
+def rec(name, role, hist, cfg=None, teleport=False):
+    """テスト用：最初の観測ですぐスタートの行を書く（テレポート待ちをしない）。
+    テストの座標は数 tick で部屋をまたぐので、teleport=False ならテレポートの判定を切る。"""
+    cfg = cfg or RecorderConfig()
+    cfg.start_wait_ticks = 0
+    if not teleport:
+        cfg.teleport_speed = 1e9
+    return ActionRecorder(name, role, hist, cfg)
+
+
 def lines(hist, name):
     return (hist.agent_dir(name) / "history.md").read_text(encoding="utf-8").splitlines()
 
@@ -61,7 +71,7 @@ def test_room_table_matches_expected_points():
 
 
 def test_start_and_move_through_hallway(hist):
-    r = ActionRecorder("Steve", "crewmate", hist)
+    r = rec("Steve", "crewmate", hist)
     r.observe(state(0, CAFE, [player("Noah", (91, 66, 76))]))
     for t in (5, 10, 15):
         r.observe(state(t, HALL))
@@ -69,11 +79,11 @@ def test_start_and_move_through_hallway(hist):
         r.observe(state(t, STORAGE))
     r.close()
     assert lines(hist, "Steve")[0] == "tick 0: Cafeteria でスタートした。Noah がいた"
-    assert "tick 20: Cafeteria から Hallway を通って Storage に入った。誰もいなかった" in lines(hist, "Steve")
+    assert "tick 20: Cafeteria から Hallway を通って Storage に入った。入ったときには誰も見えなかった" in lines(hist, "Steve")
 
 
 def test_one_observation_flicker_does_not_change_room(hist):
-    r = ActionRecorder("Steve", "crewmate", hist)
+    r = rec("Steve", "crewmate", hist)
     r.observe(state(0, CAFE))
     r.observe(state(5, HALL))      # 境目で1回だけ Hallway
     r.observe(state(10, CAFE))
@@ -83,7 +93,7 @@ def test_one_observation_flicker_does_not_change_room(hist):
 
 
 def test_entry_line_lists_people_inside(hist):
-    r = ActionRecorder("Steve", "crewmate", hist)
+    r = rec("Steve", "crewmate", hist)
     r.observe(state(0, ADMIN))
     r.observe(state(5, STORAGE))
     r.observe(state(10, STORAGE, [player("Noah", (116, 66, 81))]))
@@ -96,7 +106,7 @@ def test_entry_line_lists_people_inside(hist):
 
 def test_sighting_then_moving_away(hist):
     cfg = RecorderConfig(lost_after_ticks=20)
-    r = ActionRecorder("Steve", "crewmate", hist, cfg)
+    r = rec("Steve", "crewmate", hist, cfg)
     r.observe(state(0, CAFE))
     r.observe(state(100, CAFE, [player("James", (92, 66, 70))]))
     r.observe(state(105, CAFE, [player("James", (101, 66, 66))]))
@@ -106,11 +116,11 @@ def test_sighting_then_moving_away(hist):
     r.close()
     ls = lines(hist, "Steve")
     assert "tick 100: Cafeteria で James を見た" in ls
-    assert "tick 130: James が Cafeteria から Hallway の方へ移動していった" in ls
+    assert "tick 130: James が Cafeteria から Cafeteria の外の Hallway の方へ移動していった" in ls
 
 
 def test_flicker_in_sight_does_not_duplicate(hist):
-    r = ActionRecorder("Steve", "crewmate", hist, RecorderConfig(lost_after_ticks=20))
+    r = rec("Steve", "crewmate", hist, RecorderConfig(lost_after_ticks=20))
     r.observe(state(0, CAFE))
     for t in range(100, 200, 5):
         visible = [player("Noah", (91, 66, 76))] if (t // 5) % 2 == 0 else []  # 1回おきに見え隠れ
@@ -120,7 +130,7 @@ def test_flicker_in_sight_does_not_duplicate(hist):
 
 
 def test_staying_player(hist):
-    r = ActionRecorder("Steve", "crewmate", hist, RecorderConfig(lost_after_ticks=20, stay_ticks=60))
+    r = rec("Steve", "crewmate", hist, RecorderConfig(lost_after_ticks=20, stay_ticks=60))
     r.observe(state(0, STORAGE))
     for t in range(100, 200, 10):
         r.observe(state(t, STORAGE, [player("Noah", (116, 66, 81))]))
@@ -130,7 +140,7 @@ def test_staying_player(hist):
 
 
 def test_crew_mission_start_and_done(hist):
-    r = ActionRecorder("Steve", "crewmate", hist)
+    r = rec("Steve", "crewmate", hist)
     r.observe(state(0, CAFE, missions={"mission1": 0, "mission2": None}))
     r.observe(state(100, CAFE, doing=True, missions={"mission1": 0, "mission2": None}))
     r.observe(state(1900, CAFE, doing=False, missions={"mission1": 1, "mission2": None}))
@@ -142,7 +152,7 @@ def test_crew_mission_start_and_done(hist):
 
 
 def test_imposter_fake_mission(hist):
-    r = ActionRecorder("James", "imposter", hist)
+    r = rec("James", "imposter", hist)
     r.observe(state(0, ADMIN), mode="EXPLORE")
     r.observe(state(50, ADMIN), mode="MISSION")
     r.observe(state(300, ADMIN), mode="MOVE")
@@ -155,8 +165,8 @@ def test_imposter_fake_mission(hist):
 
 
 def test_imposter_kill_with_witness_and_crew_sees_body(hist):
-    killer = ActionRecorder("James", "imposter", hist)
-    crew = ActionRecorder("Ethan", "crewmate", hist)
+    killer = rec("James", "imposter", hist)
+    crew = rec("Ethan", "crewmate", hist)
     noah = (118, 66, 95)
     killer.observe(state(0, ELEC, [player("Noah", noah)]), mode="KILL")
     crew.observe(state(0, ELEC, [player("Noah", noah), player("James", (119, 66, 96))]))
@@ -173,7 +183,7 @@ def test_imposter_kill_with_witness_and_crew_sees_body(hist):
 
 
 def test_unknown_body_is_not_named(hist):
-    r = ActionRecorder("Steve", "crewmate", hist)
+    r = rec("Steve", "crewmate", hist)
     r.observe(state(0, ELEC))
     r.observe(state(5, ELEC, corpses=[(119, 66, 96)]))
     r.observe(state(10, ELEC, corpses=[(119, 66, 96)]))  # 同じ死体は1回だけ
@@ -183,7 +193,7 @@ def test_unknown_body_is_not_named(hist):
 
 
 def test_meeting_report_vote_and_restart(hist):
-    r = ActionRecorder("Olivia", "imposter", hist)
+    r = rec("Olivia", "imposter", hist)
     r.observe(state(0, ELEC))
     r.observe(state(4800, ELEC, events=[("meeting_start", {"trigger": "report", "reporter": "Olivia", "victim": "Noah"})]))
     r.observe(state(4805, CAFE, phase=1))
@@ -201,7 +211,7 @@ def test_meeting_report_vote_and_restart(hist):
 
 
 def test_meeting_without_event_is_still_recorded(hist):
-    r = ActionRecorder("Steve", "crewmate", hist, RecorderConfig(meeting_event_grace_obs=2))
+    r = rec("Steve", "crewmate", hist, RecorderConfig(meeting_event_grace_obs=2))
     r.observe(state(0, CAFE))
     r.observe(state(10, CAFE, phase=1))
     r.observe(state(15, CAFE, phase=1))
@@ -211,7 +221,7 @@ def test_meeting_without_event_is_still_recorded(hist):
 
 
 def test_no_sightings_during_meeting(hist):
-    r = ActionRecorder("Steve", "crewmate", hist)
+    r = rec("Steve", "crewmate", hist)
     r.observe(state(0, CAFE))
     r.observe(state(10, CAFE, [player("Noah", (91, 66, 76)), player("James", (92, 66, 77))], phase=1))
     r.close()
@@ -219,7 +229,7 @@ def test_no_sightings_during_meeting(hist):
 
 
 def test_ghost_line_once(hist):
-    r = ActionRecorder("Noah", "crewmate", hist)
+    r = rec("Noah", "crewmate", hist)
     r.observe(state(0, ELEC))
     r.observe(state(5, ELEC, ghost=True))
     r.observe(state(10, ELEC, ghost=True))
@@ -228,15 +238,15 @@ def test_ghost_line_once(hist):
 
 
 def test_folders_keep_system_files_out_of_agent_dir(hist):
-    r = ActionRecorder("Steve", "crewmate", hist)
+    r = rec("Steve", "crewmate", hist)
     r.observe(state(0, CAFE), mode="MISSION")
     r.close()
     hist.finalize()
     assert sorted(p.name for p in hist.agent_dir("Steve").iterdir()) == ["history.md"]
     assert {"history.jsonl", "intent.jsonl", "track.jsonl"} <= {p.name for p in hist.system_dir("Steve").iterdir()}
     assert (hist.system_dir() / "truth.md").exists()
-    rec = json.loads((hist.system_dir() / "truth.jsonl").read_text(encoding="utf-8").splitlines()[0])
-    assert rec["observer"] == "Steve" and rec["kind"] == "start"
+    row = json.loads((hist.system_dir() / "truth.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert row["observer"] == "Steve" and row["kind"] == "start"
 
 
 # ── RecordingEnv ─────────────────────────────────────────────────
@@ -273,7 +283,7 @@ def test_recording_env_records_every_step_and_survives_errors(hist, capsys):
     ]
     agents = [NS(_last_mode="MOVE"), NS(_last_mode="MISSION")]
     env = RecordingEnv(FakeEnv(frames), hist, names=["Steve", "James"], agents=agents,
-                       adapter_factory=FakeAdapter)
+                       config=RecorderConfig(start_wait_ticks=0, teleport_speed=1e9), adapter_factory=FakeAdapter)
     for _ in range(5):
         env.step([None, None])
     assert env.extra == "delegated"
@@ -286,7 +296,7 @@ def test_recording_env_records_every_step_and_survives_errors(hist, capsys):
 
 
 def test_mission_stop_is_written_where_it_started(hist):
-    r = ActionRecorder("Noah", "crewmate", hist)
+    r = rec("Noah", "crewmate", hist)
     r.observe(state(0, STORAGE, missions={"mission11": 0}))
     r.observe(state(100, STORAGE, doing=True, missions={"mission11": 0}))
     r.observe(state(200, ELEC, doing=False, missions={"mission11": 0}))  # 離れてから中断が分かる
@@ -295,8 +305,120 @@ def test_mission_stop_is_written_where_it_started(hist):
 
 
 def test_people_leaving_together_are_one_line(hist):
-    r = ActionRecorder("Steve", "crewmate", hist)
+    r = rec("Steve", "crewmate", hist)
     r.observe(state(0, CAFE, [player("Noah", (91, 66, 76)), player("James", (92, 66, 77)), player("Ethan", (89, 66, 74))]))
     r.observe(state(100, CAFE))
     r.close()
     assert lines(hist, "Steve")[1] == "tick 100: Ethan と James と Noah が見えなくなった（最後に見たのは Cafeteria）"
+
+
+# ── 実際の試合のログを見て足した規則 ──────────────────────────────
+LOBBY = (90.0, 66.0, 30.0)  # 待機場所（座標の表では Navigation になる）
+
+
+def test_start_waits_for_teleport_from_lobby(hist):
+    r = ActionRecorder("Ethan", "crewmate", hist)  # 既定の設定（テレポートを待つ）
+    r.observe(state(220, LOBBY, [player("James", (91, 66, 31))]))
+    r.observe(state(400, LOBBY, [player("James", (91, 66, 31))]))
+    r.observe(state(521, CAFE, [player("Steve", (91, 66, 76))]))  # 全員 Cafeteria に移された
+    r.observe(state(600, CAFE, [player("Steve", (91, 66, 76))]))
+    r.close()
+    ls = lines(hist, "Ethan")
+    assert ls[0] == "tick 521: ゲームが始まった。Cafeteria にいた。Steve がいた"
+    assert not any("Navigation" in line or "James" in line for line in ls)
+
+
+def test_start_without_teleport_after_wait(hist):
+    r = ActionRecorder("Ethan", "crewmate", hist, RecorderConfig(start_wait_ticks=100))
+    r.observe(state(0, CAFE))
+    r.observe(state(50, CAFE))
+    r.observe(state(100, CAFE))
+    r.close()
+    assert lines(hist, "Ethan") == ["tick 0: Cafeteria でスタートした"]
+
+
+def test_activity_before_teleport_starts_recording(hist):
+    r = ActionRecorder("Ethan", "crewmate", hist)  # 既定の設定（テレポートを待つ）
+    r.observe(state(0, CAFE, missions={"mission1": 0}))
+    r.observe(state(100, CAFE, doing=True, missions={"mission1": 0}))  # 待っている間にタスクを始めた
+    r.close()
+    assert lines(hist, "Ethan") == ["tick 0: Cafeteria でスタートした", "tick 100: Cafeteria でタスクを始めた"]
+
+
+def test_teleport_during_game(hist):
+    r = rec("Ethan", "crewmate", hist, teleport=True)
+    r.observe(state(0, CAFE))
+    r.observe(state(20, CAFE))
+    r.observe(state(25, ELEC))  # 5 tick で約34ブロック
+    r.close()
+    assert lines(hist, "Ethan")[1] == "tick 25: Cafeteria から Electrical に移された（テレポート）"
+    assert "move" not in kinds(hist, "Ethan")
+
+
+def test_walking_is_not_teleport(hist):
+    r = rec("Ethan", "crewmate", hist, teleport=True)
+    r.observe(state(0, ADMIN))
+    r.observe(state(40, STORAGE))  # 2秒で約9ブロック（歩きより少し速いが、テレポートほどではない）
+    r.observe(state(80, STORAGE))
+    r.close()
+    assert "teleport" not in kinds(hist, "Ethan")
+    assert "move" in kinds(hist, "Ethan")
+
+
+def test_boundary_flicker_between_rooms_is_dropped(hist):
+    r = rec("Ethan", "crewmate", hist)
+    r.observe(state(5800, ADMIN))
+    r.observe(state(5856, STORAGE))
+    r.observe(state(5864, ADMIN))  # 8 tick で戻った
+    r.observe(state(5900, ADMIN))
+    r.close()
+    assert kinds(hist, "Ethan") == ["start"]
+
+
+def test_short_step_out_of_door_is_dropped(hist):
+    r = rec("Ethan", "crewmate", hist, RecorderConfig(short_trip_ticks=60))
+    r.observe(state(0, CAFE))
+    r.observe(state(10, HALL))
+    r.observe(state(15, HALL))
+    r.observe(state(40, CAFE))   # 30 tick で戻った
+    r.observe(state(100, CAFE))
+    r.close()
+    assert kinds(hist, "Ethan") == ["start"]
+
+
+def test_long_walk_back_to_same_room(hist):
+    r = rec("Ethan", "crewmate", hist, RecorderConfig(short_trip_ticks=60))
+    r.observe(state(0, CAFE))
+    r.observe(state(10, HALL))
+    r.observe(state(15, HALL))
+    r.observe(state(200, CAFE))  # しばらく Hallway を歩いてから戻った
+    r.observe(state(300, CAFE))
+    r.close()
+    assert "tick 200: Cafeteria を出て Hallway を歩き、また Cafeteria に戻った。入ったときには誰も見えなかった" in lines(hist, "Ethan")
+
+
+def test_people_left_behind_when_i_move_are_not_written(hist):
+    r = rec("Ethan", "crewmate", hist)
+    r.observe(state(0, CAFE, [player("Jason", (91, 66, 76)), player("Steve", (92, 66, 77))]))
+    r.observe(state(50, CAFE, [player("Jason", (91, 66, 76)), player("Steve", (92, 66, 77))]))
+    r.observe(state(60, ADMIN))  # 自分が Admin に移ったので、2人は見えなくなる
+    r.observe(state(100, ADMIN))
+    r.close()
+    assert "lost" not in kinds(hist, "Ethan")
+
+
+def test_someone_leaving_while_i_stay_is_written(hist):
+    r = rec("Ethan", "crewmate", hist)
+    r.observe(state(0, CAFE, [player("Jason", (91, 66, 76))]))
+    r.observe(state(10, CAFE, [player("Jason", (95, 66, 80))]))
+    r.observe(state(40, CAFE))  # 自分は動いていない
+    r.close()
+    assert "tick 40: Jason が見えなくなった（最後に見たのは Cafeteria）" in lines(hist, "Ethan")
+
+
+def test_hallway_named_after_my_room(hist):
+    r = rec("Ethan", "crewmate", hist)
+    r.observe(state(0, CAFE))
+    r.observe(state(10, CAFE, [player("Michael", HALL)]))
+    r.close()
+    assert "tick 10: Cafeteria の外の Hallway にいる Michael を見た" in lines(hist, "Ethan")

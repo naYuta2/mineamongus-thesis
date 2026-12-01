@@ -19,6 +19,13 @@ LLM を使わないエージェントでは None でよい。
     目撃       : 人が見えた・見えなくなった（どこからどこへ行ったか）、
                 死体を見つけた、人が死体になるのを見た
 
+スタート:
+    最初の観測では書かず、待機場所からのテレポートを待つ（最大 start_wait_ticks）。
+    テレポートが来たら「ゲームが始まった。<部屋> にいた」と書く。
+    来ないまま待ち時間が切れるか、試合が動き出したら（歩いて部屋が変わる、タスク、死体、会議）、
+    最初の観測の時点で「<部屋> でスタートした」と書き、そこから先はふつうに記録する。
+    試合中のテレポート（1秒あたり teleport_speed ブロックより速い移動）は「移された（テレポート）」と書く。
+
 記録が多くなりすぎないように:
     - 部屋に入ったら、その観測ですぐ確定する（同じ観測で起きた出来事に正しい部屋名を付けるため）
     - Hallway に出たときだけ、room_settle_obs 回続けて観測されてから確定する
@@ -26,6 +33,10 @@ LLM を使わないエージェントでは None でよい。
     - 部屋に入った行は entry_settle_ticks だけ待って、その間に部屋の中に見えた人をまとめて書く
       （待っている間に別の出来事が起きたら、その前に書き出す。そのときは「誰もいなかった」とは言い切らない）
     - 人が見えなくなったと判断するのは lost_after_ticks 見えない状態が続いてから
+    - 自分が部屋を移ったせいで見えなくなっただけの人は書かない（相手が動いた・とどまっていた場合は書く）
+    - 隣の部屋に入ってすぐ戻った（entry_settle_ticks 以内）、または戸口から Hallway に出て
+      short_trip_ticks 以内に同じ部屋へ戻ったときは、出入りを書かない
+    - 他人が Hallway にいるときは「<自分のいる部屋> の外の Hallway」と書く
     - 会議の間（phase=1）は目撃を記録しない（全員 Cafeteria に集められるため）
 """
 
@@ -53,6 +64,11 @@ class RecorderConfig:
     kill_window_ticks: int = 60       # KILL モードのあと、この時間内に出た死体を自分のキルとみなす
     victim_window_ticks: int = 60     # 死体のそばで、この時間内まで見えていた人を被害者と推定する
     meeting_event_grace_obs: int = 3  # phase=1 なのに会議開始のイベントが来ないとき、何回待ってから書くか
+    start_wait_ticks: int = 600       # 最初の観測からこの時間は、待機場所からのテレポートを待ってからスタートの行を書く
+    teleport_speed: float = 15.0      # 1秒あたりこのブロック数より速く動いたらテレポートとみなす（歩きは約4.3）
+    teleport_min_dist: float = 8.0    # テレポートとみなす最小の距離
+    lobby_jump_dist: float = 16.0     # 試合の始まる前は、続けて観測した2点がこれだけ離れていれば時間に関係なくテレポートとみなす
+    short_trip_ticks: int = 60        # 部屋を出てこの時間内に同じ部屋へ戻ったら、出入りを書かない
 
 
 @dataclass
@@ -63,6 +79,8 @@ class _Sighting:
     last_tick: int
     last_pos: Pos
     last_room: str
+    first_label: str = ""
+    last_label: str = ""
 
 
 @dataclass
@@ -74,6 +92,8 @@ class _Pending:
     kind: str = "move"
     names: List[str] = field(default_factory=list)
     queue: List[tuple] = field(default_factory=list)  # 待っている間に出た軽い行（見た・見えなくなった）
+    prev_room: Optional[str] = None       # 入る前の部屋（すぐ戻ったときに取り消すため）
+    prev_hall_from: Optional[str] = None
 
 
 _MISSION_RE = re.compile(r"mission\s*(\d{1,2})", re.I)
@@ -127,6 +147,12 @@ class ActionRecorder:
         self._meeting_open = False
         self._meeting_wait = 0
         self._last_tick = 0
+        self._first_tick: Optional[int] = None
+        self._first_obs: Optional[tuple] = None  # (tick, pos, visible) スタートの行を後から書くため
+        self._last_pos: Optional[Pos] = None
+        self._last_pos_tick = 0
+        self._last_move_tick: Optional[int] = None  # 自分の部屋が最後に変わった tick
+        self._hall_since = 0
 
     # ── 入口 ────────────────────────────────────────────────
     def observe(self, state: Any, mode: Optional[str] = None) -> None:
@@ -149,8 +175,18 @@ class ActionRecorder:
         if self._pending and tick >= self._pending.deadline:
             self._flush_pending()
 
-        if not self._started and pos is not None:
-            self._start(tick, pos, visible)
+        teleported = self._is_teleport(tick, pos)
+        if pos is not None and not self._started:
+            if self._first_obs is None:
+                self._first_tick = tick
+                self._first_obs = (tick, pos, visible)
+            if teleported:
+                # 待機場所から移された。ここをスタートにする
+                self._start(tick, pos, visible, after_teleport=True)
+                teleported = False
+            elif self._activity(tick, phase, pos, state):
+                # テレポートの前に動き出した（待機場所がない）。最初の観測をスタートにして、この観測から記録する
+                self._start(*self._first_obs)
 
         if phase == 0 and self._phase == 1:
             self._meeting_end(tick, pos)
@@ -161,6 +197,8 @@ class ActionRecorder:
         self._ghost_check(tick, state)
 
         if phase == 0 and pos is not None and self._started:
+            if teleported and self._phase == 0:
+                self._teleport(tick, pos)
             self._update_room(tick, pos)
             self._corpse_check(tick, pos, mode, visible, state)
             self._sightings(tick, visible)
@@ -175,6 +213,8 @@ class ActionRecorder:
         self._phase = phase
         self._mode = mode
         self._last_tick = tick
+        if pos is not None:
+            self._last_pos, self._last_pos_tick = pos, tick
 
     def close(self) -> None:
         """試合の終わり。ためている行を書き出す。"""
@@ -198,7 +238,7 @@ class ActionRecorder:
         if p.names:
             text = f"{p.text}。{_names(p.names)} がいた"
         elif p.room != HALLWAY and not early:
-            text = f"{p.text}。誰もいなかった"
+            text = f"{p.text}。入ったときには誰も見えなかった"
         else:
             text = p.text  # 入ってすぐ別の出来事が起きた。中に誰がいるかはまだ確かめきれていない
         self.store.write_line(self.name, p.tick, p.kind, text, {"room": p.room, "present": list(p.names)})
@@ -222,17 +262,58 @@ class ActionRecorder:
         })
 
     # ── スタート・部屋 ─────────────────────────────────────────
-    def _start(self, tick: int, pos: Pos, visible: Dict[str, Any]) -> None:
+    def _start(self, tick: int, pos: Pos, visible: Dict[str, Any], after_teleport: bool = False) -> None:
         self._started = True
         self._room = room_of(pos)
         names = sorted(visible)
-        text = f"{self._place()} でスタートした"
+        text = f"ゲームが始まった。{self._place()} にいた" if after_teleport else f"{self._place()} でスタートした"
         if names:
             text += f"。{_names(names)} がいた"
         self._emit(tick, "start", text, room=self._room, present=names)
         for n, p in visible.items():
             pp = _pos(_get(p, "position")) or pos
-            self._seen[n] = _Sighting(tick, pp, room_of(pp), tick, pp, room_of(pp))
+            r = room_of(pp)
+            label = self._label_of(r)
+            self._seen[n] = _Sighting(tick, pp, r, tick, pp, r, label, label)
+
+    def _activity(self, tick: int, phase: int, pos: Pos, state: Any) -> bool:
+        """テレポートを待つのをやめる理由があるか（待ち時間切れ、または試合が動き出した）"""
+        return (tick - self._first_tick >= self.cfg.start_wait_ticks
+                or phase == 1
+                or room_of(pos) != room_of(self._first_obs[1])
+                or bool(_get(state, "doing_mission", False))
+                or bool(_get(state, "visible_corpses"))
+                or bool(_get(state, "is_ghost", False)))
+
+    def _is_teleport(self, tick: int, pos: Optional[Pos]) -> bool:
+        if pos is None or self._last_pos is None:
+            return False
+        d = distance(pos, self._last_pos)
+        if not self._started:
+            return d >= self.cfg.lobby_jump_dist  # 試合前は観測の間隔が長いことがあるので、距離だけで見る
+        dt = max(tick - self._last_pos_tick, 1) / 20.0
+        return d >= self.cfg.teleport_min_dist and d / dt > self.cfg.teleport_speed
+
+    def _teleport(self, tick: int, pos: Pos) -> None:
+        """テレポートで移された。歩いた移動の行は書かず、見えていた人も数え直す。"""
+        if self._pending:
+            self._flush_pending(early=True)
+        before = self._place()
+        self._room = room_of(pos)
+        self._hall_from = None
+        self._cand, self._cand_count = None, 0
+        self._last_move_tick = tick
+        self._seen.clear()
+        self._emit(tick, "teleport", f"{before} から {self._place()} に移された（テレポート）",
+                   room=self._room)
+
+    def _label_of(self, room: str) -> str:
+        """他人のいる場所の呼び方。Hallway なら、自分のいる部屋を手がかりにする。"""
+        if room != HALLWAY:
+            return room
+        if self._room and self._room != HALLWAY:
+            return f"{self._room} の外の Hallway"
+        return self._place()
 
     def _update_room(self, tick: int, pos: Pos) -> None:
         raw = room_of(pos)
@@ -250,21 +331,41 @@ class ActionRecorder:
             at = self._cand_tick
         else:
             at = tick
-        prev, new = self._room, raw
+        prev, new, prev_hall = self._room, raw, self._hall_from
         self._cand, self._cand_count = None, 0
-        if self._pending:
-            self._flush_pending(early=at < self._pending.deadline)
+        p = self._pending
+        if (p is not None and p.kind == "move" and new != HALLWAY and new == p.prev_room
+                and at - p.tick < self.cfg.entry_settle_ticks):
+            # 隣の部屋に入ってすぐ戻った（境目でのちらつき）。入った行は書かない
+            self._pending = None
+            self._room, self._hall_from = new, p.prev_hall_from
+            for q in p.queue:
+                self.store.write_line(self.name, q[0], q[1], q[2], q[3])
+            return
+        if p:
+            self._flush_pending(early=at < p.deadline)
         self._room = new
+        self._last_move_tick = at
         if new == HALLWAY:
             self._hall_from = prev if prev != HALLWAY else self._hall_from
+            self._hall_since = at
             return
         if prev == HALLWAY:
             src = self._hall_from
-            text = f"{src} から Hallway を通って {new} に入った" if src else f"Hallway から {new} に入った"
+            if src == new and at - self._hall_since < self.cfg.short_trip_ticks:
+                self._hall_from = None  # 戸口から少し出て、すぐ戻っただけ
+                return
+            if src == new:
+                text = f"{new} を出て Hallway を歩き、また {new} に戻った"
+            elif src:
+                text = f"{src} から Hallway を通って {new} に入った"
+            else:
+                text = f"Hallway から {new} に入った"
         else:
             text = f"{prev} から {new} に入った"
         self._hall_from = None
-        self._pending = _Pending(tick=at, text=text, room=new, deadline=at + self.cfg.entry_settle_ticks)
+        self._pending = _Pending(tick=at, text=text, room=new, deadline=at + self.cfg.entry_settle_ticks,
+                                 prev_room=prev, prev_hall_from=prev_hall)
 
     # ── 目撃 ────────────────────────────────────────────────
     def _sightings(self, tick: int, visible: Dict[str, Any]) -> None:
@@ -274,22 +375,23 @@ class ActionRecorder:
             if pp is None:
                 continue
             r = room_of(pp)
+            label = self._label_of(r)
             s = self._seen.get(n)
             if s is not None:
-                s.last_tick, s.last_pos, s.last_room = tick, pp, r
+                s.last_tick, s.last_pos, s.last_room, s.last_label = tick, pp, r, label
                 continue
-            self._seen[n] = _Sighting(tick, pp, r, tick, pp, r)
+            self._seen[n] = _Sighting(tick, pp, r, tick, pp, r, label, label)
             if self._pending and r == self._pending.room and n not in self._pending.names:
                 self._pending.names.append(n)
             else:
-                new_by_room.setdefault(r, []).append(n)
-        for r, names in sorted(new_by_room.items()):
+                new_by_room.setdefault(label, []).append(n)
+        for label, names in sorted(new_by_room.items()):
             names.sort()
-            if r == self._room and r != HALLWAY:
-                text = f"{r} で {_names(names)} を見た"
+            if label == self._room and label != HALLWAY:
+                text = f"{label} で {_names(names)} を見た"
             else:
-                text = f"{r} にいる {_names(names)} を見た"
-            self._emit(tick, "seen", text, players=names, room=r)
+                text = f"{label} にいる {_names(names)} を見た"
+            self._emit(tick, "seen", text, players=names, room=label)
 
         plain: Dict[str, List[str]] = {}  # 「見えなくなった」だけの人は、部屋ごとに1行にまとめる
         for n in sorted(n for n, s in self._seen.items()
@@ -299,11 +401,14 @@ class ActionRecorder:
             info = dict(player=n, first_room=s.first_room, last_room=s.last_room,
                         first_tick=s.first_tick, last_tick=s.last_tick, moved=round(moved, 1))
             if s.last_room != s.first_room:
-                self._emit(tick, "lost", f"{n} が {s.first_room} から {s.last_room} の方へ移動していった", **info)
+                self._emit(tick, "lost", f"{n} が {s.first_label} から {s.last_label} の方へ移動していった", **info)
             elif moved < self.cfg.stay_radius and s.last_tick - s.first_tick >= self.cfg.stay_ticks:
-                self._emit(tick, "lost", f"{n} は {s.last_room} でしばらくその場にとどまっていた", **info)
+                self._emit(tick, "lost", f"{n} は {s.last_label} でしばらくその場にとどまっていた", **info)
+            elif (self._last_move_tick is not None and self._last_move_tick >= s.last_tick - self.cfg.lost_after_ticks
+                  and s.last_room != self._room):
+                continue  # 自分が部屋を移ったから見えなくなっただけ。書かない
             else:
-                plain.setdefault(s.last_room, []).append(n)
+                plain.setdefault(s.last_label, []).append(n)
         for r, names in sorted(plain.items()):
             self._emit(tick, "lost", f"{_names(names)} が見えなくなった（最後に見たのは {r}）",
                        players=names, last_room=r)
