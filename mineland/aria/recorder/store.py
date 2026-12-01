@@ -6,6 +6,7 @@
       agents/<名前>/history.md       本人の行動と目撃の記録（本人だけが読む。会議のエージェントには "/" に見える）
       system/<名前>/history.jsonl    history.md と同じ行を機械で読める形で（エージェントには見せない）
       system/<名前>/intent.jsonl     プランナーが選んだモード（KILL、MISSION など）の移り変わり（見せない）
+      system/<名前>/plans.jsonl      プランナーの判断ごとの記録（モード、狙う相手、理由、短期の計画、LLM か規則か）
       system/<名前>/track.jsonl      観測ごとの位置・部屋・見えている人（見せない）
       system/truth.jsonl             全員分の記録を1本にしたもの（神の視点）
       system/truth.md                truth.jsonl を tick 順に並べた表と、キルの一覧（finalize で作る）
@@ -65,6 +66,10 @@ class RunHistory:
         with self._lock:
             self._append_json(self.system_dir(name) / "intent.jsonl",
                               {"tick": int(tick), "mode": mode, "detail": detail})
+
+    def write_plan(self, name: str, rec: Dict[str, Any]) -> None:
+        with self._lock:
+            self._append_json(self.system_dir(name) / "plans.jsonl", rec)
 
     def write_track(self, name: str, rec: Dict[str, Any]) -> None:
         with self._lock:

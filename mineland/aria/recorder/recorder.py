@@ -11,7 +11,8 @@ state は公式の AmongUsEnvAdapter.parse_obs() が返す AmongUsGameState
     mission_status {"mission1": 0/1, ...}
 
 mode はプランナーが選んだモード（公式の AriaAgent._last_mode。"KILL"、"MISSION" など）。
-LLM を使わないエージェントでは None でよい。
+plan はプランナーの最新の判断（公式の planner._history の最後の要素。"mode"、"target" など）。
+LLM を使わないエージェントでは、どちらも None でよい。
 
 書く行（本人の history.md。"tick N: …" の形）:
     自分の行動 : スタート、部屋の移動、タスクの開始・完了・中断（インポスターは「ふり」）、
@@ -160,13 +161,14 @@ class ActionRecorder:
         self._corpse_cands: List[list] = []         # [pos, 最初に見えた tick, 続けて見えた回数, この観測で見えたか]
 
     # ── 入口 ────────────────────────────────────────────────
-    def observe(self, state: Any, mode: Optional[str] = None) -> None:
+    def observe(self, state: Any, mode: Optional[str] = None, plan: Optional[Dict[str, Any]] = None) -> None:
         tick = int(_get(state, "tick", 0) or 0)
         phase = int(_get(state, "phase", 0) or 0)
         pos = _pos(_get(state, "own_position"))
         visible = {p_name: p for p in (_get(state, "visible_players") or [])
                    if (p_name := _get(p, "name")) and p_name != self.name and _get(p, "in_sight", True)}
         mode = (mode or "").upper() or None
+        self._plan = plan or {}
 
         self._track(tick, phase, pos, mode, visible, state)
         if mode != self._mode:
@@ -438,12 +440,16 @@ class ActionRecorder:
         if not (self._atk is True and atk is False and self._phase == 0 and phase == 0):
             return
         victim = self._guess_victim(tick, pos, visible, radius=self.cfg.kill_radius * 2)
+        victim_source = "seen" if victim else None
+        if not victim and str(self._plan.get("mode", "")).lower() == "kill" and self._plan.get("target"):
+            # 見えていなかったが、プランナーが狙っていた相手（本人は誰を狙ったか分かっている）
+            victim, victim_source = self._plan["target"], "plan_target"
         others = sorted(n for n in visible if n != victim)
         place = self._place()
         text = f"{place} で {victim} をキルした" if victim else f"{place} でキルした"
         text += f"。近くに {_names(others)} がいた" if others else "。周りに誰もいなかった"
-        self._emit(tick, "kill", text, victim=victim, place=place, witnesses_seen=others,
-                   pos=[round(v, 1) for v in pos], source="attack_ready")
+        self._emit(tick, "kill", text, victim=victim, victim_source=victim_source, place=place,
+                   witnesses_seen=others, pos=[round(v, 1) for v in pos], source="attack_ready")
         self._my_kill = (tick, pos)
         if victim:
             self._seen.pop(victim, None)

@@ -44,6 +44,7 @@ class RecordingEnv:
             n: ActionRecorder(n, history.roles.get(n, "crewmate"), history, config) for n in self.names
         }
         self._adapters = {n: adapter_factory(n) for n in self.names}
+        self._plan_seen = {n: 0 for n in self.names}  # planner._history のどこまで書き出したか
         self._errors = 0
 
     def step(self, *args: Any, **kwargs: Any):
@@ -60,7 +61,7 @@ class RecordingEnv:
                 continue
             try:
                 state = self._adapters[name].parse_obs(obs_list[i])
-                self.recorders[name].observe(state, self._mode_of(i))
+                self.recorders[name].observe(state, self._mode_of(i), self._plan_of(i, name))
             except Exception:
                 self._warn(name)
 
@@ -68,6 +69,19 @@ class RecordingEnv:
         if not self.agents or i >= len(self.agents):
             return None
         return getattr(self.agents[i], "_last_mode", None) or None
+
+    def _plan_of(self, i: int, name: str) -> Optional[dict]:
+        """プランナーの新しい判断を plans.jsonl に書き出し、最新の判断を返す。"""
+        if not self.agents or i >= len(self.agents):
+            return None
+        hist = getattr(getattr(self.agents[i], "planner", None), "_history", None)
+        if not isinstance(hist, list) or not hist:
+            return None
+        for entry in hist[self._plan_seen[name]:]:
+            if isinstance(entry, dict):
+                self.history.write_plan(name, entry)
+        self._plan_seen[name] = len(hist)
+        return hist[-1] if isinstance(hist[-1], dict) else None
 
     def _warn(self, name: str = "") -> None:
         self._errors += 1

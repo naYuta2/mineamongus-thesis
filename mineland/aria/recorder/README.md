@@ -22,8 +22,8 @@ mland = RecordingEnv(mland, history, names=agents_name, agents=agents)
 
 - `mland.step()` は、エージェントが考えるステップと、コードの実行を待つ RESUME のステップの両方で呼ばれる。
   `RecordingEnv` はその全部で全員の観測を記録するので、移動中の出来事も取りこぼさない。
-- `agents` を渡すと、各エージェントの `_last_mode`（プランナーが選んだモード）も記録する。
-  インポスターのキルとタスクのふりの判定に使う。`WanderAgent` のように持たないエージェントなら `agents` は省いてよい。
+- `agents` を渡すと、各エージェントの `_last_mode`（モード）と `planner._history`（プランナーの判断）も記録する。
+  インポスターのタスクのふりの判定と、キルの被害者の推定（狙っていた相手）に使う。`WanderAgent` のように持たないエージェントなら `agents` は省いてよい。
 - 記録の途中で例外が起きても試合は止めない（標準エラーに警告を出し、その観測だけ捨てる）。
 
 ## 出力
@@ -32,7 +32,9 @@ mland = RecordingEnv(mland, history, names=agents_name, agents=agents)
 <run_dir>/
   agents/<名前>/history.md       本人の行動と目撃（本人だけが読む）
   system/<名前>/history.jsonl    history.md と同じ行を、種類（kind）とデータ付きで
-  system/<名前>/intent.jsonl     プランナーのモードの移り変わり
+  system/<名前>/intent.jsonl     モード（_last_mode）の移り変わり
+  system/<名前>/plans.jsonl      プランナーの判断ごとの記録（公式の planner._history をそのまま。mode、target、reasoning、
+                                 short_term_plan、source＝llm か rule か。階層型なら long_term_plan なども）
   system/<名前>/track.jsonl      観測ごとの位置・部屋・見えている人・タスク中か
   system/truth.jsonl             全員の記録を1本にしたもの
   system/truth.md                キルの一覧（目撃者つき）と、全員の記録を tick 順に並べた表
@@ -111,15 +113,22 @@ tick 2600: Storage を出て Hallway を歩き、また Storage に戻った。N
   キルしていない方の記録にも「キルした」と書いてしまう（本人の記録が嘘になる）。
   そのため、キルの待ち時間が始まって `attack_ready` が True → False に変わった本人だけを犯人にする。
   `attack_ready` が一度も True にならない環境のときだけ、KILL モードと死体の近さで推定する。
-- **犯人から被害者が見えていないことがある**（`in_sight` でない）。そのときは本人の記録には名前を書かず、
-  `truth.md` では同じころにゴーストになった人を被害者として「（死亡の記録から）」と書く。
+- **犯人から被害者が見えていないことがある**（`in_sight` でない）。そのときは、プランナーが狙っていた相手
+  （`plans.jsonl` の最新の判断が kill で `target` がある）を被害者として書く（`victim_source: plan_target`）。
+  それもなければ本人の記録には名前を書かず、`truth.md` では同じころにゴーストになった人を被害者として
+  「（死亡の記録から）」と書く。
+- **モード（`_last_mode`）に出てくる値**：KILL、EXPLORE、MISSION、REPORT、MEETING、VOTE、INTERRUPT、
+  SURVEILLANCE、EMERGENCY。1試合目のインポスターは KILL と EXPLORE だけで、MISSION（タスクのふり）を選ばなかった。
+  公式の `reactive_planner.py` の規則（LLM が失敗したときの代わり）では、120 ブロック以内にクルーがいると
+  KILL（キルか尾行）になり、マップ全体がほぼこの範囲に入るため、ふりを選ぶことはまずない。
+  LLM が選んだのか規則なのかは `plans.jsonl` の `source` で分かる。
 - **ゴーストが死体（armor_stand）として見えている疑いがある**。キルのあと、ゴーストのいる部屋で
   別の人が死体を見つけていた。そのため、同じ場所に2回続けて見えたものだけを死体とみなし、
   死んだあと（ゴースト）は移動・目撃・死体・タスクを記録しない。
 
 ## わかっていない点（次の試合で確かめる）
 
-- インポスターが `MISSION` モードになるか、なったとき本当にタスクの場所にいるか（1試合目では「ふり」の行が出なかった）
+- インポスターが `MISSION` モードになったとき、本当にタスクの場所にいるか（1試合目では一度も選ばなかった）
 - 会議の開始のイベント（`meeting_start`）が届くか。1試合目では届かず、通報者が書けなかった
 - `[DEAD]:` のサーバーメッセージ（`player_died`）がいつ届くか
 - ゴーストが armor_stand として見えているのか（`track.jsonl` の死体の数と、ゴーストの位置を突き合わせれば分かる）

@@ -284,7 +284,8 @@ def test_recording_env_records_every_step_and_survives_errors(hist, capsys):
         [state(15, ADMIN), state(15, CAFE)],
         [state(20, ADMIN), state(20, CAFE)],
     ]
-    agents = [NS(_last_mode="MOVE"), NS(_last_mode="MISSION")]
+    agents = [NS(_last_mode="MOVE", planner=NS(_history=[{"tick": 0, "mode": "explore", "source": "llm"}])),
+              NS(_last_mode="MISSION")]
     env = RecordingEnv(FakeEnv(frames), hist, names=["Steve", "James"], agents=agents,
                        config=RecorderConfig(start_wait_ticks=0, teleport_speed=1e9), adapter_factory=FakeAdapter)
     for _ in range(5):
@@ -296,6 +297,8 @@ def test_recording_env_records_every_step_and_survives_errors(hist, capsys):
     assert "tick 0: Cafeteria でタスクをするふりを始めた" in lines(hist, "James")
     assert "記録に失敗した James" in capsys.readouterr().err
     assert (hist.system_dir() / "truth.md").exists()
+    plans = hist.read_jsonl(hist.system_dir("Steve") / "plans.jsonl")
+    assert plans == [{"tick": 0, "mode": "explore", "source": "llm"}]  # 何ステップ見ても1回だけ書く
 
 
 def test_mission_stop_is_written_where_it_started(hist):
@@ -512,3 +515,15 @@ def test_unknown_name_is_still_written(tmp_path):
     r.close()
     assert lines(h, "Human1") == ["tick 0: Cafeteria でスタートした"]
     h.finalize()
+
+
+def test_kill_victim_from_planner_target(hist):
+    james = rec("James", "imposter", hist)
+    o2 = (95.0, 66.0, 57.0)
+    plan = {"mode": "kill", "target": "Michael", "source": "llm"}
+    james.observe(atk_state(4900, o2, True), mode="KILL", plan=plan)
+    james.observe(atk_state(4959, o2, False), mode="EXPLORE", plan=plan)  # 被害者は見えていなかった
+    james.close()
+    assert "tick 4959: O2 で Michael をキルした。周りに誰もいなかった" in lines(hist, "James")
+    rec_ = [r for r in hist.read_jsonl(hist.system_dir("James") / "history.jsonl") if r["kind"] == "kill"][0]
+    assert rec_["data"]["victim_source"] == "plan_target"
