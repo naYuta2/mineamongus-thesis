@@ -25,7 +25,8 @@ STORAGE = (115.0, 66.0, 80.0)
 ELEC = (118.0, 66.0, 95.0)
 HALL = (105.0, 66.0, 65.0)
 
-ROLES = {"Steve": "crewmate", "James": "imposter", "Noah": "crewmate", "Ethan": "crewmate", "Olivia": "imposter"}
+ROLES = {"Steve": "crewmate", "James": "imposter", "Noah": "crewmate", "Ethan": "crewmate", "Olivia": "imposter",
+         "Michael": "crewmate", "Jason": "crewmate"}
 
 
 def player(name, pos, in_sight=True):
@@ -147,7 +148,7 @@ def test_crew_mission_start_and_done(hist):
     r.close()
     ls = lines(hist, "Steve")
     assert "tick 100: Cafeteria でタスクを始めた" in ls
-    assert "tick 1900: Cafeteria で mission1 を完了した" in ls
+    assert "tick 1900: Cafeteria でタスクを完了した" in ls
     assert "mission_stop" not in kinds(hist, "Steve")
 
 
@@ -170,9 +171,11 @@ def test_imposter_kill_with_witness_and_crew_sees_body(hist):
     noah = (118, 66, 95)
     killer.observe(state(0, ELEC, [player("Noah", noah)]), mode="KILL")
     crew.observe(state(0, ELEC, [player("Noah", noah), player("James", (119, 66, 96))]))
-    # 次の観測で Noah が消え、死体が出る
+    # 次の観測で Noah が消え、死体が出る（2回続けて見えたら死体とみなす）
     killer.observe(state(5, ELEC, [player("Ethan", (120, 66, 97))], corpses=[noah]), mode="EXPLORE")
     crew.observe(state(5, ELEC, [player("James", (119, 66, 96))], corpses=[noah]))
+    killer.observe(state(10, ELEC, [player("Ethan", (120, 66, 97))], corpses=[noah]), mode="EXPLORE")
+    crew.observe(state(10, ELEC, [player("James", (119, 66, 96))], corpses=[noah]))
     killer.close(); crew.close()
     assert "tick 5: Electrical で Noah をキルした。近くに Ethan がいた" in lines(hist, "James")
     assert ("tick 5: Electrical で、さっきまで見えていた Noah が死体になっているのを見つけた。近くに James がいた"
@@ -422,3 +425,90 @@ def test_hallway_named_after_my_room(hist):
     r.observe(state(10, CAFE, [player("Michael", HALL)]))
     r.close()
     assert "tick 10: Cafeteria の外の Hallway にいる Michael を見た" in lines(hist, "Ethan")
+
+
+# ── Aria の試合のログを見て足した規則 ──────────────────────────────
+def atk_state(tick, pos, atk, **kw):
+    st = state(tick, pos, **kw)
+    st.attack_ready = atk
+    return st
+
+
+def test_only_the_imposter_whose_attack_ready_drops_is_the_killer(hist):
+    james = rec("James", "imposter", hist)
+    olivia = rec("Olivia", "imposter", hist)
+    o2 = (95.0, 66.0, 57.0)
+    michael = (96.0, 66.0, 58.0)
+    for r in (james, olivia):
+        r.observe(atk_state(4900, o2, True, players=[player("Michael", michael)]), mode="KILL")
+    # James だけ attack_ready が消える（キルした）。2人とも KILL モードで、死体のすぐそばにいる
+    james.observe(atk_state(4959, o2, False, corpses=[michael]), mode="EXPLORE")
+    olivia.observe(atk_state(4959, o2, True, corpses=[michael]), mode="KILL")
+    james.observe(atk_state(4964, o2, False, corpses=[michael]), mode="EXPLORE")
+    olivia.observe(atk_state(4964, o2, True, corpses=[michael]), mode="KILL")
+    james.close(); olivia.close()
+    assert kinds(hist, "James").count("kill") == 1
+    assert "tick 4959: O2 で Michael をキルした。周りに誰もいなかった" in lines(hist, "James")
+    assert "corpse" not in kinds(hist, "James")  # 自分のキルの死体は「見つけた」と書かない
+    assert "kill" not in kinds(hist, "Olivia")
+    assert "corpse" in kinds(hist, "Olivia")    # 相方のキルの死体は見つけたことになる
+
+
+def test_attack_ready_reset_at_meeting_is_not_a_kill(hist):
+    r = rec("James", "imposter", hist)
+    r.observe(atk_state(100, CAFE, True))
+    r.observe(atk_state(105, CAFE, False, phase=1))  # 会議でキルの待ち時間が戻っただけ
+    r.close()
+    assert "kill" not in kinds(hist, "James")
+
+
+def test_ghost_records_nothing_while_exploring(hist):
+    r = rec("Michael", "crewmate", hist)
+    r.observe(state(0, ADMIN))
+    r.observe(state(10, ADMIN, ghost=True, corpses=[(108, 66, 76)]))
+    r.observe(state(15, ADMIN, ghost=True, corpses=[(108, 66, 76)]))
+    r.observe(state(20, STORAGE, [player("Steve", (116, 66, 81))], ghost=True))
+    r.observe(state(80, STORAGE, ghost=True))
+    r.close()
+    assert kinds(hist, "Michael") == ["start", "self_dead"]
+
+
+def test_moving_armor_stand_is_not_a_corpse(hist):
+    r = rec("Steve", "crewmate", hist)
+    r.observe(state(0, ADMIN))
+    r.observe(state(5, ADMIN, corpses=[(106, 66, 72)]))
+    r.observe(state(10, ADMIN, corpses=[(108, 66, 76)]))  # 4ブロック以上動いた（ゴーストなど）
+    r.observe(state(15, ADMIN))
+    r.close()
+    assert "corpse" not in kinds(hist, "Steve")
+
+
+def test_shared_mission_flags_do_not_make_everyone_finish(hist):
+    r = rec("Jason", "crewmate", hist)
+    r.observe(state(0, ELEC, missions={"mission1": 0, "mission15": 0}))
+    r.observe(state(2488, ELEC, missions={"mission1": 1, "mission15": 1}))  # 自分は作業していない
+    r.close()
+    assert kinds(hist, "Jason") == ["start"]
+
+
+def test_truth_fills_victim_from_death_record(hist):
+    james = rec("James", "imposter", hist)
+    michael = rec("Michael", "crewmate", hist)
+    o2 = (95.0, 66.0, 57.0)
+    james.observe(atk_state(4900, o2, True), mode="KILL")
+    michael.observe(state(4900, o2))
+    james.observe(atk_state(4959, o2, False), mode="EXPLORE")  # 被害者は見えていなかった
+    michael.observe(state(4959, o2, ghost=True))
+    james.close(); michael.close()
+    assert "tick 4959: O2 でキルした。周りに誰もいなかった" in lines(hist, "James")
+    md = hist.finalize().read_text(encoding="utf-8")
+    assert "| 4959 | James | Michael（死亡の記録から） | O2 |" in md
+
+
+def test_unknown_name_is_still_written(tmp_path):
+    h = RunHistory(tmp_path / "run", {"Steve": "crewmate"})
+    r = rec("Human1", "crewmate", h)  # 役職の表にない名前
+    r.observe(state(0, CAFE))
+    r.close()
+    assert lines(h, "Human1") == ["tick 0: Cafeteria でスタートした"]
+    h.finalize()

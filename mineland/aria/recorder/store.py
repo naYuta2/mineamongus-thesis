@@ -72,6 +72,7 @@ class RunHistory:
 
     @staticmethod
     def _append(path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)  # 役職の表にない名前でも書けるように
         with open(path, "a", encoding="utf-8") as f:
             f.write(text)
             f.flush()
@@ -93,8 +94,10 @@ class RunHistory:
         """truth.md を作る。キルごとに、そのとき犯人か被害者を視界に入れていた人（目撃者）を track から数える。"""
         with self._lock:
             recs = self.truth_records()
-            tracks = {n: self.read_jsonl(self.system_dir(n) / "track.jsonl") for n in self.roles}
+            names = sorted({*self.roles, *(p.name for p in self.system_dir().iterdir() if p.is_dir())})
+            tracks = {n: self.read_jsonl(self.system_dir(n) / "track.jsonl") for n in names}
             kills = [r for r in recs if r["kind"] == "kill"]
+            deaths = [r for r in recs if r["kind"] == "self_dead"]
             lines = ["# 正解の時系列（エージェントには見せない）", ""]
             lines.append("役職: " + "、".join(f"{n}（{_ROLE_JA.get(r, r)}）" for n, r in self.roles.items()))
             lines.append("")
@@ -102,8 +105,15 @@ class RunHistory:
                 lines += ["## キル", "", "| tick | 犯人 | 被害者 | 場所 | 目撃者（track から） |", "|---|---|---|---|---|"]
                 for k in kills:
                     d = k.get("data", {})
-                    victim = d.get("victim") or "不明"
-                    seers = witnesses(tracks, k["observer"], d.get("victim"), k["tick"], witness_window_ticks)
+                    victim = d.get("victim")
+                    if not victim:
+                        # 犯人から被害者が見えていなかったときは、同じころにゴーストになった人を被害者とする
+                        near = [r for r in deaths if abs(r["tick"] - k["tick"]) <= witness_window_ticks]
+                        if len(near) == 1:
+                            victim = near[0]["observer"] + "（死亡の記録から）"
+                    seers = witnesses(tracks, k["observer"], (victim or "").split("（")[0] or None,
+                                      k["tick"], witness_window_ticks)
+                    victim = victim or "不明"
                     lines.append(f"| {k['tick']} | {k['observer']} | {victim} | {d.get('place', '')} | "
                                  f"{'、'.join(seers) if seers else 'なし'} |")
                 lines.append("")

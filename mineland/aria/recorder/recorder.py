@@ -58,11 +58,12 @@ class RecorderConfig:
     entry_settle_ticks: int = 20      # 部屋に入った行を書くまで待つ時間（中にいる人をまとめるため）
     lost_after_ticks: int = 20        # この時間見えなければ「見えなくなった」とする
     stay_radius: float = 2.0          # この距離しか動いていなければ「とどまっていた」
-    stay_ticks: int = 60              # とどまっていたと言うのに必要な時間
+    stay_ticks: int = 200             # とどまっていたと言うのに必要な時間（10秒）
     corpse_notice_radius: float = 10.0  # 死体に気づく距離（公式の CORPSE_SEARCH_RADIUS と同じ）
-    kill_radius: float = 4.0          # インポスターのすぐそばに出た死体を「自分のキル」とみなす距離
-    kill_window_ticks: int = 60       # KILL モードのあと、この時間内に出た死体を自分のキルとみなす
+    kill_radius: float = 4.0          # 自分のキルの直後、このくらい近くに出た死体は自分のキルのものとみなす
+    kill_window_ticks: int = 60       # キルの判定に使う時間の幅（下の「キルの判定」を参照）
     victim_window_ticks: int = 60     # 死体のそばで、この時間内まで見えていた人を被害者と推定する
+    corpse_confirm_obs: int = 2       # 同じ場所にこの回数続けて見えたものだけを死体とみなす（動くものを除く）
     meeting_event_grace_obs: int = 3  # phase=1 なのに会議開始のイベントが来ないとき、何回待ってから書くか
     start_wait_ticks: int = 600       # 最初の観測からこの時間は、待機場所からのテレポートを待ってからスタートの行を書く
     teleport_speed: float = 15.0      # 1秒あたりこのブロック数より速く動いたらテレポートとみなす（歩きは約4.3）
@@ -141,7 +142,7 @@ class ActionRecorder:
         self._fake = False
         self._task_place: Optional[str] = None  # タスク（またはふり）を始めた場所
         self._missions: Dict[str, Optional[int]] = {}
-        self._done_missions: set = set()
+        self._recent_flip: Optional[tuple] = None  # (tick, [完了になったタスク]) 直前にタスクが完了になった印
         self._dead_known: set = set()
         self._meeting_no = 0
         self._meeting_open = False
@@ -153,6 +154,10 @@ class ActionRecorder:
         self._last_pos_tick = 0
         self._last_move_tick: Optional[int] = None  # 自分の部屋が最後に変わった tick
         self._hall_since = 0
+        self._atk: Optional[bool] = None            # attack_ready（インポスターのキルできる状態）の前の値
+        self._atk_known = False                     # attack_ready が一度でも True になったか
+        self._my_kill: Optional[tuple] = None       # (tick, pos) 自分の最後のキル
+        self._corpse_cands: List[list] = []         # [pos, 最初に見えた tick, 続けて見えた回数, この観測で見えたか]
 
     # ── 入口 ────────────────────────────────────────────────
     def observe(self, state: Any, mode: Optional[str] = None) -> None:
@@ -196,13 +201,16 @@ class ActionRecorder:
 
         self._ghost_check(tick, state)
 
-        if phase == 0 and pos is not None and self._started:
+        if phase == 0 and pos is not None and self._started and not self._ghost:
+            # 死んだあと（ゴースト）は、移動・目撃・死体・タスクを記録しない
             if teleported and self._phase == 0:
                 self._teleport(tick, pos)
             self._update_room(tick, pos)
+            self._kill_check(tick, phase, pos, visible, state)
             self._corpse_check(tick, pos, mode, visible, state)
             self._sightings(tick, visible)
             self._mission_check(tick, state, mode)
+        self._atk = _get(state, "attack_ready")
 
         self._events(tick, phase, state)
         if phase == 1 and not self._meeting_open:
@@ -414,7 +422,36 @@ class ActionRecorder:
                        players=names, last_room=r)
 
     # ── 死体・キル ─────────────────────────────────────────────
+    def _kill_check(self, tick: int, phase: int, pos: Pos, visible: Dict[str, Any], state: Any) -> None:
+        """キルの判定（インポスターだけ）。
+
+        キルすると待ち時間が始まり、attack_ready（キルできる状態）が True から False に変わる。
+        これが変わった本人だけを犯人とする（近くにいたもう1人のインポスターを犯人にしない）。
+        attack_ready が一度も True にならない環境では、_corpse_check の KILL モードによる推定にまかせる。
+        """
+        atk = _get(state, "attack_ready")
+        if atk is None or self.role != "imposter":
+            return
+        atk = bool(atk)
+        if atk:
+            self._atk_known = True
+        if not (self._atk is True and atk is False and self._phase == 0 and phase == 0):
+            return
+        victim = self._guess_victim(tick, pos, visible, radius=self.cfg.kill_radius * 2)
+        others = sorted(n for n in visible if n != victim)
+        place = self._place()
+        text = f"{place} で {victim} をキルした" if victim else f"{place} でキルした"
+        text += f"。近くに {_names(others)} がいた" if others else "。周りに誰もいなかった"
+        self._emit(tick, "kill", text, victim=victim, place=place, witnesses_seen=others,
+                   pos=[round(v, 1) for v in pos], source="attack_ready")
+        self._my_kill = (tick, pos)
+        if victim:
+            self._seen.pop(victim, None)
+
     def _corpse_check(self, tick: int, pos: Pos, mode: Optional[str], visible: Dict[str, Any], state: Any) -> None:
+        """死体（armor_stand）。同じ場所に corpse_confirm_obs 回続けて見えたものだけを死体とみなす
+        （ゴーストなど、動いている armor_stand を死体と取り違えないため）。"""
+        seen_now = []
         for c in _get(state, "visible_corpses") or []:
             cp = _pos(_get(c, "position"))
             if cp is None or any(distance(cp, k) < 2.0 for k in self._corpses):
@@ -423,44 +460,75 @@ class ActionRecorder:
             d = float(d) if d is not None else distance(cp, pos)
             if d > self.cfg.corpse_notice_radius:
                 continue
+            cand = next((k for k in self._corpse_cands if distance(k[0], cp) < 1.5), None)
+            if cand is None:
+                cand = [cp, tick, 0, False]
+                self._corpse_cands.append(cand)
+            if cand[3]:
+                continue
+            cand[2] += 1
+            cand[3] = True
+            seen_now.append((cand, d))
+        # この観測で見えなかった候補は数え直し
+        self._corpse_cands = [k for k in self._corpse_cands if k[3]]
+        for k in self._corpse_cands:
+            k[3] = False
+
+        for cand, d in seen_now:
+            if cand[2] < self.cfg.corpse_confirm_obs:
+                continue
+            cp, first_tick = cand[0], cand[1]
+            self._corpse_cands.remove(cand)
             self._corpses.append(cp)
+            if self._my_kill and tick - self._my_kill[0] <= self.cfg.kill_window_ticks + 40 \
+                    and distance(cp, self._my_kill[1]) <= self.cfg.kill_radius * 2:
+                continue  # 自分がキルした死体。「見つけた」とは書かない
             victim = self._guess_victim(tick, cp, visible)
             others = sorted(n for n in visible if n != victim)
             place = self._place()
             recent_kill = (mode == "KILL" or (self._kill_mode_tick is not None
                                               and tick - self._kill_mode_tick <= self.cfg.kill_window_ticks))
-            if self.role == "imposter" and recent_kill and d <= self.cfg.kill_radius:
+            if (self.role == "imposter" and not self._atk_known and recent_kill
+                    and d <= self.cfg.kill_radius):
+                # attack_ready が取れない環境のときだけ、KILL モードとの近さでキルを推定する
                 text = f"{place} で {victim} をキルした" if victim else f"{place} でキルした"
                 text += f"。近くに {_names(others)} がいた" if others else "。周りに誰もいなかった"
-                self._emit(tick, "kill", text, victim=victim, place=place, witnesses_seen=others,
-                           pos=[round(v, 1) for v in cp])
+                self._emit(first_tick, "kill", text, victim=victim, place=place, witnesses_seen=others,
+                           pos=[round(v, 1) for v in cp], source="kill_mode")
             else:
                 if victim:
                     text = f"{place} で、さっきまで見えていた {victim} が死体になっているのを見つけた"
                 else:
                     text = f"{place} で死体を見つけた"
                 text += f"。近くに {_names(others)} がいた" if others else "。近くに誰もいなかった"
-                self._emit(tick, "corpse", text, victim=victim, place=place, nearby=others,
+                self._emit(first_tick, "corpse", text, victim=victim, place=place, nearby=others,
                            pos=[round(v, 1) for v in cp])
             if victim:
                 self._seen.pop(victim, None)
 
-    def _guess_victim(self, tick: int, cp: Pos, visible: Dict[str, Any]) -> Optional[str]:
-        """死体のすぐそばで、少し前まで見えていて今は見えない人。いなければ None（名前は書かない）。"""
+    def _guess_victim(self, tick: int, cp: Pos, visible: Dict[str, Any], radius: float = 3.0) -> Optional[str]:
+        """cp のすぐそばで、少し前まで見えていて今は見えない人。いなければ None（名前は書かない）。"""
         cands = [(n, s.last_pos) for n, s in self._seen.items()
                  if n not in visible and tick - s.last_tick <= self.cfg.victim_window_ticks
-                 and distance(s.last_pos, cp) <= 3.0]
+                 and distance(s.last_pos, cp) <= radius]
         return nearest(cands, cp)
 
     # ── タスク ──────────────────────────────────────────────
     def _mission_check(self, tick: int, state: Any, mode: Optional[str]) -> None:
+        """タスク。
+
+        mission_status は全員で共有された値のようで（実際の試合で、別々の部屋にいるクルー全員が
+        同じ tick に同じタスクを「完了」した）、本人のタスクの完了には使えない。
+        本人のものとして信用できるのは doing_mission（作業中か）だけなので、
+        「作業中 → 作業していない」に変わったときに、そのときどれかのタスクが完了になっていれば完了、
+        なっていなければ中断と書く。タスクの番号は文には書かない（データには残す）。
+        """
         status = dict(_get(state, "mission_status") or {})
-        # 本人のタスクだけが入る。1 が完了、None は担当外（公式 state/base.py と同じ判定）。
-        # 最初の観測は基準にするだけで、完了とは数えない。
-        newly_done = [k for k, v in status.items()
-                      if v == 1 and self._missions and self._missions.get(k) != 1
-                      and k not in self._done_missions]
+        flipped = sorted(k for k, v in status.items()
+                         if v == 1 and self._missions and self._missions.get(k) != 1)
         self._missions = status
+        if flipped:
+            self._recent_flip = (tick, flipped)
         doing = bool(_get(state, "doing_mission", False))
         # 終わりの行は、始めた場所で書く（離れてから「やめた」と分かることがあるため）
         place = self._task_place if (self._doing or self._fake) and self._task_place else self._place()
@@ -475,14 +543,16 @@ class ActionRecorder:
             self._fake = fake
             return
 
-        for k in newly_done:
-            self._done_missions.add(k)
-            self._emit(tick, "mission_done", f"{place} で {k} を完了した", mission=k, place=place)
         if doing and not self._doing:
             self._task_place = place = self._place()
             self._emit(tick, "mission_start", f"{place} でタスクを始めた", place=place)
-        elif self._doing and not doing and not newly_done:
-            self._emit(tick, "mission_stop", f"{place} でのタスクを中断した", place=place)
+        elif self._doing and not doing:
+            rf = self._recent_flip
+            if rf and tick - rf[0] <= self.cfg.kill_window_ticks:
+                self._emit(tick, "mission_done", f"{place} でタスクを完了した", place=place, flipped=rf[1])
+                self._recent_flip = None
+            else:
+                self._emit(tick, "mission_stop", f"{place} でのタスクを中断した", place=place)
         self._doing = doing
 
     # ── 死亡・会議・投票 ────────────────────────────────────────
@@ -517,11 +587,10 @@ class ActionRecorder:
                 self._emit(tick, "vote_result", text, ejected=data.get("ejected"),
                            ejected_role=data.get("ejected_role"), meeting=self._meeting_no)
             elif etype == "mission_completed" and self.role != "imposter":
+                # 全員に届くメッセージかもしれないので、本人が作業中のときだけ「完了が近い」印にする
                 key = data.get("mission_key")
-                if key and key not in self._done_missions:
-                    self._done_missions.add(key)
-                    self._emit(tick, "mission_done", f"{self._place()} で {key} を完了した",
-                               mission=key, place=self._place())
+                if key and self._doing:
+                    self._recent_flip = (tick, [key])
 
     def _open_meeting(self, tick: int, trigger: Optional[str], who: Optional[tuple]) -> None:
         self._meeting_open = True
