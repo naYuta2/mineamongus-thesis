@@ -1,0 +1,17 @@
+{
+  "name": "Jason",
+  "role": "crewmate",
+  "vote": "Olivia",
+  "vote_reason": "Oliviaは死体現場のすぐ近くで目撃されており、説明や投票の動きも怪しいため。",
+  "belief_top": null,
+  "answers": {
+    "decisive": "自分の目撃",
+    "decisive_detail": "EthanがShieldsの近くでOliviaを目撃したという証言と、私自身が会議直前までSteveと一緒にいて安全だったという確認から、他のメンバーの怪しさが際立ったこと。",
+    "mind_change": "なし",
+    "withheld": "なし",
+    "doubted_testimony": "なし",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "Ethanの目撃証言と、OliviaやJamesの矛盾した発言や怪しいかばい合いを自分で分析して判断したため。",
+    "next_time": "もっと早い段階で他のプレイヤーの移動経路や矛盾点を細かく問い詰める。"
+  }
+}

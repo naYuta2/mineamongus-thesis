@@ -1,0 +1,17 @@
+{
+  "name": "Steve",
+  "role": "crewmate",
+  "vote": "Olivia",
+  "vote_reason": "Martinの死体があったShieldsの近くに時間帯的に直近でいたこと、および生存5人中インポスター2人という状況で非常に怪しいため。",
+  "belief_top": "Olivia",
+  "answers": {
+    "decisive": "他人の証言",
+    "decisive_detail": "EthanがShields入口付近でOliviaを目撃したという証言と、Olivia自身がその時間帯にその付近にいたと認めたこと。",
+    "mind_change": "なし",
+    "withheld": "なし",
+    "doubted_testimony": "なし",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "Jasonとの強固な相互アリバイと、Ethanの目撃証言およびOlivia本人の発言から、死体に最も近い位置にいた人物として妥当であると論理的に判断したため。",
+    "next_time": "自分のアリバイや目撃情報を初期段階からより細かく正確に共有し、他人の動線の矛盾をさらに鋭く突くこと。"
+  }
+}

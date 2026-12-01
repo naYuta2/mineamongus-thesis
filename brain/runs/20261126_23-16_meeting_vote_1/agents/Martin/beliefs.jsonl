@@ -1,0 +1,11 @@
+{"observer": "Martin", "target": "Ethan", "suspicion": 0.2, "stance": "neutral", "reason": "Ethanはtick 4000頃にStorageでNoahと一緒だったと主張。Steveの目撃証言とも一致している。"}
+{"observer": "Martin", "target": "Michael", "suspicion": 0.2, "stance": "neutral", "reason": "Michaelはtick 2150頃にWeaponsとShieldsの間でMartinやSteveを見かけたと言っており、歴史記録と一致。"}
+{"observer": "Martin", "target": "Steve", "suspicion": 0.2, "stance": "neutral", "reason": "Steveがtick 2150頃にWeaponsとShieldsの間でMartinやMichaelを目撃したと証言しており、歴史記録とも一致。Steveはtick 4000頃にStorageでEthanとNoahを目撃したと証言。"}
+{"observer": "Martin", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "EthanはStorageを出てCafeteria経由でUpper Engineに向かったと主張。Electricalへの立ち寄りを確認中。"}
+{"observer": "Martin", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "JamesはAdmin近くからMedbay周辺へ移動していたと発言。EthanからUpper Engine入口で目撃されたとのこと。"}
+{"observer": "Martin", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "JasonはLower EngineでSteveを目撃したと証言。Steveの証言と一致している。"}
+{"observer": "Martin", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "OliviaはAdminからCafeteria経由でStorageに向かい、その途中のElectricalで遺体を発見したと証言。経路に矛盾はないか確認中。"}
+{"observer": "Martin", "target": "James", "suspicion": 0.2, "stance": "neutral", "reason": "JamesはAdminからMedbayへ向かい、Ethanの目撃証言とも時間が一致している。"}
+{"observer": "Martin", "target": "James", "suspicion": 0.6, "stance": "suspect", "reason": "Jamesが早期のスキップを提案したことに対して、Jason, Ethan, Michael, Steveが慎重姿勢を示し、ジェームズの意図に疑問を投げかけている。"}
+{"observer": "Martin", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "Jamesはスキップ提案について説明し、他のプレイヤーも慎重姿勢をとっている。現時点で決定的証拠はないが、インポスターが2人いるため慎重に検証中。"}
+{"observer": "Martin", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "会議1の議論が終了。現時点で決定的なインポスターの証拠や矛盾を指摘できたプレイヤーはおらず、全員の証言が一貫しているように見える。インポスター2人を特定するには情報が不足しているため、今回は安全にskipに投票する。"}

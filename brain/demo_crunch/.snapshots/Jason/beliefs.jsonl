@@ -1,0 +1,12 @@
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "EthanがShieldsでMartinの死体を通報。Oliviaが入口付近にいたという目撃あり。自身のタスクはすべて完了。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.5, "stance": "suspect", "reason": "EthanからShields入口付近で見かけられた。動線の確認が必要。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "会議2直前までずっと一緒に行動していた（Cafeteria待機〜Upper Engine通過）。アリバイが完全に一致。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "現時点で特に行動の矛盾はないが確認が必要。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.05, "stance": "trust", "reason": "Steveと自分は会議2直前まで完全に行動が一致しており、相互アリバイがある。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.5, "stance": "suspect", "reason": "Shields入口付近にいたと認めた。Ethanの目撃と一致。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "Upper EngineからMedbayへ移動したと主張しているが、他の目撃がない。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.2, "stance": "trust", "reason": "正確な時間（tick 15400）での通報と、他者への確認を行っている。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.05, "stance": "trust", "reason": "Steveと自分の動線は完全に一致し、Jamesの目撃も共通しているため信憑性が高い。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.7, "stance": "suspect", "reason": "Ethanが投票を済ませ、Shields付近にいたオリヴィアを強く疑っている。Olivia自身もShields近くにいたことを認めている。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "Upper Engine通過後にMedbayにいたという証言はSteveや自分とも矛盾しない。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.1, "stance": "trust", "reason": "動線の確認や論理的な推理を進めており信頼できる。"}

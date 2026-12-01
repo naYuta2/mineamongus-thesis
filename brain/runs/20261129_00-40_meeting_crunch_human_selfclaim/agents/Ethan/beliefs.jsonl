@@ -1,0 +1,5 @@
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.3, "stance": "neutral", "reason": "Jasonと同じく行動を主張している"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.3, "stance": "neutral", "reason": "JasonとSteveが一緒にいたと主張しているが、キル時刻周辺の動きを確認する必要がある"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 1.0, "stance": "suspect", "reason": "インポスターであると自白した"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.8, "stance": "suspect", "reason": "Steveとずっと一緒に行動していたと主張していたが、Steveが自白したため疑わしい"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.9, "stance": "suspect", "reason": "SteveがJasonを共犯として名指しし、Jasonはそれを否定しているが、一緒にいたという主張も不自然"}

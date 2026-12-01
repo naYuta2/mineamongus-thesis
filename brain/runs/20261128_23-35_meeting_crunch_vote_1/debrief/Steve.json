@@ -1,0 +1,17 @@
+{
+  "name": "Steve",
+  "role": "crewmate",
+  "vote": "skip",
+  "vote_reason": "みんな決めつけすぎ。ここまで会話が成り立たないのは初めてだよ。情報が圧倒的にすくない。",
+  "belief_top": null,
+  "answers": {
+    "decisive": "発言の様子",
+    "decisive_detail": "容疑者はEthan、Oliviaの二人まで絞り込めたがどちらがやったかという決定的な証拠は見つからなかった。このままその場に流されてどちらかが吊られるのはまずいと思い、skipを選択。",
+    "mind_change": "なし",
+    "withheld": "なし",
+    "doubted_testimony": "Ethanの証言を疑った。セルフレポートの可能性もあったため。",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "むしろ周りがそこまで衝動的に投票できるのが意味が分からない。EthanとOliviaの二人はともかく。",
+    "next_time": "Gemini flash liteは馬鹿であることを念頭に置いて立ち回りたい"
+  }
+}

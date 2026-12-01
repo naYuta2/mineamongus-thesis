@@ -1,0 +1,17 @@
+{
+  "name": "Jason",
+  "role": "crewmate",
+  "vote": "Steve",
+  "vote_reason": "自らインポスターと名乗ったこと、また全員の意見も一致しているため確実に追放する。",
+  "belief_top": "Steve",
+  "answers": {
+    "decisive": "他人の証言",
+    "decisive_detail": "Steve本人が自分がインポスターだと白状したこと。",
+    "mind_change": "Steveの最後の発言でJamesの名前が出た瞬間、Jamesがインポスターかもしれないと疑うようになった。",
+    "withheld": "なし",
+    "doubted_testimony": "Steveが後半で「白状したけど嘘の可能性もある」と言い出した場面。しかし自らインポスターと言った手前、疑う余地はないと考えた。",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "Steve本人の自白発言と、他の生存者全員がSteveへの投票で一致していたため、自分の判断としてSteveに投票した。",
+    "next_time": "自らインポスターと名乗るプレイヤーが出た時でも、その裏の意図や他のプレイヤーの反応、死亡した経緯などをより慎重に検証する。"
+  }
+}

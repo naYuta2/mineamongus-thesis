@@ -1,0 +1,17 @@
+{
+  "name": "Steve",
+  "role": "crewmate",
+  "vote": "Ethan",
+  "vote_reason": "私に逆らったから",
+  "belief_top": null,
+  "answers": {
+    "decisive": "決め手はなかった",
+    "decisive_detail": "なし",
+    "mind_change": "なし",
+    "withheld": "なし",
+    "doubted_testimony": "なし",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "私は人間です",
+    "next_time": "私は人間です"
+  }
+}

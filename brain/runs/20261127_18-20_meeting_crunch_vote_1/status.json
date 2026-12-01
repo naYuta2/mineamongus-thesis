@@ -1,0 +1,149 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Ethan",
+        "Jason",
+        "Steve",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Ethan",
+        "Jason",
+        "Steve",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Ethan",
+        "Jason",
+        "Steve",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 4,
+      "order": [
+        "Ethan",
+        "Jason",
+        "Steve",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 5,
+      "order": [
+        "Ethan",
+        "Jason",
+        "Steve",
+        "Olivia",
+        "James"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 618795,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": false,
+    "reason_first": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "vote": {
+    "order": [
+      "Ethan",
+      "Jason",
+      "Steve",
+      "Olivia",
+      "James"
+    ],
+    "votes": {
+      "Ethan": {
+        "target": "Olivia",
+        "reason": "最初の位置説明の矛盾と、死体発見現場周辺での目撃証言をごまかそうとしたため。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Olivia"
+      },
+      "Jason": {
+        "target": "Olivia",
+        "reason": "死体発見現場の近くにいたという目撃証言があり、移動ルートや説明が二転三転して不自然すぎるため。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Olivia"
+      },
+      "Steve": {
+        "target": "Olivia",
+        "reason": "移動ルートの説明が二転三転し、キル現場であるShields付近にいたことを隠そうとしたため。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Olivia"
+      },
+      "Olivia": {
+        "target": "Ethan",
+        "reason": "自分が追い詰められているので、せめて生き残るために一番票を集めているEthanに投票する。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Steve"
+      },
+      "James": {
+        "target": "Olivia",
+        "reason": "他のクルー全員がOliviaに投票しており、ここでかばうと自分が疑われるため、多数派に同調して生存を優先する。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Olivia"
+      }
+    },
+    "counts": {
+      "Olivia": 4,
+      "Ethan": 1
+    },
+    "ejected": "Olivia",
+    "ejected_role": "imposter",
+    "reason": "最多票",
+    "outcome": "続行",
+    "matches_belief": {
+      "Ethan": true,
+      "Jason": true,
+      "Steve": true,
+      "Olivia": false,
+      "James": true
+    }
+  }
+}

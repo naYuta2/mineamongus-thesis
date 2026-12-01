@@ -1,0 +1,11 @@
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "Ethanの動きはSteveの証言と整合している。"}
+{"observer": "Jason", "target": "Martin", "suspicion": 0.3, "stance": "neutral", "reason": "MartinはNavigationからShieldsと合理的に移動。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "Steveの証言（tick 4400頃にUpper/Lower Engineの通路で一緒にタスク）は私のhistoryと一致している。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "Jamesの動きはAdminからStorage、Medbay。特に矛盾はないがまだ詳細を確認したい。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "通報者であり、まだ発言していない。これからの証言を待ちたい。"}
+{"observer": "Jason", "target": "Michael", "suspicion": 0.4, "stance": "neutral", "reason": "まだ発言していない。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.7, "stance": "suspect", "reason": "Steveがtick 4250にElectricalを通ったときには死体がなかったと証言。OliviaはStorage周辺からElectricalで死体を発見したと言っているが、時間はまだ曖昧。Oliviaの動きに疑問符がつく。"}
+{"observer": "Jason", "target": "Michael", "suspicion": 0.3, "stance": "neutral", "reason": "Michaelの動きはShieldsからWeapons。特に行動に矛盾はないが確認が必要。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.75, "stance": "suspect", "reason": "Oliviaのtick 4250から4780までの間の行動がまだ曖昧。MartinやEthanの指摘通り、その空白時間の動きをはっきりさせる必要がある。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.6, "stance": "suspect", "reason": "Oliviaの空白時間の説明は出たが、まだ十分に怪しさが消えたわけではない。しかし全員がスキップの方向に向かっている。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.5, "stance": "neutral", "reason": "全員スキップで一致している。私もスキップする。"}

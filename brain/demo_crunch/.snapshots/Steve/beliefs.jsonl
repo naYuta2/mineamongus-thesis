@@ -1,0 +1,10 @@
+{"observer": "Steve", "target": "Jason", "suspicion": 0.0, "stance": "trust", "reason": "会議2直前までずっと一緒にいたためアリバイが完全に一致している。クルーの可能性が高い。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "Ethanが死体を通報した。Shields付近でOliviaを目撃したと証言。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.5, "stance": "suspect", "reason": "EthanにShields付近で見かけられた。前回の会議でも早くから怪しまれないように動いていた印象。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "この時間帯の動向を確認する必要がある。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.0, "stance": "trust", "reason": "ジェイソンの証言と完全に一致しており、Jamesが12850にUpper Engineにいたことを目撃している。信憑性が高い。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.5, "stance": "suspect", "reason": "JamesはUpper EngineでEthanと一緒だったと言いつつ、tick 12850でJasonとSteveに目撃されている。動線や時間に矛盾や確認すべき点がある。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.6, "stance": "suspect", "reason": "Shields付近にいたと認めており、死体の近くにいた可能性やインポスターとしての動きが疑われる。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "通報者であり、正確な時間を尋ねたり冷静に状況を分析している。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.0, "stance": "trust", "reason": "Jasonと動線が完全に一致しており、Jamesの目撃証言も裏付けられている。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.7, "stance": "suspect", "reason": "EthanとJasonがOliviaに投票した。Oliviaの動線と位置は死体に非常に近い。"}

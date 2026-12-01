@@ -1,0 +1,17 @@
+{
+  "name": "Steve",
+  "role": "crewmate",
+  "vote": "Olivia",
+  "vote_reason": "tick 15100の自分の目撃とJasonの目撃、Ethanの証言がすべて一致しており、Oliviaの弁解はSteveの目撃とも矛盾する明白な嘘だから",
+  "belief_top": "Olivia",
+  "answers": {
+    "decisive": "自分の目撃",
+    "decisive_detail": "tick 15100にShieldsでOliviaがWeapons・O2・Navigationの方向へ入っていくのを目撃しており、それがJasonのtick 15200のキル目撃証言と時間・動線上で完全に一致していたこと",
+    "mind_change": "なし",
+    "withheld": "なし",
+    "doubted_testimony": "なし",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "自分がtick 15100に目撃したOliviaの動線とJasonのキル目撃証言が客観的かつ完全に矛盾なく合致しており、Olivia側の弁明が破綻していたため自分の判断で投票した",
+    "next_time": "他プレイヤーの移動証言と自分の目撃時刻の整合性をさらに素早く体系的に突き合わせること"
+  }
+}

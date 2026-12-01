@@ -1,0 +1,274 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Ethan",
+        "Jason",
+        "Steve",
+        "James",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Ethan",
+        "Jason",
+        "Steve",
+        "James",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Ethan",
+        "Jason",
+        "Steve",
+        "James",
+        "Olivia"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 985415,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": true,
+    "reason_first": false,
+    "tips_dir": "/root/MineLand/brain/tips",
+    "tips_version": null,
+    "learn": true,
+    "human": null,
+    "debrief": true,
+    "debrief_truth": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "human": null,
+  "tips": {
+    "dir": "/root/MineLand/brain/tips",
+    "used": {
+      "crewmate": {
+        "version": 3,
+        "tips": [
+          "被害者を最後にいつ・どこで見たかを全員で確認し、キルが起きた時間帯を特定する。",
+          "怪しい人物には、その時間帯の移動ルートを具体的に順番に尋ねる。",
+          "自分が見聞きした情報は聞かれる前に自ら共有し、小さな情報も漏らさず出す。",
+          "他者のアリバイや発言の裏付けを丁寧に照らし合わせ、偽りの自白や動線の矛盾を具体的に指摘する。",
+          "安易な自白や大勢の投票の流儀に流されず、生存人数やインポスターの残り数からリスクを厳密に計算する。",
+          "自分の目撃に確信があるときは他者の裏付けと組み合わせて自信を持って主張し、証拠で追い詰める。"
+        ]
+      },
+      "imposter": {
+        "version": 3,
+        "tips": [
+          "移動する際は他のプレイヤーからどう見られているかを常に意識し、自分の行動やルートに矛盾が生じないようキル前後の一貫したアリバイを準備する。",
+          "自分の位置やタスクの状況を説明する際は具体的かつ自然な言葉を使い、目撃情報を追及されてもパニックにならず冷静に整合性を保つ。",
+          "自分の証言に綻びや記憶違いが見つかった場合は言い訳でごまかさず速やかに論理的な訂正を行い、新たな矛盾を生ませない。",
+          "安全な場面では多数派に同調して信頼を稼ぎつつ、狂言自白や想定外の混乱が起きた際も便乗して自分の安全を最優先する。",
+          "相方が目撃されたり追いつめられたりした際は過剰なフォローや不自然なかばいを避け、状況を客観視して自分の延命を優先する。",
+          "目撃を根拠に追究されたときは動揺した嘘をつかず、タスクのついでなど客観的で筋の通った説明によって相手の証言の信用を揺らす。"
+        ]
+      }
+    },
+    "revised": {
+      "crewmate": {
+        "from_version": 3,
+        "to_version": 4,
+        "changes": "今回のゲームでは、JasonとSteveが相互アリバイをしっかりと共有し、Ethanの目撃情報と組み合わせることでインポスター（Olivia）を追い詰めることに成功しました。一方で、項目4（裏付けの照らし合わせ）や項目6（自分の目撃と他者の裏付けの組み合わせ）が非常に有効に機能しました。そのため基本方針は維持しつつ、よりプレイヤー個別の名前や筋書きに依存しない汎用的な表現にブラッシュアップしました。特に、相互アリバイの構築と目撃証言の照合、および生存人数に基づくリスク計算の重要性を洗練させました。"
+      },
+      "imposter": {
+        "from_version": 3,
+        "to_version": 4,
+        "changes": "今回のゲームの分析結果を反映し、6項目すべてをより汎用的で強力なインポスター戦術に磨き上げました。 1. **アリバイ・移動の一貫性（項目1）**：従来のまま維持しつつ、他プレイヤーの動きと自身の動線が矛盾しない意識を強調。 2. **証言の具体性と冷静さ（項目2）**：維持。 3. **論理的訂正と整合性（項目3）**：維持。 4. **多数派への同調と生存優先（項目4）**：維持。 5. **相方の窮地における判断（項目5）**：今回のゲームで相方（Olivia）が目撃されて追いつめられた際、相方自身が切り捨てざるを得ず、また生存したインポスター（James）も多数派に同調して素早く相方へ投票して生き延びたことを踏まえ、「相方が追いつめられた際は、過剰にかばって共倒れになるのを避け、状況を客観視して早い段階で距離を取り、自分の延命を最優先する」という方針をより明確にしました。 6. **目撃追究に対する切り返し（項目6）**：維持。"
+      }
+    }
+  },
+  "ended_early": {
+    "round": 3,
+    "after": "Olivia"
+  },
+  "vote": {
+    "order": [
+      "Ethan",
+      "Jason",
+      "Steve",
+      "James",
+      "Olivia"
+    ],
+    "votes": {
+      "Ethan": {
+        "target": "Olivia",
+        "reason": "Martinの死体発見現場（Shields）の直前にその付近で目撃されており、動線と状況証拠から最も怪しいため。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Olivia"
+      },
+      "Jason": {
+        "target": "Olivia",
+        "reason": "OliviaはMartinの死体があったShieldsの入口付近にその時間帯にいたと認めており、生存5人中のインポスター2人というリスクを考えると最も疑わしいため。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Olivia"
+      },
+      "Steve": {
+        "target": "Olivia",
+        "reason": "Martinの死体があったShieldsの近くに時間帯的に直近でいたこと、および生存5人中インポスター2人という状況で非常に怪しいため。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Olivia"
+      },
+      "James": {
+        "target": "Olivia",
+        "reason": "状況的にオリヴィアに票が集まっており、相方をかばうと自分が疑われるため、多数派に同調して生存を優先する。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Olivia"
+      },
+      "Olivia": {
+        "target": "Ethan",
+        "reason": "自分に票が集まっており窮地なので、生き残るためにエサンに投票して状況を変える。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": null
+      }
+    },
+    "counts": {
+      "Olivia": 4,
+      "Ethan": 1
+    },
+    "ejected": "Olivia",
+    "ejected_role": "imposter",
+    "reason": "最多票",
+    "outcome": "続行",
+    "matches_belief": {
+      "Ethan": true,
+      "Jason": true,
+      "Steve": true,
+      "James": true
+    }
+  },
+  "revealed_kill": {
+    "killer": "Olivia",
+    "victim": "Martin",
+    "tick": 14550,
+    "text": "Shields で Martin をキルした。目撃者はいなかった"
+  },
+  "debrief": {
+    "with_truth": false,
+    "answers": {
+      "Ethan": {
+        "name": "Ethan",
+        "role": "crewmate",
+        "vote": "Olivia",
+        "vote_reason": "Martinの死体発見現場（Shields）の直前にその付近で目撃されており、動線と状況証拠から最も怪しいため。",
+        "belief_top": "Olivia",
+        "answers": {
+          "decisive": "自分の目撃",
+          "decisive_detail": "Shieldsに入る直前に、反対側の出口からOliviaがWeaponsの方の通路にいたのを自分で目撃したこと。",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "自分が死体発見直前に現場近くでOliviaを目撃した事実と、Jason・Steve・Jamesの動線に矛盾がなかったため。",
+          "next_time": "自分の目撃情報と他プレイヤーのアリバイの整合性をより早い段階で整理する。"
+        }
+      },
+      "James": {
+        "name": "James",
+        "role": "imposter",
+        "vote": "Olivia",
+        "vote_reason": "状況的にオリヴィアに票が集まっており、相方をかばうと自分が疑われるため、多数派に同調して生存を優先する。",
+        "belief_top": "Olivia",
+        "answers": {
+          "best_deception": "スティーブとジェイソンのUpper Engineでの目撃証言に自分のアリバイをうまく便乗させ、自分の動きに矛盾がないように自然に説明しつつ、相方のオリヴィアにいち早く同調して自分の安全を確保したこと。",
+          "closest_call": "スティーブやジェイソンから12850頃の動線を詳しく追及された場面。Medbayに誰もいなかったため直接の目撃証言はないが、Upper Engineを通過したタイミングが相手の目撃と一致していたためごまかせた。",
+          "teammate": "切り捨てた",
+          "teammate_detail": "クルー側の票が完全にオリヴィアに向いており、かばうと自分が一気に疑われて負けてしまうため、生き残るために相方を切り捨てる判断をした。",
+          "framed": "なし",
+          "vote_basis": "周りに合わせた",
+          "vote_basis_detail": "クルー全員がオリヴィアに投票している流れに乗らなければ自分が疑われるため、多数派の判断に完全に合わせた。",
+          "next_time": "相方が目撃されたり追いつめられたりした際にもっと早めに距離を取り、疑いを向けられる前に自ら安全に相方へ投票するタイミングを計る。"
+        }
+      },
+      "Olivia": {
+        "name": "Olivia",
+        "role": "imposter",
+        "vote": "Ethan",
+        "vote_reason": "自分に票が集まっており窮地なので、生き残るためにエサンに投票して状況を変える。",
+        "belief_top": null,
+        "answers": {
+          "best_deception": "O2からWeaponsの通路への移動とタスクふりを自然に説明し、シールドの奥には入っていないと言い張ったこと。",
+          "closest_call": "EthanとJasonにShieldsのすぐ近くにいたことを厳しく追及され、全員から投票された場面。",
+          "teammate": "切り捨てた",
+          "teammate_detail": "自分が集中砲火を浴びて追放が確実な状況だったため、相方のジェームズが生き残るために私に投票して同調するのを止める余裕がなかった。",
+          "framed": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "自分が追放される投票だったため、最後にあがいてエサンに投票した。",
+          "next_time": "死体の直近で目撃されそうな場所でのキルを避け、アリバイをより早く固める。"
+        }
+      },
+      "Steve": {
+        "name": "Steve",
+        "role": "crewmate",
+        "vote": "Olivia",
+        "vote_reason": "Martinの死体があったShieldsの近くに時間帯的に直近でいたこと、および生存5人中インポスター2人という状況で非常に怪しいため。",
+        "belief_top": "Olivia",
+        "answers": {
+          "decisive": "他人の証言",
+          "decisive_detail": "EthanがShields入口付近でOliviaを目撃したという証言と、Olivia自身がその時間帯にその付近にいたと認めたこと。",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "Jasonとの強固な相互アリバイと、Ethanの目撃証言およびOlivia本人の発言から、死体に最も近い位置にいた人物として妥当であると論理的に判断したため。",
+          "next_time": "自分のアリバイや目撃情報を初期段階からより細かく正確に共有し、他人の動線の矛盾をさらに鋭く突くこと。"
+        }
+      },
+      "Jason": {
+        "name": "Jason",
+        "role": "crewmate",
+        "vote": "Olivia",
+        "vote_reason": "OliviaはMartinの死体があったShieldsの入口付近にその時間帯にいたと認めており、生存5人中のインポスター2人というリスクを考えると最も疑わしいため。",
+        "belief_top": "Olivia",
+        "answers": {
+          "decisive": "他人の証言",
+          "decisive_detail": "EthanがShields入口付近でOliviaを見かけたという証言と、Olivia自身がその時間帯にShields入口付近（O2周辺）にいたと認めたこと。",
+          "mind_change": "会議前半は全員の動線を確認していたが、Oliviaが死体の直近にいたことを自ら認め、さらにEthanの証言と一致したことで、Oliviaへの疑いが確信に変わった。",
+          "withheld": "なし",
+          "doubted_testimony": "Oliviaが「シールドの奥には入っていない、たまたま近くにいただけ」と弁明したこと。死体のすぐ近くにいたため信用しなかった。",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "Ethanの通報時の目撃証言とOlivia本人の発言内容を照らし合わせ、死体の直近にいた状況証拠から自らインポスターと判断して投票したため。",
+          "next_time": "自分の目撃やSteveとの相互アリバイをより早期に整理して提示し、生存人数やインポスターの残り数に応じたリスク計算をさらに徹底する。"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{"observer": "Ethan", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "StorageでNoahと一緒に作業していた。JamesがStorageに入ってきたのを目撃しているが、JamesはMedbayにいたと主張している（あるいはMedbay通過）。時間軸を確認する必要がある。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.1, "stance": "neutral", "reason": "ElectricalでNoahが殺害された。StorageでNoahと一緒だった。Oliviaが通報。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.6, "stance": "suspect", "reason": "JamesはStorageにいた（自分も見た）が、最初の発言では「Medbayのあたりにいた」とだけ言い、後から「イーサンとはStorageで一緒でした」と補足した。動きの変遷に少し矛盾か隠し事があるように見える。"}
+{"observer": "Ethan", "target": "Martin", "suspicion": 0.1, "stance": "trust", "reason": "MartinとMichaelがJamesの発言の食い違い（Medbay付近にいたと言いつつOliviaとの位置や移動が噛み合わない点）を指摘している。自分もJamesがStorageにいたのを確認している。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.8, "stance": "suspect", "reason": "Jamesは最初の発言でStorageやAdminでの行動を隠して「Medbayのあたりにいた」と言い、追及されてから説明を変えている。Noahが殺害された時間帯にStorageにいたこともあり、インポスターの可能性が高い。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.9, "stance": "suspect", "reason": "Jamesの弁明は説得力がなく、全員がJamesへの投票を固めている。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.95, "stance": "suspect", "reason": "投票直前の最終確認。Jamesに投票する。"}

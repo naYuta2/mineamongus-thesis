@@ -1,0 +1,3 @@
+{"observer": "James", "target": "Ethan", "suspicion": 0.5, "stance": "suspect", "reason": "EthanがOliviaを疑っている。Oliviaをかばいすぎると共犯と疑われるので注意。"}
+{"observer": "James", "target": "Olivia", "suspicion": 0.7, "stance": "suspect", "reason": "Oliviaが移動ルートの言い間違いを弁解しているが、疑いが集中しているので少し距離を置く。JasonとSteveは僕のアリバイ（Upper Engine）を認めてくれている。"}
+{"observer": "James", "target": "Olivia", "suspicion": 0.9, "stance": "suspect", "reason": "全員がOliviaに疑いを向けており、流れがOlivia投票に向かっている。相方をかばいすぎると共倒れになるため、多数派に同調して安全を確保する。"}

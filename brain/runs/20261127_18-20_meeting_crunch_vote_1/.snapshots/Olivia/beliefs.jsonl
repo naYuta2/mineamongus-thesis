@@ -1,0 +1,4 @@
+{"observer": "Olivia", "target": "Ethan", "suspicion": 0.7, "stance": "suspect", "reason": "Ethanが私（Olivia）を見たと言っているので、怪しんでくる可能性が高い。"}
+{"observer": "Olivia", "target": "Jason", "suspicion": 0.8, "stance": "suspect", "reason": "JasonとSteveがEthanに同調して私を強く疑っている。"}
+{"observer": "Olivia", "target": "James", "suspicion": 0.3, "stance": "trust", "reason": "Jamesは自分の位置（Upper EngineからMedbay）を言ってくれた。相方として変に不自然な絡みは避けたい。"}
+{"observer": "Olivia", "target": "Steve", "suspicion": 0.9, "stance": "suspect", "reason": "全員が私を疑い始めており、相方のJamesも私を少し突いている。しかし反論の余地がないわけではない。"}

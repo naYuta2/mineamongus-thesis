@@ -1,0 +1,17 @@
+{
+  "name": "Jason",
+  "role": "crewmate",
+  "vote": "Olivia",
+  "vote_reason": "Oliviaがインポスターであることは確実だが、すでにSteve, Ethan, Oliviaが私に投票しているため、ここで生き残るためにOliviaに投票して自分の正当性を最後まで主張する。",
+  "belief_top": null,
+  "answers": {
+    "decisive": "自分の目撃",
+    "decisive_detail": "NavigationでOliviaがMartinをキルするのを自分で直接目撃し、目が合ったこと。",
+    "mind_change": "なし。会議中ずっとOliviaが犯人だと確信しており、意見は揺るがなかった。",
+    "withheld": "なし。見聞きした情報は全て会議で共有した。",
+    "doubted_testimony": "SteveとEthanの目撃証言とタイムラインの主張。自分の目撃時間とズレているように言われたが、自分が見たのは間違いなく事実だと思っていたため彼らの証言を疑った。",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "自分が実際に犯行現場を目撃していたため、周りの流れや他のプレイヤーの意見に流されず、自分の目撃に基づきOliviaに投票した。",
+    "next_time": "自分の目撃情報をより正確なタイムラインの証明や他の証拠と組み合わせて、複数の相手から囲まれたときにも論理的に反論できるようにする。"
+  }
+}

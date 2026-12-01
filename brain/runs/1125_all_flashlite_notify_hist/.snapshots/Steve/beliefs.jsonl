@@ -1,0 +1,5 @@
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "JasonはUpper EngineとReactorの間で私を見たと発言しており、私のhistory.md（tick 4550付近でUpper EngineとReactorの間の通路でmission9、4650にJasonが来た）と一致している。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "EthanはStorageにいてNoahと一緒に作業していたと主張。Noahは死亡（Electricalで発見）。Ethanのアドバイスや位置情報は現在矛盾なし。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "OliviaがElectricalでNoahの死体を発見。私が4250でElectricalを通過したときは誰もいなかった。通報までの時間軸を確認中。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.7, "stance": "suspect", "reason": "Jamesは最初の発言でMedbayにいたと言い、後からStorageにいたことやMedbay付近にOliviaがいたと言っている。私のhistory.mdでもtick 3950にAdminでJamesがStorageの方へ歩いていくのを目撃しており、Jamesの動きは説明が二転三転している。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.9, "stance": "suspect", "reason": "Jamesは追及されてから説明を修正しており、最初の隠蔽が疑わしい。マーティン、マイケル、イーサン、ジェイソンもジェームズへの投票を推している。"}

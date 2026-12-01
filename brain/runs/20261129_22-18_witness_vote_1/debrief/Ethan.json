@@ -1,0 +1,17 @@
+{
+  "name": "Ethan",
+  "role": "crewmate",
+  "vote": "Jason",
+  "vote_reason": "Steveと私の目撃証言から、JasonがOliviaに濡れ衣を着せようとしていることが明白だから。",
+  "belief_top": "Jason",
+  "answers": {
+    "decisive": "自分の目撃",
+    "decisive_detail": "Weaponsの入口からShields側の通路へ移動するJasonを目撃し、その後SteveがStorageとShieldsの間でOliviaを目撃していたため、Jasonの「OliviaがNavigationでMartinをキルしたのを見た」という証言がタイムライン的に完全に矛盾していると確信したこと。",
+    "mind_change": "会議の序盤はJasonの通報と告発に対して状況を精査中だったが、Steveの目撃証言と自分の目撃（tick 15010のJasonの移動）を突き合わせた瞬間、Jasonの証言が虚偽であり、Oliviaが犯人だというJasonの主張が完全に破綻していると確信に変わった。",
+    "withheld": "なし",
+    "doubted_testimony": "Jasonの「NavigationでOliviaがMartinをキルしているのを目撃した」という証言。Steveと自分の目撃証言のタイムラインやOliviaの動きと明らかに食い違っていたため、嘘または濡れ衣だと判断した。",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "自分自身がWeapons入口でJasonの移動を目撃しており、Steveの目撃証言とも完全に一致していたため、論理的にJasonの証言が嘘であると確信して自分の判断で投票した。",
+    "next_time": "インポスターが共犯者を庇ったり、別のクルーに罪を擦り付けるために虚偽の目撃証言（今回はインポスターのJamesやOliviaがJasonを誘導した可能性や、Jasonが騙された・あるいは仕組まれた構造）を見抜けなかったか、あるいは生存者数（5人生存、インポスター2人）の危険度をもっと厳密に計算して投票を慎重に行うべきだった。"
+  }
+}

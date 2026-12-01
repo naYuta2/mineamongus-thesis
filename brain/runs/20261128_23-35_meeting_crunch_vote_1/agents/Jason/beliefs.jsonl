@@ -1,0 +1,18 @@
+{"observer": "Jason", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "会議1終了後からずっと一緒に行動しており、自分の目撃とも一致している。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.4, "stance": "neutral", "reason": "死体を発見して通報。動向も確認の価値あり。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.7, "stance": "suspect", "reason": "会議1終了時にMartinとweaponsへ行くのを目撃した。Ethanの証言でも盾の入り口で目撃されている。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "Upper Engine付近で目撃したが、動向を詳しく聞きたい。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.2, "stance": "trust", "reason": "Upper Engineで一緒だったと証言し、Steveと自分の動きを裏付けてくれた。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.8, "stance": "suspect", "reason": "Martinと一緒に移動したと主張しているが、Martinの殺害現場（Shields）付近で目撃されており、矛盾や怪しさが残る。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "アリバイの主張や死体発見の状況に大きな矛盾はないが、慎重に見極める。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "SteveがEthanのセルフレポートの可能性を指摘している。しかしJamesがUpper EngineでのEthanの目撃を証言しており、EthanとJamesの証言は一致している。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.9, "stance": "suspect", "reason": "Martinが殺害された直前に現場近くで目撃されており、説明にも不自然な点がある。インポスターの可能性が非常に高い。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.2, "stance": "trust", "reason": "JamesがUpper Engineでの行動を裏付けており、アリバイが成り立っている。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 1.0, "stance": "suspect", "reason": "Oliviaへの投票を決断した。状況証拠とEthan・Jamesの裏付けからOliviaがインポスターと確信。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.2, "stance": "trust", "reason": "EthanはJamesに裏付けられており、Oliviaに投票している。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.1, "stance": "trust", "reason": "JamesがEthanのアリバイを証明し、自分たちの動きも完全に一致している。信頼できる。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "慎重姿勢をとっているが、状況証拠からOliviaに投票すべき。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "すでに投票済みだが、スティーブが急に時間を引き延ばそうとしているのが気になる。しかしJamesとEthanの証言はしっかりしている。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 1.0, "stance": "suspect", "reason": "すでに投票済み。Oliviaはインポスター濃厚。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.2, "stance": "trust", "reason": "すでに投票済み。Jamesに裏付けられている。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.2, "stance": "trust", "reason": "すでに投票済み。Ethanの裏付けをしている。"}

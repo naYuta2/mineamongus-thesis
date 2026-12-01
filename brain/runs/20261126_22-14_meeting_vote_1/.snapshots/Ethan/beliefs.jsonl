@@ -1,0 +1,8 @@
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.5, "stance": "neutral", "reason": "まだ発言してないが動きを確認する必要がある。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "自分自身の記録と整合している。今のところ不審な点はない。"}
+{"observer": "Ethan", "target": "Martin", "suspicion": 0.5, "stance": "neutral", "reason": "まだ発言してない。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "まだ発言してない。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.2, "stance": "trust", "reason": "Ethanの目撃証言とOlivia本人の説明が一致している。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "Storageを出たあとJamesと入れ違いになっているが、Jamesの動きを確認したい。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "JasonやSteveの証言とも矛盾せず、動植物の動きが明確になっている。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "tick 4550に Upper Engine の入口から James が Cafeteria 側から来て Medbay に入るのを目撃している。James が「tick 4250頃はStorageにいた。そのあとAdminやCafeteriaのあたりを回ってタスクをやっていた」と言っているのと、私の目撃（tick 4550にMedbayに入るのを見た）は概ね一致するが、JamesはStorageにいたのは4250頃より前（tick 3950-4000）の可能性があり、Steveの目撃（tick 4000にJamesがStorageを出てCafeteriaへ行った）とも合う。ただJamesのその後の動きを確認したい。"}

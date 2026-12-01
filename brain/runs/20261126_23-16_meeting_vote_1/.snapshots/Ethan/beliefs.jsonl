@@ -1,0 +1,30 @@
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.5, "stance": "neutral", "reason": "まだ他の人の発言やアリバイが分からないため中立"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "まだ他の人の発言やアリバイが分からないため中立"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.5, "stance": "neutral", "reason": "まだ他の人の発言やアリバイが分からないため中立"}
+{"observer": "Ethan", "target": "Michael", "suspicion": 0.5, "stance": "neutral", "reason": "まだ他の人の発言やアリバイが分からないため中立"}
+{"observer": "Ethan", "target": "Martin", "suspicion": 0.5, "stance": "neutral", "reason": "まだ他の人の発言やアリバイが分からないため中立"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.5, "stance": "neutral", "reason": "通報者だが、まだ状況やアリバイを確認する必要がある"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "Lower EngineでのSteveとの合流について証言しており、時系列が自然。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "Steveの目撃証言（tick 4000頃にStorageでEthanとNoahを見た）は、自分の記録と完全に一致している。"}
+{"observer": "Ethan", "target": "Martin", "suspicion": 0.3, "stance": "trust", "reason": "Steveの証言と自分の行動記録が一致していることを裏付けてくれている。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "Medbay付近にいたと言っており、自分のMedbay付近での目撃（JamesがMedbayに入るのを見た）と一致する部分がある。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "通報者。行動経路に不自然な点はないか確認中。"}
+{"observer": "Ethan", "target": "Michael", "suspicion": 0.4, "stance": "neutral", "reason": "Weaponsにいたと発言。アリバイの詳細を確認したい。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "JamesはMedbayでのタスクとEthanの目撃（tick 4550）が一致。Electricalには行っていないと主張。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "Steveの質問（StorageからUpper Engineへの経路にElectricalはあるか、電気室への立ち寄りの確認）は妥当。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "Electricalを通って通報したと説明。ノアがいつ電気室に行ったか、誰といたかが鍵になる。"}
+{"observer": "Ethan", "target": "Martin", "suspicion": 0.3, "stance": "trust", "reason": "自分の証言を裏付けつつ、電気室への出入りを確認している。"}
+{"observer": "Ethan", "target": "Michael", "suspicion": 0.4, "stance": "neutral", "reason": "位置関係の確認を冷静に行っている。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "ジェームズの証言とEthanの目撃が一致している点を指摘。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "スキップを早計に提案するジェームズの姿勢に少し注意が必要だが、まだ決定的証拠がないのも事実。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.3, "stance": "neutral", "reason": "ジェームズの早計なスキップ提案に対し、安易なスキップに警鐘を鳴らしていて妥当。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "ノアの足取りや他の目撃情報を丁寧に追っている。信頼できる。"}
+{"observer": "Ethan", "target": "Martin", "suspicion": 0.3, "stance": "trust", "reason": "スティーブやジェーンと同様に慎重に確認を求めている。"}
+{"observer": "Ethan", "target": "Michael", "suspicion": 0.4, "stance": "neutral", "reason": "経路に矛盾はないか慎重に見ている。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "通報者。発言内容に大きな矛盾はないが、まだ様子見。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.2, "stance": "trust", "reason": "冷静に議論をリードし、慎重な精査を求めている。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "Jamesは質問に対して丁寧に応答し、強引にスキップを通そうとはしなかった。疑惑は少し軽減。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "一貫して論理的で信頼できる。"}
+{"observer": "Ethan", "target": "Martin", "suspicion": 0.3, "stance": "trust", "reason": "スティーブやジェイソンと同様に慎重な姿勢。"}
+{"observer": "Ethan", "target": "Michael", "suspicion": 0.4, "stance": "neutral", "reason": "慎重な精査に賛同している。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "落ち着いて対応している。"}

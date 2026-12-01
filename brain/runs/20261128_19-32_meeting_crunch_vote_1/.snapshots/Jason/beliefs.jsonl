@@ -1,0 +1,7 @@
+{"observer": "Jason", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "Steveとはタスク完了後ずっと一緒だったためアリバイを裏付けられる。OliviaはEthanにShields付近で目撃されている。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.7, "stance": "suspect", "reason": "EthanにShields出口付近で目撃されており、Martin殺害現場の直近にいた可能性があるため疑わしい。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "StorageからShieldsへ向かいMartinを通報した。Oliviaを目撃している。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "この時間帯の動きをまだ詳しく説明していない。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.7, "stance": "suspect", "reason": "JamesがEthanの目撃をねつ造または勘違いしており、アリバイの主張が怪しい。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.2, "stance": "trust", "reason": "Jamesの不正確な発言を冷静に指摘している。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.8, "stance": "suspect", "reason": "Martinと一緒にいた直後に被害者が殺され、自分が現場のすぐ近くにいた説明として不自然。"}

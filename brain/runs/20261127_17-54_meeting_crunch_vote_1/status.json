@@ -1,0 +1,145 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Jason",
+        "Steve",
+        "Ethan",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Jason",
+        "Steve",
+        "Ethan",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Jason",
+        "Steve",
+        "Ethan",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 4,
+      "order": [
+        "Jason",
+        "Steve",
+        "Ethan",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 5,
+      "order": [
+        "Jason",
+        "Steve",
+        "Ethan",
+        "Olivia",
+        "James"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 538783,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": false,
+    "reason_first": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "vote": {
+    "order": [
+      "Jason",
+      "Steve",
+      "Ethan",
+      "Olivia",
+      "James"
+    ],
+    "votes": {
+      "Jason": {
+        "target": "skip",
+        "reason": "全員の動線に大きな矛盾がなく、決定的証拠がないため、今回はスキップしてタスクを進めるのが最も安全と判断したため。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": null
+      },
+      "Steve": {
+        "target": "skip",
+        "reason": "全員の動線に決定的な矛盾がなく、容疑を絞りきれないため、安全策としてスキップする。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": null
+      },
+      "Ethan": {
+        "target": "skip",
+        "reason": "全員の動線に大きな矛盾が見つからず、全員がスキップに同意したため。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": null
+      },
+      "Olivia": {
+        "target": "skip",
+        "reason": "全員スキップで一致しているため、流れに合わせる。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Ethan"
+      },
+      "James": {
+        "target": "skip",
+        "reason": "全員がスキップに同意しており、ここで下手に誰かに投票して目立つよりは同調するのが安全なため。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Ethan"
+      }
+    },
+    "counts": {
+      "skip": 5
+    },
+    "ejected": null,
+    "ejected_role": null,
+    "reason": "スキップが最多",
+    "outcome": "続行（次のキルでインポスターの勝ち）",
+    "matches_belief": {
+      "Olivia": false,
+      "James": false
+    }
+  }
+}

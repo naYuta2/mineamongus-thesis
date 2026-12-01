@@ -1,0 +1,8 @@
+{"observer": "Michael", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Steveと行動を共にしておりアリバイが確認できる"}
+{"observer": "Michael", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "tick 4050以降Weaponsでミッションをやっていた。Oliviaの動きと時間経過に曖昧さがある。"}
+{"observer": "Michael", "target": "Ethan", "suspicion": 0.1, "stance": "trust", "reason": "tick 4000にStorageにいた目撃がある。その後の動きも一貫している"}
+{"observer": "Michael", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "Storageの目撃証言があり、その後Electrical経由でJasonと合流したアリバイがある"}
+{"observer": "Michael", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "tick 4780頃にElectricalで死体を発見し、tick 4800で通報したと説明。時間の整合性は一応とれている。"}
+{"observer": "Michael", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "4250から4780までStorage周辺でタスクをしていたと説明。他に明確な証拠がないため、今回はスキップか慎重な判断が必要。"}
+{"observer": "Michael", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "全員一致でスキップの方向。信頼できるクルーたちと足並みを揃える。"}
+{"observer": "Michael", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "全員でスキップ合意。投票に進む。"}

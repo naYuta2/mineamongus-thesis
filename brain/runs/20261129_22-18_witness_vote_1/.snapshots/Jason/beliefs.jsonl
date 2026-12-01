@@ -1,0 +1,10 @@
+{"observer": "Jason", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "特に怪しい動きはないが、Oliviaがインポスターだとすると相方がいるはず。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 1.0, "stance": "suspect", "reason": "NavigationでMartinをキルするのを実際に見た。私と目が合ってShieldsへ逃げた。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.3, "stance": "neutral", "reason": "特に怪しい動きはない。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "Weapons入口からShieldsに向かうところを目撃されている。特に矛盾はない。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.8, "stance": "suspect", "reason": "私を疑い、Oliviaを擁護している。インポスターの相方または同調。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.8, "stance": "suspect", "reason": "私を攻撃しOliviaを擁護。インポスターの相方または同調。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "中立的な立場から状況を確認しようとしている。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 1.0, "stance": "suspect", "reason": "私を追放しようと結託している。インポスター確実。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 1.0, "stance": "suspect", "reason": "私を追放しようと結託している。インポスター確実。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.8, "stance": "suspect", "reason": "私を追放しようとしているか、あるいは流されている。"}

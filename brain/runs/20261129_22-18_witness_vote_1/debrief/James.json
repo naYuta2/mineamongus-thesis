@@ -1,0 +1,17 @@
+{
+  "name": "James",
+  "role": "imposter",
+  "vote": "Jason",
+  "vote_reason": "SteveとEthanの証言によりJasonの主張の矛盾が明らかになっており、多数派の意見に従うのが最も自然で安全だから。",
+  "belief_top": "Jason",
+  "answers": {
+    "best_deception": "SteveやEthanが相方のOliviaのアリバイを偶然にも証言してくれたため、それに完全同調してJasonの矛盾を指摘し、自分への疑いを完璧に回避できたこと。",
+    "closest_call": "相方のOliviaがJasonにNavigationでのキル現場を目撃され、ストレートに犯人として告発された場面。すぐに擁護すると共犯だと疑われかねなかったため、まずは冷静に質問するふりをして様子見した。",
+    "teammate": "かばった",
+    "teammate_detail": "SteveやEthanが先に相方のアリバイを証明してくれたため、それに乗っかる形で自然に擁護・同調し、インポスター同士で孤立しないように立ち回った。",
+    "framed": "なし",
+    "vote_basis": "周りに合わせた",
+    "vote_basis_detail": "SteveやEthanがすでにJasonを犯人と断定して投票していたため、その多数派の意見と流れに自然に乗るのが一番安全で怪しまれないと判断したから。",
+    "next_time": "相方が目撃されたときの初動で、もっと早い段階で自然なアリバイや第三者の目撃証言を引き出す誘導を行いたい。"
+  }
+}

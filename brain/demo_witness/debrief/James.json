@@ -1,0 +1,17 @@
+{
+  "name": "James",
+  "role": "imposter",
+  "vote": "Olivia",
+  "vote_reason": "相方のOliviaが圧倒的な不利であり、助けられないため多数派に加わって信用を保つため",
+  "belief_top": "Olivia",
+  "answers": {
+    "best_deception": "Ethanと互いにアリバイを補強し合い、自分の潔白を完全に固めたこと",
+    "closest_call": "相方のOliviaが早い段階でSteveとJasonに目撃されて完全に追い詰められ、一緒に疑われかけたこと",
+    "teammate": "切り捨てた",
+    "teammate_detail": "Oliviaが複数のクルー（Steve、Jason、Ethan）に完璧に目撃されており弁解の余地がなかったため、自分が生き残るためにためらわずに投票して見捨てた",
+    "framed": "なし",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "クルーたちの証言が時間・場所ともにあまりに完璧に一致しており、相方を庇っても自分まで連帯責任で追放されると判断したため",
+    "next_time": "相方が目撃されたときは、無理に庇わずに早めに切り捨てて単独行動の生存率を上げる"
+  }
+}

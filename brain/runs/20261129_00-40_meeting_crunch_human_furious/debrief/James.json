@@ -1,0 +1,17 @@
+{
+  "name": "James",
+  "role": "imposter",
+  "vote": "Steve",
+  "vote_reason": "Steveが根拠なく暴言を吐いてEthanを無理に犯人扱いしており、JasonやOliviaの指摘通りインポスターの可能性が高いと判断したため。",
+  "belief_top": null,
+  "answers": {
+    "best_deception": "相方のOliviaが疑われかけた際、O2付近でのアリバイ説明を自然に受け止めつつ、最後は流れに乗って攻撃的なSteveへ全員の目を向けることに成功したこと。",
+    "closest_call": "SteveがEthanを激しく疑い始め、クルー同士の押し付け合いになった場面で、自分が下手に動くと不自然になるため慎重に発言を抑えたこと。",
+    "teammate": "かばった",
+    "teammate_detail": "相方のOliviaが疑われないように話を合わせ、流れでSteveへ誘導したため。",
+    "framed": "なし",
+    "vote_basis": "周りに合わせた",
+    "vote_basis_detail": "相方のOliviaやJasonがSteveに投票する流れができており、インポスターとして生き残るために多数派に同調してSteveに投票した。",
+    "next_time": "相方が怪しまれた時にもう少し積極的にフォローや誘導を入れつつ、より自然に主導権を握りたい。"
+  }
+}

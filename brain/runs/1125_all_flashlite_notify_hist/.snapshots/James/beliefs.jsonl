@@ -1,0 +1,5 @@
+{"observer": "James", "target": "Olivia", "suspicion": 0.1, "stance": "trust", "reason": "相方のOliviaが通報した。Electricalでのノアの死体発見。二人で合わせて乗っかる。"}
+{"observer": "James", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "EthanがStorageでの目撃を指摘しているが、Ethan自身もNoahとStorageにいたと証言している。自分はStorageのあとMedbayにいたので整合性は取れる。"}
+{"observer": "James", "target": "Martin", "suspicion": 0.6, "stance": "suspect", "reason": "Martin, Michael, Ethan, Jason, Steveが自分を疑っている。Oliviaがフォローしてくれているので、それに乗っかる。"}
+{"observer": "James", "target": "Olivia", "suspicion": 0.1, "stance": "trust", "reason": "フォローしてくれた相方。信頼。"}
+{"observer": "James", "target": "Martin", "suspicion": 0.8, "stance": "suspect", "reason": "全員から投票を向けられている。絶体絶命だが、最後まで潔白を主張する。"}

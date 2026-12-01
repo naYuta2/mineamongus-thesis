@@ -1,0 +1,9 @@
+{"observer": "Steve", "target": "Michael", "suspicion": 0.2, "stance": "neutral", "reason": "Weapons/Shields間で目撃されており、Michaelの証言と自分の記憶が一致している。今のところ不審な点はない。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.2, "stance": "neutral", "reason": "StorageでNoahと一緒に作業していたと主張。自分の記憶（tick 4000時点でEthanとNoahがStorageにいた）とも一致している。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "通報者。状況を確認中。"}
+{"observer": "Steve", "target": "Martin", "suspicion": 0.2, "stance": "neutral", "reason": "tick 2150頃にweapons/Shields間で自分とMichaelを見かけたと言っており、自分の記録（tick 2150にMartinがNavigationへ行った）とよく一致している。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.2, "stance": "neutral", "reason": "tick 4400頃にLower Engineで作業していた自分を見たと証言しており、自分の記録と完全に一致している。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "Ethanの証言によると、Upper Engineに入った時（tick 4550頃）にジェームズがカフェテリア方面から来てMedbayに入るのを見たとのこと。James自身の発言（Admin付近からMedbayへ移動）と確認が必要。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "AdminからCafeteria経由でStorageに向かう途中でElectricalの遺体を発見したと説明。通報者として動きに大きな矛盾はない。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.4, "stance": "suspect", "reason": "他の人がまだ慎重な検証を求めている中で、早めにスキップを提案しており少し気になる。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "早めのスキップ提案について説明があり、納得した。現時点で決定的な矛盾を出しているわけではない。"}

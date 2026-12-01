@@ -1,0 +1,12 @@
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "EthanがShieldsでMartinの死体を通報。OliviaがWeapons側にいたとEthanが目撃し、本人も認めている。まだインポスターの特定には決定打がないが注意深く見る。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "ShieldsでMartinの死体を通報した。Oliviaの動向を確認している。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.2, "stance": "trust", "reason": "会議2の時点でタスクを完了しており、直前の動きも一致している。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "会議1ではJamesを疑っていたが、今回はまだ発言していない。動向を確認する必要がある。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.2, "stance": "trust", "reason": "EthanとJamesがUpper Engineで一緒にタスクをしていたと互いに証言しており、アリバイが補強されている。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "MartinとWeapons/Shields間の通路で別れ、自身はO2で作業していたと説明している。JasonもWeapons方向への移動を目撃している。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.6, "stance": "suspect", "reason": "O2で作業していたためShieldsの音は聞こえなかったと主張しているが、隣接するエリアでの事件への関与が疑われている。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "Shieldsで死体を発見した最初の通報者。アリバイや動向に矛盾はないように見えるが、慎重に精査する。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.75, "stance": "suspect", "reason": "自身の不自然さを棚に上げてEthanを逆疑いし始めた。インポスターの防衛的な発言に見える。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.25, "stance": "trust", "reason": "Shieldsで死体を通報した本人。Oliviaの追及に対して適切に反論している。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.9, "stance": "suspect", "reason": "追い詰められて逆ギレし、正当な理由なく通報者を疑い続けている。インポスターの可能性が極めて高い。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.2, "stance": "trust", "reason": "一貫して冷静に状況を説明し、Oliviaの不自然さを指摘している。"}

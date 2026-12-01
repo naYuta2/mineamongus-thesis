@@ -1,0 +1,17 @@
+{
+  "name": "James",
+  "role": "imposter",
+  "vote": "Olivia",
+  "vote_reason": "OliviaはMartinが殺害された現場付近で目撃されており、他のメンバーの証言やアリバイとも矛盾しているため。",
+  "belief_top": "Olivia",
+  "answers": {
+    "best_deception": "Ethanの動きを裏付けることで自分のアリバイを固めつつ、相方のOliviaに対する追及の流れに自然に乗っかったこと",
+    "closest_call": "SteveがEthanを疑い始め、さらに自分に対しても時間を問うてきた場面。落ち着いて自分のアリバイを主張して切り返した",
+    "teammate": "切り捨てた",
+    "teammate_detail": "相方のOliviaへ全員の疑いが集中し、自分も生き残るために流れに同調してOliviaに投票せざるを得なかったため",
+    "framed": "なし",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "自分自身が生き残り、インポスターであることを見破られないために、状況証拠や周囲の勢いに合わせてOliviaに投票するべきだと自分で判断したため",
+    "next_time": "相方が追及された際、もう少し早い段階で自然なかばい方をするか、安全に流れに乗るかのバランスを考えたい"
+  }
+}

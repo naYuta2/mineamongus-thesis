@@ -1,0 +1,17 @@
+{
+  "name": "Olivia",
+  "role": "imposter",
+  "vote": "Jason",
+  "vote_reason": "追い詰められたため、せめてものあがきとして投票する",
+  "belief_top": "Jason",
+  "answers": {
+    "best_deception": "tick 15100にSteveに目撃されていたため、Navigationの奥まで入っていないと主張してごまかそうとしたこと",
+    "closest_call": "JasonにNavigationでのキルをバッチリ目撃され、さらにSteveやEthanの証言で動線が完全に一致して追い詰められた場面",
+    "teammate": "切り捨てた",
+    "teammate_detail": "相方のJamesがすでにクルー（Ethan）とアリバイを固めて私を見捨てていたため、庇い合っても意味がなく自分も生き残れないと判断して合わせざるを得なかった",
+    "framed": "なし",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "全員から票を向けられて詰んでいたため、せめてもの抵抗として目撃者のJasonに投票した",
+    "next_time": "目撃されたときは早めに別の脱出経路や嘘を綿密に組み立てるか、相方とうまく連携して目撃者の証言を崩すようにする"
+  }
+}

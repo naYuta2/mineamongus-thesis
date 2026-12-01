@@ -1,0 +1,10 @@
+{"observer": "Martin", "target": "Michael", "suspicion": 0.2, "stance": "neutral", "reason": "Michaelは私のtick 2150の動きを確認してくれた。矛盾なし。"}
+{"observer": "Martin", "target": "Steve", "suspicion": 0.2, "stance": "neutral", "reason": "Steveの動きもMichaelやJasonと一致。tick 4250にElectricalで死体がなかったと言っている。"}
+{"observer": "Martin", "target": "Jason", "suspicion": 0.2, "stance": "neutral", "reason": "Jasonの動きもSteveと一致。"}
+{"observer": "Martin", "target": "Ethan", "suspicion": 0.2, "stance": "neutral", "reason": "Ethanはtick 4250から4600の間のOliviaの動きを目撃している。"}
+{"observer": "Martin", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "まだ発言していないが、通報者。これから動きを聞く。"}
+{"observer": "Martin", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "まだ情報がない。"}
+{"observer": "Martin", "target": "Olivia", "suspicion": 0.2, "stance": "neutral", "reason": "Oliviaの動きはEthanの証言と一致している。"}
+{"observer": "Martin", "target": "James", "suspicion": 0.4, "stance": "suspect", "reason": "Jamesがまだ詳細を語っていないため、皆がJamesの動きを問いただしている。"}
+{"observer": "Martin", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "Steveがtick 4000にStorageでJamesを見たと言っており、Ethanもtick 4550にMedbayに入るのを見ている。Jamesの動きには証言がいくつかある。"}
+{"observer": "Martin", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "多くのメンバーがスキップに賛成している。決定的証拠がないためスキップが妥当。"}

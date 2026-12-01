@@ -1,0 +1,16 @@
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.8, "stance": "suspect", "reason": "ShieldsでMartinの死体を発見する直前、Shields付近（Weapons側）でOliviaを目撃した。状況的に怪しい。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "Upper Engineで一緒にタスクをしていたが、その後Martinがキルされた時間帯のアクションを確認する必要がある。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "まだ動きがはっきり見えていない。前回の会議ではLower Engineにいた。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "前回の会議でJamesを疑っていたが、今回はまだ発言がない。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.7, "stance": "suspect", "reason": "スティーブがいきなり「私はインポスターです」というジョーク（あるいは自白？）を言った。ジェイソンはスティーブのアリバイを主張しているが、スティーブの不規則な発言も含めて要注意。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.6, "stance": "suspect", "reason": "スティーブのアリバイを全面的に保証しているが、スティーブが怪しい以上ジェイソンも怪しい。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.85, "stance": "suspect", "reason": "O2からWeapons方面へ抜けていたと弁明しているが、死体のあったShieldsのすぐ近く。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "私の質問に答えてOliviaをかばうような発言をしている。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.65, "stance": "suspect", "reason": "スティーブとジェイソンがお互いのアリバイを強く主張しているが、共犯者同士でアリバイを捏造している可能性もある。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.6, "stance": "suspect", "reason": "スティーブの相方としてアリバイを主張中。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.9, "stance": "suspect", "reason": "O2からWeaponsへ抜けたと言い張るが、ShieldsでのMartin殺害時刻と一致する可能性が高い。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "オリビアをかばいつつ自分の無実を主張している。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.75, "stance": "suspect", "reason": "「セルフレポートの可能性」などと根拠なく私を疑い始めている。共犯者のジェイソンと共に怪しい。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.65, "stance": "suspect", "reason": "スティーブと同様に私を疑いつつ、オリビアをかばうジェイソンも怪しい。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.7, "stance": "suspect", "reason": "オリビアをしきりにかばっている。インポスターのコンビの可能性がある。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.95, "stance": "suspect", "reason": "Shieldsのすぐ近くにいた張本人。言い逃れはできない。"}

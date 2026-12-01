@@ -1,0 +1,16 @@
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.5, "stance": "neutral", "reason": "Ethanが通報。Martinの死体がShieldsで見つかった。自分のタスクは全完了。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "SteveはCafeteriaで一緒だった。JamesはUpper Engineにいたのを自分とSteveが目撃。EthanはShieldsでMartinの死体を通報し、Oliviaを目撃したと証言。OliviaはO2〜Weaponsにいたと説明。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "Upper Engineに1人でいたと自分とSteveが目撃しており、本人の証言とも一致している。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.4, "stance": "neutral", "reason": "ShieldsでMartinを通報し、動線を説明。Oliviaを目撃したと証言。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "O2からWeaponsあたりにいたと説明。Ethanに目撃されている。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.3, "stance": "trust", "reason": "慎重な姿勢。状況分析を求めている。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "スキップを提案。Steveと意見が同じ。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "スキップを提案、これ以上疑うのは難しいと主張。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.3, "stance": "trust", "reason": "Ethanは慎重にインポスターの脅威を訴えており、自分たちの動き（カフェテリア以外）を確認しようとしている。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.3, "stance": "trust", "reason": "スキップを主張しつつも落ち着いている。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "スキップを主張。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "スキップを主張。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.3, "stance": "trust", "reason": "スキップで意見が一致した。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "スキップで意見が一致した。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "スキップで意見が一致した。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "スキップで意見が一致した。"}

@@ -1,0 +1,17 @@
+{
+  "name": "Olivia",
+  "role": "imposter",
+  "vote": "Ethan",
+  "vote_reason": "自分に票が集まっており窮地なので、最も自分を追及してきているEthanに投票して反撃する",
+  "belief_top": "Ethan",
+  "answers": {
+    "best_deception": "Martinをキルした直後の目撃に対して「O2やNavigationの方へ用事があって移動していた」と、別のタスク用事の移動としてごまかしたこと。",
+    "closest_call": "EthanにShields付近で見られたことで、その直後にMartinの死体が発見され、完全に犯人として名指しされた場面。",
+    "teammate": "かばった",
+    "teammate_detail": "相方のJamesが自分のアリバイや状況整理でクルー側に回って議論を主導してくれていたため、その信頼アピールを崩さないように動いた。",
+    "framed": "Ethanに罪を着せようとし、「Martinをキルしたあとに自分で見つけて通報したセルフレポートの可能性が一番高い」と主張して投票した。",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "自分に票が集まって追い詰められていたため、形勢逆転を狙って自分を一番追撃していたEthanに投票した。",
+    "next_time": "キル直後の目撃を避けるため、人の動線やタイミングをより慎重に計算して動く。"
+  }
+}

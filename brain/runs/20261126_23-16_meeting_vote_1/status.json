@@ -1,0 +1,172 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Ethan",
+        "Michael",
+        "Steve",
+        "Martin",
+        "James",
+        "Jason",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Ethan",
+        "Michael",
+        "Steve",
+        "Martin",
+        "James",
+        "Jason",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Ethan",
+        "Michael",
+        "Steve",
+        "Martin",
+        "James",
+        "Jason",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 4,
+      "order": [
+        "Ethan",
+        "Michael",
+        "Steve",
+        "Martin",
+        "James",
+        "Jason",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 5,
+      "order": [
+        "Ethan",
+        "Michael",
+        "Steve",
+        "Martin",
+        "James",
+        "Jason",
+        "Olivia"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 508549,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": true,
+    "reason_first": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "vote": {
+    "order": [
+      "Ethan",
+      "Michael",
+      "Steve",
+      "Martin",
+      "James",
+      "Jason",
+      "Olivia"
+    ],
+    "votes": {
+      "Ethan": {
+        "target": "skip",
+        "reason": "現時点で全員のアリバイや移動経路のジグソーパズルが綺麗に噛み合っており、決定的なインポスターの証拠や矛盾が見当たらないため、インプロパーな追放を避けるために今回はスキップする。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": null
+      },
+      "Michael": {
+        "target": "skip",
+        "reason": "全員の移動経路や証言に大きな矛盾が見当たらず、決定的証拠がないため、今回はスキップして次の情報を集めるのが安全。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Ethan"
+      },
+      "Steve": {
+        "target": "skip",
+        "reason": "現時点で決定的なインポスターの証拠や矛盾を持つプレイヤーが見つかっておらず、全員のアリバイのつじつまが合っているため、今回はスキップして次の情報やキル発生を待つのが安全。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": null
+      },
+      "Martin": {
+        "target": "skip",
+        "reason": "現時点で決定的なインポスターの証拠や矛盾が見つかっておらず、全員の証言が綺麗につながっているため、今回は安全のためにスキップする。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": null
+      },
+      "James": {
+        "target": "skip",
+        "reason": "現時点で決定的におかしなプレイヤーは見当たらず、議論も慎重に行われているため、今回はスキップして次の様子を見る。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Ethan"
+      },
+      "Jason": {
+        "target": "skip",
+        "reason": "現時点で決定的におかしな矛盾やインポスターの証拠を出しているプレイヤーが特定できていないため、誤ったクルーへの投票を避けるためにスキップする。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "James"
+      },
+      "Olivia": {
+        "target": "skip",
+        "reason": "現時点で決まった容疑者や決定的な矛盾を示す証言がないため、安全のためにスキップする。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": null
+      }
+    },
+    "counts": {
+      "skip": 7
+    },
+    "ejected": null,
+    "ejected_role": null,
+    "reason": "スキップが最多",
+    "outcome": "続行",
+    "matches_belief": {
+      "Michael": false,
+      "James": false,
+      "Jason": false
+    }
+  }
+}

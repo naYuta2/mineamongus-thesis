@@ -1,0 +1,3 @@
+{"observer": "James", "target": "Jason", "suspicion": 0.3, "stance": "neutral", "reason": "JasonとSteveが Upper Engineで自分を見かけたと言っている。自分はUpper Engineにいたので事実と一致。"}
+{"observer": "James", "target": "Ethan", "suspicion": 0.4, "stance": "neutral", "reason": "EthanがShieldsで死体発見。OliviaをWeapons付近で見たと指摘。Olivia（相方）がうまく返せるか要確認。"}
+{"observer": "James", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "SteveやJasonがスキップを提案している。安全に同調するのがよさそう。"}

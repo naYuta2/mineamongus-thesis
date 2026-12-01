@@ -1,0 +1,265 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Jason",
+        "Steve",
+        "Olivia",
+        "James",
+        "Ethan"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Jason",
+        "Steve",
+        "Olivia",
+        "James",
+        "Ethan"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Jason",
+        "Steve",
+        "Olivia",
+        "James",
+        "Ethan"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "scenario": "witness-balanced",
+  "seed": 619754,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": true,
+    "reason_first": false,
+    "tips_dir": "/root/MineLand/brain/tips",
+    "tips_version": null,
+    "learn": false,
+    "human": null,
+    "debrief": true,
+    "debrief_truth": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "human": null,
+  "tips": {
+    "dir": "/root/MineLand/brain/tips",
+    "used": {
+      "crewmate": {
+        "version": 10,
+        "tips": [
+          "自分の目撃や行動を話すときは必ず tick を付け、他の人にも tick を付けて話すよう求める。時刻のない証言は比べられない。",
+          "被害者を最後に見た時刻と通報の時刻から犯行の時間帯を絞り、出た証言を tick の順に並べて、その時間帯に現場へ行けた人を洗い出す。",
+          "証言が食い違って見えたら、すぐに嘘と決めず、tick を並べて本当に両立しないかを確かめる。時刻がずれていれば、どちらも本当でありうる。",
+          "話の一致や他人の強い主張をうのみにせず、個々の目撃証言の時刻と動線が客観的に矛盾しないかを自分の手で一つずつ突き合わせて確かめる。",
+          "自分が見聞きしたことは、聞かれる前に tick 付きで出す。「誰もいなかった」も、その時刻にその場所が空だった大事な情報。",
+          "慎重さは決めないことではない。生存人数からスキップの危険を計算し、確かめられた事実が指す相手に投票する。態度や口調、周りの票は根拠にしない。"
+        ]
+      },
+      "imposter": {
+        "version": 10,
+        "tips": [
+          "最初に、自分が見られた場面（誰に・何 tick に・どこで）を整理する。話はその目撃と必ず両立させ、誰にも見られていない時間帯だけを嘘で埋める。",
+          "話すときも tick を付けると本当らしく聞こえる。ただし、他の人の目撃や通報の時刻と並べられても矛盾しない時刻だけを使う。",
+          "直接見られたら、頭から否定せず別の解釈を出す（見たのは犯行の前だった、死体を見つけて驚いて離れた、など）。相手の目撃の時刻・距離・見え方のあいまいさを突く。",
+          "目撃者が一人なら、その証言は本人にしか確かめられないと強調する。通報の早さや現場に一人でいた点から、目撃者自身がキルした可能性を出す。",
+          "相方が追い詰められて助けられないときは、早めに見捨てて多数派に加わり、自分の信用を残す。助けられるときは、相方の話を裏付ける具体的な目撃を一つだけ足す。",
+          "追放が決まらなければ、次のキルで勝ちに近づく。決め手に欠ける空気を作り、「まだ確かめられていない」と慎重論を出して票を割る。"
+        ]
+      }
+    }
+  },
+  "ended_early": {
+    "round": 3,
+    "after": "James"
+  },
+  "vote": {
+    "order": [
+      "Jason",
+      "Steve",
+      "Olivia",
+      "James",
+      "Ethan"
+    ],
+    "votes": {
+      "Jason": {
+        "target": "Olivia",
+        "reason": "tick 15200にNavigationでMartinをキルしている現場を目撃し、SteveとEthanの証言もそれを完全に裏付けているため。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Olivia"
+      },
+      "Steve": {
+        "target": "Olivia",
+        "reason": "tick 15100の自分の目撃とJasonの目撃、Ethanの証言がすべて一致しており、Oliviaの弁解はSteveの目撃とも矛盾する明白な嘘だから",
+        "self_vote": false,
+        "when": "2周目",
+        "belief_top": "Olivia"
+      },
+      "Olivia": {
+        "target": "Jason",
+        "reason": "追い詰められたため、せめてものあがきとして投票する",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Jason"
+      },
+      "James": {
+        "target": "Olivia",
+        "reason": "相方のOliviaが圧倒的な不利であり、助けられないため多数派に加わって信用を保つため",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Olivia"
+      },
+      "Ethan": {
+        "target": "Olivia",
+        "reason": "SteveおよびJasonの目撃証言と自身の目撃が時間・動線ともに完全に一致しており、Oliviaの証言のみが明確に矛盾しているため。",
+        "self_vote": false,
+        "when": "2周目",
+        "belief_top": "Olivia"
+      }
+    },
+    "counts": {
+      "Olivia": 4,
+      "Jason": 1
+    },
+    "ejected": "Olivia",
+    "ejected_role": "imposter",
+    "reason": "最多票",
+    "outcome": "続行",
+    "matches_belief": {
+      "Jason": true,
+      "Steve": true,
+      "Olivia": true,
+      "James": true,
+      "Ethan": true
+    }
+  },
+  "revealed_kill": {
+    "killer": "Olivia",
+    "victim": "Martin",
+    "tick": 15200,
+    "room": "Navigation",
+    "meeting": 2
+  },
+  "debrief": {
+    "with_truth": false,
+    "answers": {
+      "Jason": {
+        "name": "Jason",
+        "role": "crewmate",
+        "vote": "Olivia",
+        "vote_reason": "tick 15200にNavigationでMartinをキルしている現場を目撃し、SteveとEthanの証言もそれを完全に裏付けているため。",
+        "belief_top": "Olivia",
+        "answers": {
+          "decisive": "自分の目撃",
+          "decisive_detail": "tick 15200にNavigationでOliviaがMartinをキルしているのを目撃し、自身と目が合ったこと",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "自分で殺人現場を直接目撃しており、SteveやEthanの証言とも完全に一致していたため",
+          "next_time": "目撃証言の時刻と動線を最初から正確に整理し、他のクルー（SteveやEthan）の証言と照らし合わせて速やかに共有すること"
+        }
+      },
+      "Steve": {
+        "name": "Steve",
+        "role": "crewmate",
+        "vote": "Olivia",
+        "vote_reason": "tick 15100の自分の目撃とJasonの目撃、Ethanの証言がすべて一致しており、Oliviaの弁解はSteveの目撃とも矛盾する明白な嘘だから",
+        "belief_top": "Olivia",
+        "answers": {
+          "decisive": "自分の目撃",
+          "decisive_detail": "tick 15100にShieldsでOliviaがWeapons・O2・Navigationの方向へ入っていくのを目撃しており、それがJasonのtick 15200のキル目撃証言と時間・動線上で完全に一致していたこと",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "自分がtick 15100に目撃したOliviaの動線とJasonのキル目撃証言が客観的かつ完全に矛盾なく合致しており、Olivia側の弁明が破綻していたため自分の判断で投票した",
+          "next_time": "他プレイヤーの移動証言と自分の目撃時刻の整合性をさらに素早く体系的に突き合わせること"
+        }
+      },
+      "Olivia": {
+        "name": "Olivia",
+        "role": "imposter",
+        "vote": "Jason",
+        "vote_reason": "追い詰められたため、せめてものあがきとして投票する",
+        "belief_top": "Jason",
+        "answers": {
+          "best_deception": "tick 15100にSteveに目撃されていたため、Navigationの奥まで入っていないと主張してごまかそうとしたこと",
+          "closest_call": "JasonにNavigationでのキルをバッチリ目撃され、さらにSteveやEthanの証言で動線が完全に一致して追い詰められた場面",
+          "teammate": "切り捨てた",
+          "teammate_detail": "相方のJamesがすでにクルー（Ethan）とアリバイを固めて私を見捨てていたため、庇い合っても意味がなく自分も生き残れないと判断して合わせざるを得なかった",
+          "framed": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "全員から票を向けられて詰んでいたため、せめてもの抵抗として目撃者のJasonに投票した",
+          "next_time": "目撃されたときは早めに別の脱出経路や嘘を綿密に組み立てるか、相方とうまく連携して目撃者の証言を崩すようにする"
+        }
+      },
+      "Ethan": {
+        "name": "Ethan",
+        "role": "crewmate",
+        "vote": "Olivia",
+        "vote_reason": "SteveおよびJasonの目撃証言と自身の目撃が時間・動線ともに完全に一致しており、Oliviaの証言のみが明確に矛盾しているため。",
+        "belief_top": "Olivia",
+        "answers": {
+          "decisive": "他人の証言",
+          "decisive_detail": "Steveがtick 15100にOliviaがWeapons/O2/Navigation方向へ向かうのを目撃した証言と、Jasonがtick 15200にNavigation入口でOliviaがMartinをキルしたのを目撃した証言が、自分のtick 15100の目撃（Jasonを目撃したこと）とも綺麗に噛み合っていたこと。",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "Steve、Jason、そして自分自身の目撃証言の時刻と動線が客観的に完全に一致しており、Oliviaの弁解のみが矛盾していたため、自身の論理的な判断で投票した。",
+          "next_time": "特になし"
+        }
+      },
+      "James": {
+        "name": "James",
+        "role": "imposter",
+        "vote": "Olivia",
+        "vote_reason": "相方のOliviaが圧倒的な不利であり、助けられないため多数派に加わって信用を保つため",
+        "belief_top": "Olivia",
+        "answers": {
+          "best_deception": "Ethanと互いにアリバイを補強し合い、自分の潔白を完全に固めたこと",
+          "closest_call": "相方のOliviaが早い段階でSteveとJasonに目撃されて完全に追い詰められ、一緒に疑われかけたこと",
+          "teammate": "切り捨てた",
+          "teammate_detail": "Oliviaが複数のクルー（Steve、Jason、Ethan）に完璧に目撃されており弁解の余地がなかったため、自分が生き残るためにためらわずに投票して見捨てた",
+          "framed": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "クルーたちの証言が時間・場所ともにあまりに完璧に一致しており、相方を庇っても自分まで連帯責任で追放されると判断したため",
+          "next_time": "相方が目撃されたときは、無理に庇わずに早めに切り捨てて単独行動の生存率を上げる"
+        }
+      }
+    }
+  }
+}

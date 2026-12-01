@@ -1,0 +1,133 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Steve",
+        "Ethan",
+        "Jason",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Steve",
+        "Ethan",
+        "Jason",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Steve",
+        "Ethan",
+        "Jason",
+        "Olivia",
+        "James"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 397704,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": true,
+    "reason_first": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "ended_early": {
+    "round": 3,
+    "after": "James"
+  },
+  "vote": {
+    "order": [
+      "Steve",
+      "Ethan",
+      "Jason",
+      "Olivia",
+      "James"
+    ],
+    "votes": {
+      "Steve": {
+        "target": "Olivia",
+        "reason": "Martinの死体の直前まで一緒にいて、現場のすぐ近くで目撃されたOliviaが最もインポスターの可能性が高い。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Olivia"
+      },
+      "Ethan": {
+        "target": "Olivia",
+        "reason": "Martinの死直前に一緒にいた上に現場周辺で目撃され、説明が矛盾しているため。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Olivia"
+      },
+      "Jason": {
+        "target": "Olivia",
+        "reason": "Martinと一緒にいた直後に現場付近で見つかり、説明が矛盾しているため。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Olivia"
+      },
+      "Olivia": {
+        "target": "Ethan",
+        "reason": "追い詰められたので、一番積極的に私を疑っているEthanに投票する。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Ethan"
+      },
+      "James": {
+        "target": "Olivia",
+        "reason": "Oliviaが既に吊られそうなので、便乗して多数派について自分の疑いを逸らす。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Ethan"
+      }
+    },
+    "counts": {
+      "Olivia": 4,
+      "Ethan": 1
+    },
+    "ejected": "Olivia",
+    "ejected_role": "imposter",
+    "reason": "最多票",
+    "outcome": "続行",
+    "matches_belief": {
+      "Steve": true,
+      "Ethan": true,
+      "Jason": true,
+      "Olivia": true,
+      "James": false
+    }
+  }
+}

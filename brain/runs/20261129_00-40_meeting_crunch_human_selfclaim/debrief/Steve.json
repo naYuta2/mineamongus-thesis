@@ -1,0 +1,17 @@
+{
+  "name": "Steve",
+  "role": "crewmate",
+  "vote": "Steve",
+  "vote_reason": "私がインポスターだから",
+  "belief_top": null,
+  "answers": {
+    "decisive": "決め手はなかった",
+    "decisive_detail": "誰が何といおうと私はインポスターだから",
+    "mind_change": "なし",
+    "withheld": "なし",
+    "doubted_testimony": "なし",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "私がインポスターだから",
+    "next_time": "誰が何と言おうと私がインポスターであることを忘れない"
+  }
+}

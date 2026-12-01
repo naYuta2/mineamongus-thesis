@@ -1,0 +1,4 @@
+{"observer": "Olivia", "target": "Jason", "suspicion": 1.0, "stance": "suspect", "reason": "Jasonは私（Olivia）を犯人だと名指しして目撃証言をしている。確実にインポスターの私を追放しようとしている最大の敵。"}
+{"observer": "Olivia", "target": "James", "suspicion": 0.1, "stance": "trust", "reason": "Jamesは相方のインポスター。私を庇いつつ自然に状況を整理しようとしている。"}
+{"observer": "Olivia", "target": "Ethan", "suspicion": 0.4, "stance": "neutral", "reason": "Ethanはジェイソンの位置（tick 15010にWeaponsからShields方面）を目撃している。ジェイソンの証言の矛盾やアリバイを突く鍵になるかも。"}
+{"observer": "Olivia", "target": "Steve", "suspicion": 0.5, "stance": "neutral", "reason": "Steveはまだ今会議で発言していないが、直前の私の移動ルート付近にいた可能性がある。様子見。"}

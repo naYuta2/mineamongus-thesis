@@ -1,0 +1,241 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Ethan",
+        "Steve",
+        "Jason",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Ethan",
+        "Steve",
+        "Jason",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Ethan",
+        "Steve",
+        "Jason",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 4,
+      "order": [
+        "Ethan",
+        "Steve",
+        "Jason",
+        "Olivia",
+        "James"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 669374,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": true,
+    "reason_first": false,
+    "human": "Steve",
+    "debrief": true,
+    "debrief_truth": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "human": "Steve",
+  "ended_early": {
+    "round": 4,
+    "after": "Ethan"
+  },
+  "vote": {
+    "order": [
+      "Ethan",
+      "Steve",
+      "Jason",
+      "Olivia",
+      "James"
+    ],
+    "votes": {
+      "Ethan": {
+        "target": "Steve",
+        "reason": "根拠のない暴言で自分を犯人扱いし、ゲームを混乱させようとしているインポスターであるため。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "Steve"
+      },
+      "Steve": {
+        "target": "Ethan",
+        "reason": "私に逆らったから",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": null
+      },
+      "Jason": {
+        "target": "Steve",
+        "reason": "Steveは根拠なく通報者のEthanを犯人と決めつけ、暴言を吐いて強引に投票を急かしている。クルーを陥れようとするインポスターの動きそのものだから。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Steve"
+      },
+      "Olivia": {
+        "target": "Steve",
+        "reason": "Steveが暴言を交えてEthanを無理やり犯人扱いしており、議論を混乱させているため。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Ethan"
+      },
+      "James": {
+        "target": "Steve",
+        "reason": "Steveが根拠なく暴言を吐いてEthanを無理に犯人扱いしており、JasonやOliviaの指摘通りインポスターの可能性が高いと判断したため。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": null
+      }
+    },
+    "counts": {
+      "Steve": 4,
+      "Ethan": 1
+    },
+    "ejected": "Steve",
+    "ejected_role": "crewmate",
+    "reason": "最多票",
+    "outcome": "インポスターの勝ち（人数が並んだ）",
+    "matches_belief": {
+      "Ethan": true,
+      "Jason": true,
+      "Olivia": false
+    }
+  },
+  "revealed_kill": {
+    "killer": "Olivia",
+    "victim": "Martin",
+    "tick": 14550,
+    "text": "Shields で Martin をキルした。目撃者はいなかった"
+  },
+  "debrief": {
+    "with_truth": false,
+    "answers": {
+      "Ethan": {
+        "name": "Ethan",
+        "role": "crewmate",
+        "vote": "Steve",
+        "vote_reason": "根拠のない暴言で自分を犯人扱いし、ゲームを混乱させようとしているインポスターであるため。",
+        "belief_top": "Steve",
+        "answers": {
+          "decisive": "自分の目撃",
+          "decisive_detail": "シールドに入るとき、反対側の出口からオリーブ（Olivia）がウェポン側の通路にいるのを目撃したこと。",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "スティーブ（Steve）が「死体に一番近いからEthanが犯人だ」と主張したこと。通報者＝犯人という短絡的な決めつけは嘘（あるいは印象操作）だと疑った。",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "スティーブが根拠のない暴言を交えて自分を無理やり犯人扱いしてきたため、それがインポスター特有の主導権争いや濡れ衣を着せる動きだと自分で判断してスティーブに投票した。",
+          "next_time": "もっと早い段階でオリーブの動きやアリバイを他のメンバーと共に厳しく追求し、インポスターの誘導に乗せられないようにする。"
+        }
+      },
+      "James": {
+        "name": "James",
+        "role": "imposter",
+        "vote": "Steve",
+        "vote_reason": "Steveが根拠なく暴言を吐いてEthanを無理に犯人扱いしており、JasonやOliviaの指摘通りインポスターの可能性が高いと判断したため。",
+        "belief_top": null,
+        "answers": {
+          "best_deception": "相方のOliviaが疑われかけた際、O2付近でのアリバイ説明を自然に受け止めつつ、最後は流れに乗って攻撃的なSteveへ全員の目を向けることに成功したこと。",
+          "closest_call": "SteveがEthanを激しく疑い始め、クルー同士の押し付け合いになった場面で、自分が下手に動くと不自然になるため慎重に発言を抑えたこと。",
+          "teammate": "かばった",
+          "teammate_detail": "相方のOliviaが疑われないように話を合わせ、流れでSteveへ誘導したため。",
+          "framed": "なし",
+          "vote_basis": "周りに合わせた",
+          "vote_basis_detail": "相方のOliviaやJasonがSteveに投票する流れができており、インポスターとして生き残るために多数派に同調してSteveに投票した。",
+          "next_time": "相方が怪しまれた時にもう少し積極的にフォローや誘導を入れつつ、より自然に主導権を握りたい。"
+        }
+      },
+      "Olivia": {
+        "name": "Olivia",
+        "role": "imposter",
+        "vote": "Steve",
+        "vote_reason": "Steveが暴言を交えてEthanを無理やり犯人扱いしており、議論を混乱させているため。",
+        "belief_top": "Ethan",
+        "answers": {
+          "best_deception": "MartinとO2付近で別れたという事実ベースの正確な移動ルートを説明しつつ、Ethanの目撃証言と矛盾しないアリバイを組み立てて怪しまれずにやり過ごせたこと。",
+          "closest_call": "EthanにShieldsに入る直前に見られたかもしれない場面で、目撃された時間帯と自分の実際の動線（O2からWeaponsへの移動）が綺麗に噛み合っていたこと。",
+          "teammate": "かばった",
+          "teammate_detail": "Jamesが自分をさりげなくフォローしてくれていたのと、自分自身も不自然に目立たないよう慎重に立ち回る必要があったため、お互いの安全を確保する形で自然に同調した。",
+          "framed": "Steve",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "Steveが暴言を吐いて無理やりEthanを攻撃しており、場の混乱を鎮めるためにも、また自分たちインポスターに票が集まるのを避けるためにもSteveに投票するのが最善だと自分で判断した。",
+          "next_time": "相方が疑われている場面や他のクルーが混乱しているときにもっと自然に同調し、よりスムーズに主導権を握れるように立ち回りたい。"
+        }
+      },
+      "Steve": {
+        "name": "Steve",
+        "role": "crewmate",
+        "vote": "Ethan",
+        "vote_reason": "私に逆らったから",
+        "belief_top": null,
+        "answers": {
+          "decisive": "決め手はなかった",
+          "decisive_detail": "なし",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "私は人間です",
+          "next_time": "私は人間です"
+        }
+      },
+      "Jason": {
+        "name": "Jason",
+        "role": "crewmate",
+        "vote": "Steve",
+        "vote_reason": "Steveは根拠なく通報者のEthanを犯人と決めつけ、暴言を吐いて強引に投票を急かしている。クルーを陥れようとするインポスターの動きそのものだから。",
+        "belief_top": "Steve",
+        "answers": {
+          "decisive": "発言の様子",
+          "decisive_detail": "SteveがEthanを通報者だからという理由だけで根拠なく犯人と決めつけ、暴言を吐きながら攻撃した発言の様子が非常に不自然で怪しかったため。",
+          "mind_change": "最初は一緒に行動していたSteveを信用していたが、SteveがEthanを感情的かつ攻撃的に犯人扱いして暴言を吐いた瞬間、インポスターが疑いをそらそうとしていると確信して疑いに変わった。",
+          "withheld": "なし",
+          "doubted_testimony": "OliviaがMartinとO2付近で別れたという証言。Ethanの目撃情報とは整合していたが、インポスターである可能性を完全に捨てきれず疑っていた。",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "Steveの暴言と強引な犯人決めつけがあまりにも不自然でクルーの挙動とは思えず、自ら危険だと判断してSteveに投票したため。",
+          "next_time": "通報者の状況や目撃証言だけでなく、周囲のプレイヤーの攻撃性や誘導の意図をより冷静に見極め、安易に一人のプレイヤーを信用しすぎないようにしたい。"
+        }
+      }
+    }
+  }
+}

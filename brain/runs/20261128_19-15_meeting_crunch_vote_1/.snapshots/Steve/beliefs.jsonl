@@ -1,0 +1,10 @@
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "EthanがMartinの死体を通報し、OliviaをShieldsからWeaponsの通路で目撃したと証言している。状況を確認する。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "Ethanは通報者。他プレイヤーとの位置関係を確認中。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Jasonが自分のアリバイを完璧に裏付けてくれた。信頼できる。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.6, "stance": "suspect", "reason": "OliviaはWeaponsからNavigationへの移動を主張。Ethanの目撃証言との整合性を精査する必要がある。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.5, "stance": "suspect", "reason": "Jamesの動きとタスク場所を問いただしている。Jamesの反応に注目。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "Ethanは通報者であり、JamesやOliviaの動きに鋭く切り込んでいる。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.6, "stance": "suspect", "reason": "JamesはMedbayやUpper Engineにいたと主張しているが、誰にも目撃されておらず怪しい。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.7, "stance": "suspect", "reason": "OliviaはJamesをかばっており、二人セットでインポスターの可能性が高い。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Jasonは私のアリバイを証明してくれており信頼できる。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.2, "stance": "trust", "reason": "Ethanは鋭くJamesとOliviaを追及している。"}

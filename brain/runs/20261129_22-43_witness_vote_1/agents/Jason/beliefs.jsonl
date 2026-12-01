@@ -1,0 +1,5 @@
+{"observer": "Jason", "target": "Olivia", "suspicion": 1.0, "stance": "suspect", "reason": "NavigationでOliviaがMartinをキルしているのを目撃したため、確実にインポスター。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 1.0, "stance": "suspect", "reason": "Ethanは私（Jason）のWeaponsからShields方面への移動を目撃しており証言が一致。Steveはtick 15000にOliviaがCommunicationsからShieldsへ歩くのを目撃しており、Oliviaの証言を裏付けているように見えるが、私が直接Navigationでのキルを目撃した事実は揺るがない。Oliviaは嘘かつごまかしをしている。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.3, "stance": "neutral", "reason": "Oliviaの動きを目撃しているが、Oliviaをかばっているのか単に事実を言っているのか慎重に見る必要がある。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.1, "stance": "trust", "reason": "私の移動を目撃してくれており、証言が一致している。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "カフェテリアにいたと主張している。"}

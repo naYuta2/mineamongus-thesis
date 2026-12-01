@@ -1,0 +1,9 @@
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "Steveの証言（tick 4000にStorageでNoahとEthanを見た）は自分の記録と一致している。"}
+{"observer": "Ethan", "target": "Martin", "suspicion": 0.3, "stance": "neutral", "reason": "Martinはtick 4100までNavigation、4250にShieldsと発言。まだ不審な点はない。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "Steveは4250にElectricalを通ったとき死体がなかったと証言。Oliviaの発見時間と矛盾するか確認が必要。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.2, "stance": "trust", "reason": "SteveとJasonの証言が相互に裏付けられており、行動が整合している。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.2, "stance": "trust", "reason": "Jamesは4000前後にStorageを通過。Ethanの記録（3950にJamesがStorageに入り4000に出て行った）と一致。"}
+{"observer": "Ethan", "target": "Michael", "suspicion": 0.3, "stance": "neutral", "reason": "Michaelの動きはShieldsからWeaponsで大きな矛盾はないが、単独作業。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "Oliviaはtick 4780頃発見と主張。Steveの4250時点の目撃とも時間は矛盾しないが、Martinが指摘するように4250〜4780の間の動きをもう少し確認したい。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "Oliviaは4250から4780の間Storageでタスクをしていたと説明。決定的な矛盾はなく、他もスキップの方向。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "全員スキップで一致している。私もスキップ投票へ。"}

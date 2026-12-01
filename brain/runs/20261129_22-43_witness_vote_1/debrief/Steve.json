@@ -1,0 +1,17 @@
+{
+  "name": "Steve",
+  "role": "crewmate",
+  "vote": "Jason",
+  "vote_reason": "JasonはNavigationでの目撃を主張するが、私の目撃証言と食い違っており、Oliviaを犯人に仕立て上げようとしている不自然さがあるため。",
+  "belief_top": "Jason",
+  "answers": {
+    "decisive": "自分の目撃",
+    "decisive_detail": "自分がtick 15000に目撃したOliviaの動線（CommunicationsからShields方向）がOlivia自身の主張と一致していた一方、Jasonが自分の目撃証言を「逃走の目撃と時間的に一致する」と強引に結びつけて利用しているように感じたため。",
+    "mind_change": "なし",
+    "withheld": "なし",
+    "doubted_testimony": "JasonがNavigationでOliviaの犯行および逃走を目撃したという証言。自分の目撃とは一部（周辺にいたこと）しか重なっておらず、肝心の犯行・逃走の瞬間を誰も裏付けられなかった点を疑った。",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "自分の目撃情報とOliviaの証言の整合性、およびJasonの証言の裏付けのなさを自分で分析し、Jasonを怪しいと判断して投票したため。",
+    "next_time": "単独目撃の証言に対して、他のプレイヤーの客観的な裏付けや位置関係のタイムラインをさらに深く検証し、早計に特定の側に寄りすぎないようにする。"
+  }
+}

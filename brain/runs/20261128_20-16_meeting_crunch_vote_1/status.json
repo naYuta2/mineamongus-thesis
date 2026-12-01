@@ -1,0 +1,132 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Ethan",
+        "Steve",
+        "Jason",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Ethan",
+        "Steve",
+        "Jason",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Ethan",
+        "Steve",
+        "Jason",
+        "Olivia",
+        "James"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 866273,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": true,
+    "reason_first": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "ended_early": {
+    "round": 3,
+    "after": "James"
+  },
+  "vote": {
+    "order": [
+      "Ethan",
+      "Steve",
+      "Jason",
+      "Olivia",
+      "James"
+    ],
+    "votes": {
+      "Ethan": {
+        "target": "Olivia",
+        "reason": "Shieldsの死体発見直前に現場近くの通路で目撃されており、説明やアリバイも不十分なため。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Olivia"
+      },
+      "Steve": {
+        "target": "Olivia",
+        "reason": "Shieldsのすぐ近くの通路で目撃されており、死体を見落としたとする説明やJamesによる過剰な擁護を考慮すると最もインポスターの可能性が高い。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": null
+      },
+      "Jason": {
+        "target": "Olivia",
+        "reason": "Shields近くで目撃されながら死体を見なかったと言い、JamesにかばわれているOliviaが怪しいため。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Olivia"
+      },
+      "Olivia": {
+        "target": "Ethan",
+        "reason": "全員から疑われており投票されているため、生き残るためにEthanに投票する。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Ethan"
+      },
+      "James": {
+        "target": "Ethan",
+        "reason": "相方のOliviaを守るため、そしてクルー側の主導権を握るため、最も自分を追及してきたEthanに投票する。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Steve"
+      }
+    },
+    "counts": {
+      "Olivia": 3,
+      "Ethan": 2
+    },
+    "ejected": "Olivia",
+    "ejected_role": "imposter",
+    "reason": "最多票",
+    "outcome": "続行",
+    "matches_belief": {
+      "Ethan": true,
+      "Jason": true,
+      "Olivia": true,
+      "James": false
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "Weaponsの入口からShieldsへ移動するJasonを目撃した。Martinを通報した直前の位置とルートを詳しく確認したい。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.3, "stance": "neutral", "reason": "最初にJasonの直前の居場所やルートを確認する質問を投げかけている。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "現時点で特に新しい行動の矛盾はないが、慎重に見ておく。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "Cafeteriaでタスクを終えた後、Medbay側から入ってきた。その後Cafeteriaで一緒にいた。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.8, "stance": "suspect", "reason": "WeaponsからShields側の通路へ行くのを目撃したが、JasonはOliviaがMartinをキルしたと主張している。SteveがOliviaを目撃したと証言しているため、Jasonの証言に矛盾やねつ造の可能性が高い。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "tick 15000頃にStorageとShieldsの間でOliviaを目撃したと証言しており、Oliviaのアリバイを裏付けている。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.2, "stance": "trust", "reason": "CommunicationsからShieldsへ向かっていたと主張し、Steveの目撃証言とも一致している。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.95, "stance": "suspect", "reason": "Steveの目撃証言と私の目撃証言が完全に一致しており、Jasonの主張が完全に虚偽であると確信した。生き残りのインポスターの1人として投票する。"}

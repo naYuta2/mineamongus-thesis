@@ -1,0 +1,4 @@
+{"observer": "James", "target": "Olivia", "suspicion": 0.1, "stance": "trust", "reason": "SteveとJasonは互いにアリバイを証明し合っていて固い。Ethanは通報者。Oliviaは相方なので擁護または同調したい"}
+{"observer": "James", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "SteveとJasonはペアでお互いのアリバイが確実"}
+{"observer": "James", "target": "Ethan", "suspicion": 0.4, "stance": "neutral", "reason": "Ethanが通報者でOliviaを目撃している。SteveとJasonは固いペア"}
+{"observer": "James", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Steveと一緒にLower/Upper Engineにいたと証明し合っている"}

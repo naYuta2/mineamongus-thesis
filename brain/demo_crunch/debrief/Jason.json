@@ -1,0 +1,17 @@
+{
+  "name": "Jason",
+  "role": "crewmate",
+  "vote": "Olivia",
+  "vote_reason": "OliviaはMartinの死体があったShieldsの入口付近にその時間帯にいたと認めており、生存5人中のインポスター2人というリスクを考えると最も疑わしいため。",
+  "belief_top": "Olivia",
+  "answers": {
+    "decisive": "他人の証言",
+    "decisive_detail": "EthanがShields入口付近でOliviaを見かけたという証言と、Olivia自身がその時間帯にShields入口付近（O2周辺）にいたと認めたこと。",
+    "mind_change": "会議前半は全員の動線を確認していたが、Oliviaが死体の直近にいたことを自ら認め、さらにEthanの証言と一致したことで、Oliviaへの疑いが確信に変わった。",
+    "withheld": "なし",
+    "doubted_testimony": "Oliviaが「シールドの奥には入っていない、たまたま近くにいただけ」と弁明したこと。死体のすぐ近くにいたため信用しなかった。",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "Ethanの通報時の目撃証言とOlivia本人の発言内容を照らし合わせ、死体の直近にいた状況証拠から自らインポスターと判断して投票したため。",
+    "next_time": "自分の目撃やSteveとの相互アリバイをより早期に整理して提示し、生存人数やインポスターの残り数に応じたリスク計算をさらに徹底する。"
+  }
+}

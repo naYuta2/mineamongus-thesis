@@ -1,0 +1,17 @@
+{
+  "name": "Jason",
+  "role": "crewmate",
+  "vote": "Olivia",
+  "vote_reason": "Navigationの中でMartinをキルしているのを自分の目で直接目撃したため。",
+  "belief_top": "Olivia",
+  "answers": {
+    "decisive": "自分の目撃",
+    "decisive_detail": "Navigationの中でOliviaがMartinをキルするのを自分で直接目撃したこと、およびOliviaと目が合ったこと",
+    "mind_change": "なし",
+    "withheld": "なし",
+    "doubted_testimony": "なし",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "自分がNavigation内でOliviaの犯行を直接この目で見たという確信があったため、周りがどう言おうと自分の判断でOliviaに投票した。",
+    "next_time": "他のプレイヤーからの不信感や「目撃者が1人だけ」という状況に対して、より冷静かつ説得力を持って自分の目撃情報を伝え、他のクルー（SteveやEthanなど）の証言との細かい噛み合わせを丁寧に説明するようにする。"
+  }
+}

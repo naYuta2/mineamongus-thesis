@@ -1,0 +1,8 @@
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.7, "stance": "suspect", "reason": "Shieldsに入る直前（tick 15380）に反対側の出口から Weapons の方へ抜けていくのを目撃した。Martinが死んでいたのはShields。アリバイや位置的に最も接触可能性がある。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "Upper EngineからCafeteriaにいたと主張しているが、Martinがシールドでやられた時間帯にどこにいたか、詳しく確認する必要がある。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "Jasonと同様にUpper EngineからCafeteriaにいたと主張。状況を精査中。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "会議直前まで Upper Engine に残っていた。Shieldsでのキル時刻との位置関係を確認したい。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.8, "stance": "suspect", "reason": "Shields/Weapons付近にいたことを認めたが、Ethanが来る前にMartinが倒れていたのを見ていないかのような不自然な聞き方をしている。また前回のNoahの死体通報といい怪しい。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.9, "stance": "suspect", "reason": "「通路から覗いただけだから奥まで見えなかった」と弁明しているが、Shieldsの構造上、通路や入口から覗けば中央付近のMartinの死体は十分見える位置にある。言い訳が苦しい。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.95, "stance": "suspect", "reason": "自分の不自然な点（死体見落とし、過去の通報）を棚に上げて、固まっているJasonやSteveに責任転嫁しようとしている。インポスターの苦し紛れの反論にみえる。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 1.0, "stance": "suspect", "reason": "最後まで「スキップしよう」「クルーが負ける」と必死に弁明しているが、客観的な目撃証言や前回の経緯から言い逃れできない。インポスター確実。"}

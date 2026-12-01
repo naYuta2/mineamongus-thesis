@@ -1,0 +1,4 @@
+{"observer": "Olivia", "target": "Jason", "suspicion": 1.0, "stance": "suspect", "reason": "Jasonは自分（Olivia）をキル犯として告発してきた。こちらはSteveやEthanがアリバイの補強をしてくれている。"}
+{"observer": "Olivia", "target": "Steve", "suspicion": 0.0, "stance": "trust", "reason": "自分の目撃証言をしてくれて、Jasonの告発を疑ってくれている。頼もしい。"}
+{"observer": "Olivia", "target": "Ethan", "suspicion": 0.0, "stance": "trust", "reason": "自分の動きを裏付けつつJasonを疑ってくれている。"}
+{"observer": "Olivia", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "相方。Jasonの告発に対して中立的に距離を取りつつ様子を見ている。"}

@@ -1,0 +1,8 @@
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.2, "stance": "neutral", "reason": "EthanはStorageでノアと一緒だったと主張。私はUpper Engine付近でタスクをしていた。"}
+{"observer": "Jason", "target": "Michael", "suspicion": 0.3, "stance": "neutral", "reason": "MichaelはWeaponsにいたと主張しているが、私は Weapons から Lower Engine、Upper Engine 周辺に移動していた。直近ではUpper Engine付近でスティーブを目撃。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.2, "stance": "neutral", "reason": "Lower EngineからUpper Engineの通路でSteveを目撃した。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.7, "stance": "suspect", "reason": "Jamesは最初は「Medbayのあたりにいた」と言いながら、後からStorageにいたことやMedbayでオリビアが近くにいたと言っており、発言に矛盾・曖昧さがある。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "Steveは私がUpper EngineとReactorの間で作業していたところを目撃してくれている。信用できる。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.9, "stance": "suspect", "reason": "Jamesは最初の発言でStorageやAdminにいたことを隠してMedbayだけにいたように偽り、追及されてから説明を変えているため、インポスターの可能性が非常に高い。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "OliviaはJamesをかばうような発言をしているが、それ自体は生存者の生存確認や位置の勘違いの可能性もある。ただしJamesの挙動は黒濃厚。"}
+{"observer": "Jason", "target": "James", "suspicion": 1.0, "stance": "suspect", "reason": "Jamesは最後まで弁明しているが、初動の隠蔽と説明の変遷からインポスターであると強く確信。"}

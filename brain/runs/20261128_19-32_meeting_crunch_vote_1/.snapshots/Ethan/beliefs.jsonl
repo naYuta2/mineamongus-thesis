@@ -1,0 +1,6 @@
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.3, "stance": "neutral", "reason": "SteveはJasonとずっと一緒だったと主張。もし本当ならアリバイになるが確認が必要"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.3, "stance": "neutral", "reason": "Steveとずっと一緒だったと主張している。確認が必要"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.6, "stance": "suspect", "reason": "Shields手前でOliviaを目撃した直後に死体を発見"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.5, "stance": "suspect", "reason": "前回の会議でも怪しい動きがあった"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.7, "stance": "suspect", "reason": "Jamesは自分のアリバイに私（Ethan）の名前を出したが、私がJamesとUpper Engineにいたのはタスク終了時のtick 12750あたりであり、今回のキル（tick 15400直前）とは時間が離れている。ミスリーディングを狙っている可能性がある。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.75, "stance": "suspect", "reason": "Martinと一緒にいた直後に死体が見つかり、すぐ近くのWeapons/Shields付近にいた。アリバイの矛盾がある。"}

@@ -1,0 +1,148 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Ethan",
+        "Olivia",
+        "Steve",
+        "Jason",
+        "James"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Ethan",
+        "Olivia",
+        "Steve",
+        "Jason",
+        "James"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Ethan",
+        "Olivia",
+        "Steve",
+        "Jason",
+        "James"
+      ]
+    },
+    {
+      "round": 4,
+      "order": [
+        "Ethan",
+        "Olivia",
+        "Steve",
+        "Jason",
+        "James"
+      ]
+    },
+    {
+      "round": 5,
+      "order": [
+        "Ethan",
+        "Olivia",
+        "Steve",
+        "Jason",
+        "James"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 678611,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": false,
+    "reason_first": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "vote": {
+    "order": [
+      "Ethan",
+      "Olivia",
+      "Steve",
+      "Jason",
+      "James"
+    ],
+    "votes": {
+      "Ethan": {
+        "target": "Olivia",
+        "reason": "Martinと直前まで一緒にいながら隣のShieldsでのキルに気づかない不自然さがあり、追及されると通報者のEthanに責任転嫁して話をそらそうとしたため。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Olivia"
+      },
+      "Olivia": {
+        "target": "Ethan",
+        "reason": "自分が追放されそうになっているので、一番追放を誘導してきているEthanに投票して反撃する",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Ethan"
+      },
+      "Steve": {
+        "target": "Olivia",
+        "reason": "Martinの死の直前まで一緒にいながら隣のShieldsでの事件に気づかない不自然さや、追及されて通報者への責任転嫁を始めた態度の悪さからインポスターと確信したため。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Olivia"
+      },
+      "Jason": {
+        "target": "Olivia",
+        "reason": "Martinと直前まで一緒にいながら隣のShieldsでの事件に気づかない不自然な点や、追及されて通報者への責任転嫁を行ったことからインポスターと確信したため。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Olivia"
+      },
+      "James": {
+        "target": "Olivia",
+        "reason": "クルーたちの意見がOliviaに集中しており、相方を守りきれないため、同調して信頼を得るためにOliviaに投票する。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": null
+      }
+    },
+    "counts": {
+      "Olivia": 4,
+      "Ethan": 1
+    },
+    "ejected": "Olivia",
+    "ejected_role": "imposter",
+    "reason": "最多票",
+    "outcome": "続行",
+    "matches_belief": {
+      "Ethan": true,
+      "Olivia": true,
+      "Steve": true,
+      "Jason": true
+    }
+  }
+}

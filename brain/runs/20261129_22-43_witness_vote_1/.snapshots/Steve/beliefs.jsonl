@@ -1,0 +1,9 @@
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.2, "stance": "trust", "reason": "OliviaはCommunicationsからShieldsを通ってWeapons近くを歩いたと主張。私はtick 15000にStorage/Shields間の通路でOliviaがCommunicationsから出てきてShieldsへ歩くのを目撃しており、動線が一致する。一方JasonはNavigationでのOliviaの目撃を主張しているが、私の目撃情報とOliviaの主張の裏付けがある。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.6, "stance": "suspect", "reason": "JasonはNavigationでOliviaがMartinをキルしたと主張しているが、Oliviaの動きは私はtick 15000にCommunicationsからShields方向で目撃しており、Jasonの主張と食い違っている可能性や、Jason自身の位置・動きを確認する必要がある。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.7, "stance": "suspect", "reason": "Jasonは私の目撃証言が自分の主張と一致すると言うが、私はOliviaがCommunicationsからShieldsへ歩くのを見ただけで、Navigationの中や逃走は見ていない。Jasonの主張は私の目撃を利用して自身の証言を正当化しようとしているように見える。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.1, "stance": "trust", "reason": "OliviaはCommunicationsからShieldsの方向へ向かったと一貫して主張しており、私の目撃証言とも完全に一致している。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.75, "stance": "suspect", "reason": "Jasonは私の目撃情報を盾にしているが、肝心の「Navigation内での犯行と逃走」の目撃については私には見えておらず、Jasonの主張を裏付ける決定的な他者の目撃がない。むしろOliviaの動きは私の目撃と一致している。Jasonの主張に疑わしさが残る。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.1, "stance": "trust", "reason": "Oliviaの主張は私の目撃証言と一貫しており、Jasonの主張との矛盾点を突いている。信頼できる。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.85, "stance": "suspect", "reason": "Jasonは私の目撃情報を都合よく解釈しつつ、最後は自分の目撃だけで押し切ろうとしてすでに投票している。状況証拠や私の目撃とのズレから、Jasonがインポスターである可能性が高い。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.1, "stance": "trust", "reason": "Oliviaの動きは一貫しており、私の目撃証言とも一致している。無実の可能性が高い。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.95, "stance": "suspect", "reason": "Jasonの主張は孤立しており、私の目撃情報や他のメンバーの検証とも矛盾している。インポスターの可能性が非常に高い。"}

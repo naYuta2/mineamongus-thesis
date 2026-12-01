@@ -1,0 +1,20 @@
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "EthanがShieldsでMartinの死体を発見し、直前にOliviaを目撃したと証言している。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "直前の時間帯で一緒に行動しており、互いの動きの裏付けになり得る。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.5, "stance": "suspect", "reason": "EthanにShieldsからWeaponsへ抜けていくところを目撃されている。動きを確認する必要がある。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "現時点でまだ動きについての言及がない。どこにいたか聞く必要がある。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "自分との行動が完全に一致しており、アリバイの裏付けになる。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.8, "stance": "suspect", "reason": "Ethanが「Shieldsの反対側の出口からWeaponsの通路へ出ていくのをはっきり見た」と証言しているのに対し、O2からCafeteriaにいたと主張しており矛盾している。非常に怪しい。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "Upper EngineからMedbayへ行ったと言っている。Steveと私はUpper EngineからCafeteriaへ向かう途中、JamesをUpper Engine付近で見かけた（自分の歴史にはJamesが1人でいたとある）。話を詳しく聞く必要がある。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.2, "stance": "trust", "reason": "Martinを発見し、Oliviaの動きを目撃した重要証言者。Oliviaの矛盾を鋭く突いている。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.95, "stance": "suspect", "reason": "移動ルートの嘘や言い訳を指摘され、説明が二転三転しており非常に怪しい。インポスターの可能性極めて高い。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.1, "stance": "trust", "reason": "Oliviaの矛盾を見逃さず的確に指摘し続けている。信頼できる。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "私の目撃証言を裏付けてくれ、Oliviaを追及している。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "おかしな動きはないが、もう1人のインポスターの可能性があるため慎重に見る必要がある。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.99, "stance": "suspect", "reason": "弁解しているが言い訳が苦しく、全員から追及されている。確実にインポスターの筆頭。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.1, "stance": "trust", "reason": "冷静に状況を分析し、Oliviaの矛盾を突いている。また残りの相棒についても言及しており信頼できる。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "意見が一致しており、行動も共にしてきたため信頼できる。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "Oliviaの追及に同調しているが、前回の会議ではJamesに疑いも向いていたため、もう1人のインポスター候補として慎重に観察する。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 1.0, "stance": "suspect", "reason": "全員の意見が一致し、Olivia自身も諦めムード。Oliviaへの投票で決定。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.1, "stance": "trust", "reason": "一貫して正しく状況を主導している。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "行動を共にし、意見が一致している。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "最終的にこちらに同調している。"}

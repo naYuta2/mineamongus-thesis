@@ -1,0 +1,8 @@
+{"observer": "Jason", "target": "Olivia", "suspicion": 1.0, "stance": "suspect", "reason": "NavigationでMartinをキルしている現場を目撃した"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "Weaponsの入口で目撃された"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.2, "stance": "neutral", "reason": "現時点で直接の矛盾や目撃はない"}
+{"observer": "Jason", "target": "James", "suspicion": 0.2, "stance": "neutral", "reason": "現時点で直接の矛盾や目撃はない"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.1, "stance": "trust", "reason": "Ethanがtick 15100にWeapons入口で私を目撃したと証言し、私の動線と完全に一致している"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.0, "stance": "trust", "reason": "tick 15100にOliviaがそちらに向かったのを目撃し、私の目撃証言を強力に裏付けている"}
+{"observer": "Jason", "target": "James", "suspicion": 0.2, "stance": "neutral", "reason": "JamesはEthanと行動を共にしていたと主張しており矛盾はないが、Oliviaの嘘が明白"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 1.0, "stance": "suspect", "reason": "SteveとEthanの証言により、Navigationでの殺人目撃が完全に裏付けられ、本人の否定が嘘であると確定"}

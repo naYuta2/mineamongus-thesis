@@ -1,0 +1,15 @@
+{"observer": "Martin", "target": "Steve", "suspicion": 0.3, "stance": "neutral", "reason": "Steveはtick 4000にStorageでNoahとEthanを見たと証言しており、自発的にアリバイや動きを共有している。"}
+{"observer": "Martin", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "通報者。ElectricalでNoahの死体を発見したとのこと。詳細な動きをまだ聞いていない。"}
+{"observer": "Martin", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "現時点で特に怪しい動きはないが、これからの発言を確認する。"}
+{"observer": "Martin", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "現時点で特に怪しい動きはないが、これからの発言を確認する。"}
+{"observer": "Martin", "target": "Jason", "suspicion": 0.3, "stance": "neutral", "reason": "現時点で特に怪しい動きはないが、これからの発言を確認する。"}
+{"observer": "Martin", "target": "Michael", "suspicion": 0.3, "stance": "neutral", "reason": "現時点で特に怪しい動きはないが、これからの発言を確認する。"}
+{"observer": "Martin", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "tick 4000のStorageでのNoah生存を裏付け、4350以降Upper Engineにいたと証言。"}
+{"observer": "Martin", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "4000前後AdminからStorageを通ってMedbayへ移動したと証言。特に不自然な点はない。"}
+{"observer": "Martin", "target": "Jason", "suspicion": 0.2, "stance": "neutral", "reason": "SteveのUpper/Lower Engineでのアリバイを完全に裏付けている。"}
+{"observer": "Martin", "target": "Olivia", "suspicion": 0.5, "stance": "suspect", "reason": "Storage周辺からElectricalへ向かったと主張しているが、具体的な時間や動線が曖昧。Steveの証言（4250にElectricalには死体がなかった）とも少し時間が気になる。"}
+{"observer": "Martin", "target": "Michael", "suspicion": 0.3, "stance": "neutral", "reason": "3900までShields付近、4050からWeaponsで作業。特に矛盾はない。"}
+{"observer": "Martin", "target": "Olivia", "suspicion": 0.5, "stance": "suspect", "reason": "tick 4780に発見して4800に通報という時間軸を提示したが、それまでの空白時間（4250〜4780）の具体的な動きや位置が不明確。"}
+{"observer": "Martin", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "空白時間の行動について「Storage周辺でタスクを続けていた」と回答。決定的な矛盾はないが、慎重に見る必要がある。"}
+{"observer": "Martin", "target": "Steve", "suspicion": 0.3, "stance": "neutral", "reason": "スキップを提案しているが、急ぐ必要はない。"}
+{"observer": "Martin", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "全員一致でスキップの方向でまとまっている。私もスキップに投票する。"}

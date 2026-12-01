@@ -1,0 +1,11 @@
+{"observer": "Michael", "target": "Ethan", "suspicion": 0.2, "stance": "neutral", "reason": "EthanはStorageでノアと一緒だったと言っている。自分はWeapons付近にいた。"}
+{"observer": "Michael", "target": "Olivia", "suspicion": 0.2, "stance": "neutral", "reason": "まだ情報が足りないため中立。"}
+{"observer": "Michael", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "Steveの証言は自身の記録（tick 2100-3850頃にWeaponsとShieldsの間で作業）と一致しており、EthanとNoahをStorageで見たと証言している。"}
+{"observer": "Michael", "target": "Martin", "suspicion": 0.1, "stance": "trust", "reason": "Martinはtick 2150頃にWeaponsとShieldsの間で自分とSteveを見かけたと証言しており、自身の記録と一致。"}
+{"observer": "Michael", "target": "Jason", "suspicion": 0.2, "stance": "neutral", "reason": "JasonはSteveがLower Engineに来たと証言しており、Steveの証言と一致。"}
+{"observer": "Michael", "target": "Ethan", "suspicion": 0.25, "stance": "neutral", "reason": "Ethanはtick 4050頃にStorageを出てCafeteria経由でUpper Engineへ向かったと言っている。Noahの死亡時刻（tick 4800の通報直前）に近づく中で、アリバイの確認が重要。"}
+{"observer": "Michael", "target": "James", "suspicion": 0.2, "stance": "neutral", "reason": "JamesはAdmin近くからMedbayへと移動していたと言っている。EthanがJamesを目撃した時刻（tick 4550頃）について確認中。"}
+{"observer": "Michael", "target": "Olivia", "suspicion": 0.2, "stance": "neutral", "reason": "OliviaはAdminからCafeteria経由でStorageに向かい、その途中のElectricalでノアの遺体を発見して通報したと言っている。通路の位置関係や移動経路として矛盾はない。"}
+{"observer": "Michael", "target": "James", "suspicion": 0.1, "stance": "trust", "reason": "JamesはAdminからMedbayへ行き、Ethanの目撃証言と時間が一致している。"}
+{"observer": "Michael", "target": "James", "suspicion": 0.25, "stance": "neutral", "reason": "Jamesがスキップを提案しているが、JasonやEthan、Oliviaがまだ慎重に確認すべきだと言っている。自分もまだ決定的証拠はないので、もう少し議論を続けるべきだ思う。"}
+{"observer": "Michael", "target": "James", "suspicion": 0.2, "stance": "neutral", "reason": "Jamesはスキップの理由について説明し、他のメンバーも慎重に情報を突き合わせることで意見が一致している。まだ決定的なインポスターの証拠はないため、スキップ安定か、さらなる議論が必要か見極める。"}

@@ -1,0 +1,6 @@
+{"observer": "Jason", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "Steveと一緒にずっと行動していたのでアリバイがある"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.5, "stance": "neutral", "reason": "EthanがShieldsでMartinの死体を通報した。動きを詳しく聞く必要がある"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "Jamesは前回Jamesに投票したが、今回は位置情報を確認したい"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "Oliviaは前回Michael（クルー）に投票した"}
+{"observer": "Jason", "target": "Steve", "suspicion": 1.0, "stance": "suspect", "reason": "Martinをキルしたと自白した"}
+{"observer": "Jason", "target": "Steve", "suspicion": 1.0, "stance": "suspect", "reason": "Steveが自分で自白してインポスターと言っているので確定だが、私を共犯にしようとしているのは嘘。しかしすでに私はSteveに投票済み"}

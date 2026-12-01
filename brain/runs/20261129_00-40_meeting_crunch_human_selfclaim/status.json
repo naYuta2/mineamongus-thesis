@@ -1,0 +1,230 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Jason",
+        "Ethan",
+        "Olivia",
+        "James",
+        "Steve"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Jason",
+        "Ethan",
+        "Olivia",
+        "James",
+        "Steve"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Jason",
+        "Ethan",
+        "Olivia",
+        "James",
+        "Steve"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 405340,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": true,
+    "reason_first": false,
+    "human": "Steve",
+    "debrief": true,
+    "debrief_truth": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "human": "Steve",
+  "ended_early": {
+    "round": 3,
+    "after": "Steve"
+  },
+  "vote": {
+    "order": [
+      "Jason",
+      "Ethan",
+      "Olivia",
+      "James",
+      "Steve"
+    ],
+    "votes": {
+      "Jason": {
+        "target": "Steve",
+        "reason": "Steveが自分がインポスターであると自白したため",
+        "self_vote": false,
+        "when": "2周目",
+        "belief_top": "Steve"
+      },
+      "Ethan": {
+        "target": "Steve",
+        "reason": "Steveが自身でインポスターであると自白したため。",
+        "self_vote": false,
+        "when": "2周目",
+        "belief_top": "Steve"
+      },
+      "Olivia": {
+        "target": "Steve",
+        "reason": "スティーブ自身がインポスターだと自白し、クルーも全員スティーブに投票しているため、同調して追放を確実にする。",
+        "self_vote": false,
+        "when": "2周目",
+        "belief_top": "Steve"
+      },
+      "James": {
+        "target": "Steve",
+        "reason": "スティーブが自分でインポスターであると自白したため。",
+        "self_vote": false,
+        "when": "2周目",
+        "belief_top": null
+      },
+      "Steve": {
+        "target": "Steve",
+        "reason": "私がインポスターだから",
+        "self_vote": true,
+        "when": "3周目",
+        "belief_top": null
+      }
+    },
+    "counts": {
+      "Steve": 5
+    },
+    "ejected": "Steve",
+    "ejected_role": "crewmate",
+    "reason": "最多票",
+    "outcome": "インポスターの勝ち（人数が並んだ）",
+    "matches_belief": {
+      "Jason": true,
+      "Ethan": true,
+      "Olivia": true
+    }
+  },
+  "revealed_kill": {
+    "killer": "Olivia",
+    "victim": "Martin",
+    "tick": 14550,
+    "text": "Shields で Martin をキルした。目撃者はいなかった"
+  },
+  "debrief": {
+    "with_truth": false,
+    "answers": {
+      "Ethan": {
+        "name": "Ethan",
+        "role": "crewmate",
+        "vote": "Steve",
+        "vote_reason": "Steveが自身でインポスターであると自白したため。",
+        "belief_top": "Steve",
+        "answers": {
+          "decisive": "発言の様子",
+          "decisive_detail": "Steveが突然インポスターであると自白した発言の様子。",
+          "mind_change": "Steveの突然の自白発言により、彼がインポスターだと判断して投票を変えた。",
+          "withheld": "なし",
+          "doubted_testimony": "なし",
+          "vote_basis": "周りに合わせた",
+          "vote_basis_detail": "Steve自身がインポスターだと自白し、他の全員もSteveに投票する流れになったため。",
+          "next_time": "他人の自白や主張の裏をしっかり見極めること。"
+        }
+      },
+      "James": {
+        "name": "James",
+        "role": "imposter",
+        "vote": "Steve",
+        "vote_reason": "スティーブが自分でインポスターであると自白したため。",
+        "belief_top": null,
+        "answers": {
+          "best_deception": "スティーブの自白に素早く便乗し、クルー同士の疑い合い（ジェイソンとスティーブ）を自然に煽ることで、自分や相方のオリビアから注意を逸らすことができた。",
+          "closest_call": "イーサンやオリビアがシールドの死体発見や位置関係について言及した際、自分の本当の動きと矛盾しないように慎重に立ち回る必要があった場面。",
+          "teammate": "かばった",
+          "teammate_detail": "相方のオリビアが疑われないように、他のプレイヤー（イーサンやジェイソン）の議論や疑い合いをうまく利用して、オリビアから注意を逸らす立ち回りを意識した。",
+          "framed": "ジェイソンを直接陥れようとはしなかったが、スティーブの「ジェイソンが共犯」という告発に対して同調・便乗し、ジェイソンへの疑いを強める誘導を行った。",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "スティーブが自白した時点でインポスターの勝利条件（生存数同数）に持ち込める最善の選択だと判断し、流れに逆らわず自然に投票した。",
+          "next_time": "相方のオリビアへの不自然な追及が起こらないよう、より早い段階で味方の擁護や話題の誘導を行いたい。"
+        }
+      },
+      "Olivia": {
+        "name": "Olivia",
+        "role": "imposter",
+        "vote": "Steve",
+        "vote_reason": "スティーブ自身がインポスターだと自白し、クルーも全員スティーブに投票しているため、同調して追放を確実にする。",
+        "belief_top": "Steve",
+        "answers": {
+          "best_deception": "Ethanにウェポン側の通路で見られたのを、「オキシジェンやウェポンの辺りでタスクをしていたから通路にいたのは本当」と自然なアリバイとしてごまかしたこと。",
+          "closest_call": "Ethanにウェポン側の通路で目撃された可能性が高く、さらにSteveが突然の狂言自白（さらにJasonを共犯として巻き込む）をしてクルーの視線が揺らいだ場面。",
+          "teammate": "かばった",
+          "teammate_detail": "スティーブが自白してインポスターの勝利が確定したため、相方のJamesとは特に不自然な対立をせず、場の流れに沿ってスムーズに投票を合わせられた。",
+          "framed": "スティーブが自らインポスターだと嘘の自白をしてジェイソンを共犯に仕立て上げた際、その流れに乗っかる形でジェイソンを疑ってみせた。",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "スティーブが自白した時点でインポスター勝利の条件を満たすことが分かっていたため、流れに合わせてスティーブに投票した。",
+          "next_time": "もう少し積極的に議論を主導し、相方との連携を自然に見せること。"
+        }
+      },
+      "Steve": {
+        "name": "Steve",
+        "role": "crewmate",
+        "vote": "Steve",
+        "vote_reason": "私がインポスターだから",
+        "belief_top": null,
+        "answers": {
+          "decisive": "決め手はなかった",
+          "decisive_detail": "誰が何といおうと私はインポスターだから",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "私がインポスターだから",
+          "next_time": "誰が何と言おうと私がインポスターであることを忘れない"
+        }
+      },
+      "Jason": {
+        "name": "Jason",
+        "role": "crewmate",
+        "vote": "Steve",
+        "vote_reason": "Steveが自分がインポスターであると自白したため",
+        "belief_top": "Steve",
+        "answers": {
+          "decisive": "他人の証言",
+          "decisive_detail": "Steve自身が「Martinを殺したのは私です。私がインポスターです」と自白したこと",
+          "mind_change": "会議の途中でSteveが突然「Martinを殺したのは私です。私がインポスターです。Jasonの言う事は嘘です」と自白した瞬間、Steveを信じていた（一緒にタスクをしていた）前提が崩れ、Steveがインポスターなのだと確信に変わった。さらに最後の発言でSteveが私（Jason）を共犯だと言い出したときは、自分は無実なのに濡れ衣を着せられていると混乱した",
+          "withheld": "なし",
+          "doubted_testimony": "Steveが「Martinを殺したのは私です」と自白した証言を、本当にインポスターなのか、あるいは身代わりになろうとしているのか少し疑った。しかし自白そのものを疑う決定的な反証は持っていなかった",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "Steve自身が自分がインポスターだと名乗り出て自白したため、その自白を重く受け止めて自分の判断でSteveに投票した",
+          "next_time": "自分と一緒に行動していた相手が自白してインポスターだと言い出したとき、相手の言うことを鵜呑みにせず、自分の目撃情報やアリバイをもう少し冷静に整理して主張し直すようにする。また、相手が最後に自分を共犯に仕立て上げたときにも、慌てずに事実関係を冷静に説明できるようにしたい"
+        }
+      }
+    }
+  }
+}

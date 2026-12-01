@@ -1,0 +1,17 @@
+{
+  "name": "Steve",
+  "role": "crewmate",
+  "vote": "Jason",
+  "vote_reason": "Steve自身およびEthanの目撃証言と完全に矛盾する嘘の告発をしており、インポスターである可能性が極めて高いため。",
+  "belief_top": "Jason",
+  "answers": {
+    "decisive": "自分の目撃",
+    "decisive_detail": "自分がtick 15000にStorageとShieldsの間でCommunicationsから出てきてShieldsへ向かうOliviaを目撃していたこと、およびEthanの目撃証言とJasonの主張が矛盾していたこと。",
+    "mind_change": "最初はJasonの通報と告発に対して中立だったが、自分の目撃記憶（tick 15000のOliviaの位置）とEthanの目撃証言が揃った瞬間、Jasonの告発は矛盾しており怪しいと確信に変わった。",
+    "withheld": "なし",
+    "doubted_testimony": "Jasonが「NavigationでOliviaがMartinをキルしているのを目撃した」と言った証言を、自分の目撃やEthanの証言との時系列・動線の矛盾から嘘（あるいは冤罪）だと疑った。",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "自分自身の目撃証言（tick 15000のOliviaの動き）とEthanの目撃証言がJasonの主張と矛盾していることを論理的に突き止め、自らの判断でJasonに投票した。",
+    "next_time": "他のクルーの目撃情報と容疑者の主張のタイムラインをより迅速かつ正確に照らし合わせ、偽りの告発を見破る。"
+  }
+}

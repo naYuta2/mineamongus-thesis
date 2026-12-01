@@ -1,0 +1,12 @@
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "会議1終了後ずっとJasonと一緒だったと主張。Jasonのアリバイと合わせる必要がある。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.6, "stance": "suspect", "reason": "死体発見場所の近く（Shields入口）で目撃した。アリバイの確認が必要。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "会議1ではStorageに寄っていた。会議2の動きを確認したい。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "Steveとずっと一緒に行動していたと主張しているはず。その確認を取る。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.2, "stance": "trust", "reason": "JamesはUpper Engineで自分やJasonたちに目撃されている。アリバイが強い。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "SteveはJasonとずっと一緒に行動しており、Jamesの証言とも整合している。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.2, "stance": "trust", "reason": "JasonもSteve、Jamesと行動や目撃情報が一致している。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.8, "stance": "suspect", "reason": "Martinと一緒にWeaponsへ行ったと言っているが、Martinはその後Shieldsで殺害された。死体発見現場に近いShields周辺での目撃情報と合わせてかなり怪しい。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.5, "stance": "suspect", "reason": "JasonやJamesが僕の動き（Upper Engineでのタスク完了）を証明してくれているのに、Steveがいきなり「Ethanがセルフレポートしたかもしれない」「Ethanを見ていない」と疑いを向けてきた。少し不自然で矛盾している。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.8, "stance": "suspect", "reason": "Martinと別れたと言いつつ、死亡現場近くにいたのは事実。疑いは晴れていない。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.6, "stance": "suspect", "reason": "すでにJamesがOliviaに投票しており、状況証拠が揃っている。ここで議論を無駄に長引かせるSteveの態度は怪しい。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.7, "stance": "suspect", "reason": "すでに投票済みだが、Steveが執拗に議論を引き延ばし、Jamesに難癖をつけている。防衛的な動きか、またはインポスター仲間のOliviaを救おうとしているように見える。"}

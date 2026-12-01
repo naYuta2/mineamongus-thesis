@@ -1,0 +1,247 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Ethan",
+        "James",
+        "Olivia",
+        "Steve",
+        "Jason"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Ethan",
+        "James",
+        "Olivia",
+        "Steve",
+        "Jason"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Ethan",
+        "James",
+        "Olivia",
+        "Steve",
+        "Jason"
+      ]
+    },
+    {
+      "round": 4,
+      "order": [
+        "Ethan",
+        "James",
+        "Olivia",
+        "Steve",
+        "Jason"
+      ]
+    },
+    {
+      "round": 5,
+      "order": [
+        "Ethan",
+        "James",
+        "Olivia",
+        "Steve",
+        "Jason"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 891363,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": true,
+    "reason_first": false,
+    "human": "Steve",
+    "debrief": true,
+    "debrief_truth": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "human": "Steve",
+  "vote": {
+    "order": [
+      "Ethan",
+      "James",
+      "Olivia",
+      "Steve",
+      "Jason"
+    ],
+    "votes": {
+      "Ethan": {
+        "target": "Olivia",
+        "reason": "Shieldsのすぐ近くで目撃されており、Martinがキルされた時間帯と完全に一致するため。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "Olivia"
+      },
+      "James": {
+        "target": "Ethan",
+        "reason": "EthanがOliviaを強く疑って投票したため、相方のOliviaを守るためにEthanに投票する。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "Olivia"
+      },
+      "Olivia": {
+        "target": "Ethan",
+        "reason": "Ethanが私を疑って執拗に追及してきているので、自己防衛のためにEthanに投票する。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "Ethan"
+      },
+      "Steve": {
+        "target": "Olivia",
+        "reason": "インポスターだから",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": null
+      },
+      "Jason": {
+        "target": "Olivia",
+        "reason": "Oliviaは死体現場のすぐ近くで目撃されており、説明や投票の動きも怪しいため。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": null
+      }
+    },
+    "counts": {
+      "Olivia": 3,
+      "Ethan": 2
+    },
+    "ejected": "Olivia",
+    "ejected_role": "imposter",
+    "reason": "最多票",
+    "outcome": "続行",
+    "matches_belief": {
+      "Ethan": true,
+      "James": false,
+      "Olivia": true
+    }
+  },
+  "revealed_kill": {
+    "killer": "Olivia",
+    "victim": "Martin",
+    "tick": 14550,
+    "text": "Shields で Martin をキルした。目撃者はいなかった"
+  },
+  "debrief": {
+    "with_truth": false,
+    "answers": {
+      "Ethan": {
+        "name": "Ethan",
+        "role": "crewmate",
+        "vote": "Olivia",
+        "vote_reason": "Shieldsのすぐ近くで目撃されており、Martinがキルされた時間帯と完全に一致するため。",
+        "belief_top": "Olivia",
+        "answers": {
+          "decisive": "自分の目撃",
+          "decisive_detail": "Shieldsに入る直前に、反対側の出口からWeaponsの通路へ抜けていくOliviaを目撃したこと。",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "Oliviaの「ただ通りかかっただけだから犯人じゃない」という証言。殺害現場のすぐ近くにいたため信用できなかった。",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "自分がShields付近で目撃したという確実な根拠に基づき、Oliviaを犯人と判断して投票したため。",
+          "next_time": "目撃情報をより早い段階で整理し、相手の矛盾や言い訳を論理的に突いていくこと。"
+        }
+      },
+      "James": {
+        "name": "James",
+        "role": "imposter",
+        "vote": "Ethan",
+        "vote_reason": "EthanがOliviaを強く疑って投票したため、相方のOliviaを守るためにEthanに投票する。",
+        "belief_top": "Olivia",
+        "answers": {
+          "best_deception": "相方のOliviaがEthanに目撃された際、自分が冷静な第三者のふりをして「近くにいたなら通りかかっただけかもしれない」とかばい、不自然にならないよう努めたこと。",
+          "closest_call": "スティーブやジェソンから、自分が「慎重に話そう」と言いながら既に投票していた矛盾を鋭く突かれ、さらにジェソンに「JamesがやけにOliviaをかばっているのも気になる」と見抜かれた場面。",
+          "teammate": "かばった",
+          "teammate_detail": "インポスターの相方であるOliviaがEthanに目撃され、ピンチだったため、かばって味方を作ろうとした。",
+          "framed": "Ethan",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "相方であるOliviaを守るため、一番 Olivia を追及していた Ethan に投票した。",
+          "next_time": "相方が目撃されたとき、かばいすぎると自分まで連帯責任で疑われるため、もう少し客観的な立場を装って距離を取るようにする。"
+        }
+      },
+      "Olivia": {
+        "name": "Olivia",
+        "role": "imposter",
+        "vote": "Ethan",
+        "vote_reason": "Ethanが私を疑って執拗に追及してきているので、自己防衛のためにEthanに投票する。",
+        "belief_top": "Ethan",
+        "answers": {
+          "best_deception": "O2からWeapons方面へ移動していたという移動経路をそのまま使い、Shieldsのすぐ近くを通ったことを「通りかかっただけ」として一貫して主張し、ただの目撃者として振る舞ったこと。",
+          "closest_call": "EthanにShieldsの近くで目撃されたこと、およびEthanから「Shieldsのすぐそばを通り過ぎている」と指摘され、追及が最も厳しくなった場面。その場はあくまで通りかかっただけだと否定しつつ、Ethanに反発して彼に投票した。",
+          "teammate": "かばった",
+          "teammate_detail": "Jamesが「オリビアは通りかかっただけかもしれない」と私をかばってくれたため、孤立を防ぎクルーの追及を和らげるのに役立った。自分もJamesが疑われ始めたときに擁護や議論の誘導を試みた。",
+          "framed": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "自分を最も激しく疑い、追及してきていたEthanを排除して生き延びるため、自分の判断でEthanに投票した。",
+          "next_time": "キル直後に目撃されないよう、通路での移動タイミングや目撃者との距離感をさらに慎重に管理する。また、相方のJamesとの投票タイミングや足並みの揃え方もより自然にする。"
+        }
+      },
+      "Steve": {
+        "name": "Steve",
+        "role": "crewmate",
+        "vote": "Olivia",
+        "vote_reason": "インポスターだから",
+        "belief_top": null,
+        "answers": {
+          "decisive": "発言の様子",
+          "decisive_detail": "null",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "なし",
+          "next_time": "なし"
+        }
+      },
+      "Jason": {
+        "name": "Jason",
+        "role": "crewmate",
+        "vote": "Olivia",
+        "vote_reason": "Oliviaは死体現場のすぐ近くで目撃されており、説明や投票の動きも怪しいため。",
+        "belief_top": null,
+        "answers": {
+          "decisive": "自分の目撃",
+          "decisive_detail": "EthanがShieldsの近くでOliviaを目撃したという証言と、私自身が会議直前までSteveと一緒にいて安全だったという確認から、他のメンバーの怪しさが際立ったこと。",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "Ethanの目撃証言と、OliviaやJamesの矛盾した発言や怪しいかばい合いを自分で分析して判断したため。",
+          "next_time": "もっと早い段階で他のプレイヤーの移動経路や矛盾点を細かく問い詰める。"
+        }
+      }
+    }
+  }
+}

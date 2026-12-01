@@ -1,0 +1,5 @@
+{"observer": "Olivia", "target": "James", "suspicion": 0.0, "stance": "trust", "reason": "Medbay付近にいたと主張、相方"}
+{"observer": "Olivia", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "Upper Engine付近にいてノアと一緒だったと主張"}
+{"observer": "Olivia", "target": "James", "suspicion": 0.1, "stance": "trust", "reason": "みんなから怪しまれているが相方。かばう必要あり"}
+{"observer": "Olivia", "target": "Martin", "suspicion": 0.6, "stance": "suspect", "reason": "ジェームズを厳しく追っている"}
+{"observer": "Olivia", "target": "Martin", "suspicion": 0.7, "stance": "suspect", "reason": "Jamesが集中攻撃されている。相方としてこれ以上庇いすぎると怪しまれるので慎重に投票先を選ぶ必要があるが、味方をするかスキップか"}

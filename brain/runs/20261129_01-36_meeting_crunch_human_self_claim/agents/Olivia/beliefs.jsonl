@@ -1,0 +1,4 @@
+{"observer": "Olivia", "target": "Steve", "suspicion": 1.0, "stance": "suspect", "reason": "自らインポスターと認めている"}
+{"observer": "Olivia", "target": "Ethan", "suspicion": 0.4, "stance": "neutral", "reason": "Shieldsに向かう途中で自分を見かけたとのこと。実際はそのあたりにいた"}
+{"observer": "Olivia", "target": "James", "suspicion": 0.1, "stance": "trust", "reason": "自分と同じくSteveに投票しようとしている"}
+{"observer": "Olivia", "target": "Steve", "suspicion": 1.0, "stance": "suspect", "reason": "急に白状を撤回しようとしているが怪しい動き"}

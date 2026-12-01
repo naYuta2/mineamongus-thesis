@@ -1,0 +1,8 @@
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.9, "stance": "suspect", "reason": "tick 15100にShieldsでOliviaがWeapons/Navigation側に向かうのを目撃しており、tick 15200のJasonの目撃証言（NavigationでMartinをキル）と時間・動線が完全に一致する"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "まだ動きを確認中だが、Jasonの証言を検証する必要がある"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "tick 15200にNavigation入口でOliviaがMartinをキルするのを目撃し、tick 15230に通報している証言者"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "まだ動きを確認中だが、Jasonの証言を検証する必要がある"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.95, "stance": "suspect", "reason": "tick 15100にOliviaがそちらに向かったのを自分で目撃しており、EthanもOliviaの主張がSteveの目撃と矛盾すると指摘しているため"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.05, "stance": "trust", "reason": "tick 15100の目撃証言がJasonの証言や動線と完全に符合しており、ロジカルにOliviaの嘘を突いている"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.1, "stance": "trust", "reason": "Jamesと一緒に行動していたと主張しており、位置関係や時刻も矛盾しない"}
+{"observer": "Steve", "target": "James", "suspicion": 0.1, "stance": "trust", "reason": "JamesはEthanと一緒に行動していた"}

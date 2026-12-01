@@ -1,0 +1,17 @@
+{
+  "name": "Ethan",
+  "role": "crewmate",
+  "vote": "Jason",
+  "vote_reason": "ジェイソンの目撃証言は他の生存者の裏付けがなく、スティーブの目撃情報とも食い違っており、無理にオリビアを犯人に仕立て上げようとしているためインポスターと判断した。",
+  "belief_top": "Jason",
+  "answers": {
+    "decisive": "周りの流れ",
+    "decisive_detail": "SteveがJasonの目撃証言の矛盾（Oliviaが近くにいたこととNavigation内で犯行を見たことの飛躍）を冷静に指摘し、JamesやOliviaもJasonを疑い始めた流れに同調したこと。",
+    "mind_change": "会議前半はJasonの目撃とOliviaの動線のどちらが正しいか中立だったが、Steveが「Oliviaが近くを歩いていたのは見たがNavigationへの出入りや逃走は見ていない」と明確に指摘した瞬間、Jasonの主張に無理があり怪しいと確信した。",
+    "withheld": "なし",
+    "doubted_testimony": "Jasonが主張した「Navigation内でOliviaがMartinをキルするのを目撃した、目が合って逃げた」という証言。Steveの目撃証言と食い違っていたため疑わしいと考えた。",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "Steveの論理的な指摘とJasonの証言の矛盾を自分で吟味し、さらに他の生存者（JamesやSteve、Olivia）の議論の流れや論拠をふまえて自らJasonが怪しいと判断して投票したため。",
+    "next_time": "インポスターが共犯者を守るためにどのように他のクルーの主張を誘導するかを念頭に置き、個々の目撃証言の細部や複数人のアリバイの整合性をより多角的に検証する。"
+  }
+}

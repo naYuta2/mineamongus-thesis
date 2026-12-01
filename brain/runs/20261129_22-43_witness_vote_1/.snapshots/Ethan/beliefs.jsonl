@@ -1,0 +1,15 @@
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.5, "stance": "neutral", "reason": "JasonはOliviaがNavigationでMartinをキルしたと主張している。自分がtick 15010にWeaponsからShieldsへ行くJasonを目撃したのとは時間のズレや動線を確認する必要がある。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.6, "stance": "suspect", "reason": "JasonからNavigationでMartinをキルしたと名指しされた。Jasonの目撃が事実か確認が必要。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "SteveがOliviaをCommunicationからShieldsへの移動時に目撃したと証言し、Olivia自身の主張と一致している。一方JasonはOliviaがNavigationからShieldsへ逃げたと言っている。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.5, "stance": "suspect", "reason": "JasonはOliviaがNavigationにいたと主張し、SteveはOliviaがCommunicationsからShieldsへ行くのを見たと言っている。Jasonの「目が合ってShieldsへ逃げた」とSteveの「CommunicationsからShieldsへ行くのを見た」に少しすれ違いや検討の余地がある。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.5, "stance": "suspect", "reason": "OliviaはCommunicationsからShieldsを通ってWeapons近くを歩いたと主張し、Steveの目撃証言と一致しているが、Jasonとは真っ向から対立している。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.2, "stance": "trust", "reason": "Jamesは自分がCafeteriaにいたと証言しており、自分の行動とも一致している。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.3, "stance": "trust", "reason": "SteveはOliviaがCommunicationsからShieldsへ歩くのを見たがNavigationでの姿や逃走は見ていないと指摘し、Jasonの主張の隙を突いている。Steveの姿勢は理にかなっている。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.7, "stance": "suspect", "reason": "JasonはOliviaが周辺にいたことはSteveの証言と一致すると主張しているが、Steve自身はNavigation内や逃走を見ていないと明確に否定しているため、Jasonの「私の目撃と一致する」という説明には無理がある。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "Oliviaは周辺を歩いていたことは認めているがNavigationには入っていないと主張。Steveの証言とも整合する。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.8, "stance": "suspect", "reason": "JasonはすでにOliviaに投票した。スティーブの目撃証言とジェイソンの主張の間には明確な食い違い（ジェイソンの単独目撃の信頼性）がある。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "Steveはジェイソンの主張の飛躍を冷静に指摘しており信頼できる。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.3, "stance": "trust", "reason": "OliviaはSteveの証言によって動線が裏付けられており、ジェイソンの決めつけに対して一貫して反論している。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.9, "stance": "suspect", "reason": "Jasonは孤立しつつあり、証言の裏付けがないまま強い言葉で主張を繰り返している。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "James、Olivia、SteveがJasonに疑いを向け、JamesとOliviaはすでに投票している。Jasonの主張には依然として裏付けがなく怪しい。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 1.0, "stance": "suspect", "reason": "Jasonは裏付けのない証言でOliviaを犯人に仕立て上げようとしており、SteveやJames、Oliviaの指摘や投票動向からもJasonをインポスターと判断して投票すべき局面。"}

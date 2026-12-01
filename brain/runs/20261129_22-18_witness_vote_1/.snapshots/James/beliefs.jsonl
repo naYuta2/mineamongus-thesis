@@ -1,0 +1,4 @@
+{"observer": "James", "target": "Jason", "suspicion": 0.8, "stance": "suspect", "reason": "Jasonが相方のOliviaを名指しで犯人として告発している。クルーの可能性が高いか、あるいはでっち上げ。 Oliviaは相方だが、Jasonの証言がかなり具体的（WeaponsからShieldsを通ってNavigationへ）。防衛する必要がある"}
+{"observer": "James", "target": "Olivia", "suspicion": 0.5, "stance": "suspect", "reason": "相方のOliviaがJasonに目撃されたと告発されている。ここではあまり不自然にかばいすぎると共犯と疑われるため、慎重に立ち回る必要がある"}
+{"observer": "James", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "SteveとEthanがOliviaのアリバイ（StorageとShieldsの間で目撃）を強力にバックアップしてくれている。Jasonが孤立しつつある。"}
+{"observer": "James", "target": "Ethan", "suspicion": 0.1, "stance": "trust", "reason": "EthanもSteveと同様にOliviaの目撃を支持し、Jasonの矛盾を突いている。"}

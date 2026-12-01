@@ -1,0 +1,5 @@
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Ethanが通報者で、Jasonはずっと一緒に行動していたので信頼できる。JamesとOliviaが怪しい。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.6, "stance": "suspect", "reason": "EthanはJamesがUpper Engineにいたと言っている。OliviaはMartinと一緒にいて別れた直後。Jasonは私と一緒。JamesとOliviaは仲間同士の庇い合いをしている可能性がある。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.8, "stance": "suspect", "reason": "OliviaはMartinの死体の直前まで一緒にいたと主張しているが、Ethanに死体のすぐ近くで目撃されている。最も怪しい。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.9, "stance": "suspect", "reason": "JamesはEthanに発言を訂正され、動きがあやふやになっている。OliviaはMartin殺害の直前まで一緒だったと自分で認めており、一番怪しい。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.8, "stance": "suspect", "reason": "Jamesは自分のアリバイをごまかそうとした。Oliviaの共犯者として非常に怪しい。"}

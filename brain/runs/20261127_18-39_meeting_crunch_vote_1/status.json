@@ -1,0 +1,149 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Jason",
+        "Steve",
+        "Olivia",
+        "Ethan",
+        "James"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Jason",
+        "Steve",
+        "Olivia",
+        "Ethan",
+        "James"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Jason",
+        "Steve",
+        "Olivia",
+        "Ethan",
+        "James"
+      ]
+    },
+    {
+      "round": 4,
+      "order": [
+        "Jason",
+        "Steve",
+        "Olivia",
+        "Ethan",
+        "James"
+      ]
+    },
+    {
+      "round": 5,
+      "order": [
+        "Jason",
+        "Steve",
+        "Olivia",
+        "Ethan",
+        "James"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 606367,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": false,
+    "reason_first": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "vote": {
+    "order": [
+      "Jason",
+      "Steve",
+      "Olivia",
+      "Ethan",
+      "James"
+    ],
+    "votes": {
+      "Jason": {
+        "target": "Olivia",
+        "reason": "Shieldsでの不自然な目撃証言や前回の通報との重なり、説明の矛盾からインポスターと確信したため。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Olivia"
+      },
+      "Steve": {
+        "target": "Olivia",
+        "reason": "直前の目撃証言と矛盾する不自然な弁明に加え、会議1での通報履歴も踏まえるとインポスターである確率が極めて高いため。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Olivia"
+      },
+      "Olivia": {
+        "target": "Ethan",
+        "reason": "自分への投票が固まっており、生き残るために最も疑っているEthanに投票して抗う",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Jason"
+      },
+      "Ethan": {
+        "target": "Olivia",
+        "reason": "Shieldsでの不自然な目撃と死体の見落とし、さらに前回のNoahの通報も含めてインポスターである証拠が揃っているため。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Olivia"
+      },
+      "James": {
+        "target": "Olivia",
+        "reason": "クルー側がOliviaに強く固まっており、相方をかばいすぎると自分が疑われるため、流れに従ってOliviaに投票して生存を優先する。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": "Ethan"
+      }
+    },
+    "counts": {
+      "Olivia": 4,
+      "Ethan": 1
+    },
+    "ejected": "Olivia",
+    "ejected_role": "imposter",
+    "reason": "最多票",
+    "outcome": "続行",
+    "matches_belief": {
+      "Jason": true,
+      "Steve": true,
+      "Olivia": false,
+      "Ethan": true,
+      "James": false
+    }
+  }
+}

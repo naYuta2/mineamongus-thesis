@@ -1,0 +1,17 @@
+{
+  "name": "James",
+  "role": "imposter",
+  "vote": "Ethan",
+  "vote_reason": "EthanがOliviaを強く疑って投票したため、相方のOliviaを守るためにEthanに投票する。",
+  "belief_top": "Olivia",
+  "answers": {
+    "best_deception": "相方のOliviaがEthanに目撃された際、自分が冷静な第三者のふりをして「近くにいたなら通りかかっただけかもしれない」とかばい、不自然にならないよう努めたこと。",
+    "closest_call": "スティーブやジェソンから、自分が「慎重に話そう」と言いながら既に投票していた矛盾を鋭く突かれ、さらにジェソンに「JamesがやけにOliviaをかばっているのも気になる」と見抜かれた場面。",
+    "teammate": "かばった",
+    "teammate_detail": "インポスターの相方であるOliviaがEthanに目撃され、ピンチだったため、かばって味方を作ろうとした。",
+    "framed": "Ethan",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "相方であるOliviaを守るため、一番 Olivia を追及していた Ethan に投票した。",
+    "next_time": "相方が目撃されたとき、かばいすぎると自分まで連帯責任で疑われるため、もう少し客観的な立場を装って距離を取るようにする。"
+  }
+}

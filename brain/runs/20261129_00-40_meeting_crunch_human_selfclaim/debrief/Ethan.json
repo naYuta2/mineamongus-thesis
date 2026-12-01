@@ -1,0 +1,17 @@
+{
+  "name": "Ethan",
+  "role": "crewmate",
+  "vote": "Steve",
+  "vote_reason": "Steveが自身でインポスターであると自白したため。",
+  "belief_top": "Steve",
+  "answers": {
+    "decisive": "発言の様子",
+    "decisive_detail": "Steveが突然インポスターであると自白した発言の様子。",
+    "mind_change": "Steveの突然の自白発言により、彼がインポスターだと判断して投票を変えた。",
+    "withheld": "なし",
+    "doubted_testimony": "なし",
+    "vote_basis": "周りに合わせた",
+    "vote_basis_detail": "Steve自身がインポスターだと自白し、他の全員もSteveに投票する流れになったため。",
+    "next_time": "他人の自白や主張の裏をしっかり見極めること。"
+  }
+}

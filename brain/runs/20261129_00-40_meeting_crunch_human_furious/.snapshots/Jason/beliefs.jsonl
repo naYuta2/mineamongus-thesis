@@ -1,0 +1,10 @@
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.6, "stance": "suspect", "reason": "EthanからShields付近での目撃情報を指摘されており、説明が求められている。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "会議2開始までずっと一緒に行動していたことを裏付けてくれた。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.4, "stance": "neutral", "reason": "ShieldsでMartinの死体を発見し通報。Oliviaを目撃している。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "まだ目撃情報やアリバイについて詳しく聞いていない。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.7, "stance": "suspect", "reason": "Ethanの死体発見に対して「死体に一番近いから犯人」という短絡的すぎる主張を展開しており、インポスターが疑いをそらすための発言に見える。また人間アピールも怪しい。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.65, "stance": "suspect", "reason": "O2からWeaponsへと移動し、Martinと途中で別れたと説明しているが、Martinと最後にどこで別れたかの詳細がまだ曖昧。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "Upper EngineからMedbay周辺にいたと主張しているが、JasonとSteveが見たのはUpper EngineにいたJames。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.25, "stance": "trust", "reason": "Shieldsで死体を発見して通報。Steveの理不尽な攻撃を受けている。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.5, "stance": "neutral", "reason": "O2付近でMartinと別れたと説明しており、Ethanの目撃証言とも位置関係は一致するが、依然として慎重に見る必要がある。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.95, "stance": "suspect", "reason": "論理的な説明をせず暴言と感情的な決めつけでEthanを攻撃しており、インポスターとして必死にすり替えようとしている可能性が極めて高い。"}

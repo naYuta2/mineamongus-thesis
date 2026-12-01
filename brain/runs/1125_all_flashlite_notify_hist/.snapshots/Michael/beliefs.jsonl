@@ -1,0 +1,8 @@
+{"observer": "Michael", "target": "Martin", "suspicion": 0.2, "stance": "neutral", "reason": "ShieldsやNavigationにいたと言っており、自分の目撃証言（tick 2150にNavigationへ行った）と矛盾しない"}
+{"observer": "Michael", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "Medbayにいたと主張。要検証"}
+{"observer": "Michael", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "死体を通報した人。Electricalに誰もいなかったと言っている"}
+{"observer": "Michael", "target": "Martin", "suspicion": 0.1, "stance": "trust", "reason": "Jamesの位置とOliviaの発言の矛盾にいち早く気づき、鋭い指摘をしている"}
+{"observer": "Michael", "target": "James", "suspicion": 0.7, "stance": "suspect", "reason": "Medbayにいたと言いつつOliviaやStorageの記憶が曖昧、または矛盾がある"}
+{"observer": "Michael", "target": "James", "suspicion": 0.9, "stance": "suspect", "reason": "最初の発言から位置の言い訳や後出しが続いており、インポスターの可能性が高い"}
+{"observer": "Michael", "target": "Martin", "suspicion": 0.1, "stance": "trust", "reason": "ジェームズの矛盾を的確に指摘し、妥当な判断をしている"}
+{"observer": "Michael", "target": "James", "suspicion": 0.95, "stance": "suspect", "reason": "弁明が苦しく、全員から指摘されている"}

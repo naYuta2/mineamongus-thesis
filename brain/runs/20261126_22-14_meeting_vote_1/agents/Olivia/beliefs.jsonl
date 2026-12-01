@@ -1,0 +1,2 @@
+{"observer": "Olivia", "target": "Ethan", "suspicion": 0.1, "stance": "trust", "reason": "Ethanはtick 4600にMedbayからCafeteriaに出るところを見ており、私の実際の動きと合致する。Jamesは相方でMedbay周辺にいたとフォローしてくれている。"}
+{"observer": "Olivia", "target": "James", "suspicion": 0.2, "stance": "trust", "reason": "相方のJamesがStorageからAdmin/Cafeteria周辺にいたと無難に説明してくれている。クルーたちは私の動きを信頼してくれているので、このまま流れに乗る。"}

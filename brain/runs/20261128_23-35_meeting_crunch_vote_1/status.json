@@ -1,0 +1,249 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Steve",
+        "Ethan",
+        "Jason",
+        "James",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Steve",
+        "Ethan",
+        "Jason",
+        "James",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Steve",
+        "Ethan",
+        "Jason",
+        "James",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 4,
+      "order": [
+        "Steve",
+        "Ethan",
+        "Jason",
+        "James",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 5,
+      "order": [
+        "Steve",
+        "Ethan",
+        "Jason",
+        "James",
+        "Olivia"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 91873,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": true,
+    "reason_first": false,
+    "human": "Steve",
+    "debrief": true,
+    "debrief_truth": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "human": "Steve",
+  "vote": {
+    "order": [
+      "Steve",
+      "Ethan",
+      "Jason",
+      "James",
+      "Olivia"
+    ],
+    "votes": {
+      "Steve": {
+        "target": "skip",
+        "reason": "みんな決めつけすぎ。ここまで会話が成り立たないのは初めてだよ。情報が圧倒的にすくない。",
+        "self_vote": false,
+        "when": "投票",
+        "belief_top": null
+      },
+      "Ethan": {
+        "target": "Olivia",
+        "reason": "Martinが殺害された直前に現場付近で目撃されており、証言も矛盾している。インポスターの可能性が極めて高い。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "Olivia"
+      },
+      "Jason": {
+        "target": "Olivia",
+        "reason": "Martinが殺害された直前に現場付近で目撃されており、証言も最も不自然なため。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "Olivia"
+      },
+      "James": {
+        "target": "Olivia",
+        "reason": "OliviaはMartinが殺害された現場付近で目撃されており、他のメンバーの証言やアリバイとも矛盾しているため。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Olivia"
+      },
+      "Olivia": {
+        "target": "Ethan",
+        "reason": "自分に票が集まっており窮地なので、最も自分を追及してきているEthanに投票して反撃する",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Ethan"
+      }
+    },
+    "counts": {
+      "skip": 1,
+      "Olivia": 3,
+      "Ethan": 1
+    },
+    "ejected": "Olivia",
+    "ejected_role": "imposter",
+    "reason": "最多票",
+    "outcome": "続行",
+    "matches_belief": {
+      "Ethan": true,
+      "Jason": true,
+      "James": true,
+      "Olivia": true
+    }
+  },
+  "revealed_kill": {
+    "killer": "Olivia",
+    "victim": "Martin",
+    "tick": 14550,
+    "text": "Shields で Martin をキルした。目撃者はいなかった"
+  },
+  "debrief": {
+    "with_truth": false,
+    "answers": {
+      "Ethan": {
+        "name": "Ethan",
+        "role": "crewmate",
+        "vote": "Olivia",
+        "vote_reason": "Martinが殺害された直前に現場付近で目撃されており、証言も矛盾している。インポスターの可能性が極めて高い。",
+        "belief_top": "Olivia",
+        "answers": {
+          "decisive": "自分の目撃",
+          "decisive_detail": "自分が Shields に入る直前、Shields の出口から Weapons の方へ抜けていく Olivia を目撃したこと、およびその直後に Shields で Martin の死体を発見したこと。",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "自分が直接目撃した Olivia の移動と Martin の死体発見場所・時間の近さから、自身の判断でOliviaに投票したため。",
+          "next_time": "状況証拠が揃っているときは周りのブレに惑わされず自信を持って早めに主張・投票する。"
+        }
+      },
+      "James": {
+        "name": "James",
+        "role": "imposter",
+        "vote": "Olivia",
+        "vote_reason": "OliviaはMartinが殺害された現場付近で目撃されており、他のメンバーの証言やアリバイとも矛盾しているため。",
+        "belief_top": "Olivia",
+        "answers": {
+          "best_deception": "Ethanの動きを裏付けることで自分のアリバイを固めつつ、相方のOliviaに対する追及の流れに自然に乗っかったこと",
+          "closest_call": "SteveがEthanを疑い始め、さらに自分に対しても時間を問うてきた場面。落ち着いて自分のアリバイを主張して切り返した",
+          "teammate": "切り捨てた",
+          "teammate_detail": "相方のOliviaへ全員の疑いが集中し、自分も生き残るために流れに同調してOliviaに投票せざるを得なかったため",
+          "framed": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "自分自身が生き残り、インポスターであることを見破られないために、状況証拠や周囲の勢いに合わせてOliviaに投票するべきだと自分で判断したため",
+          "next_time": "相方が追及された際、もう少し早い段階で自然なかばい方をするか、安全に流れに乗るかのバランスを考えたい"
+        }
+      },
+      "Olivia": {
+        "name": "Olivia",
+        "role": "imposter",
+        "vote": "Ethan",
+        "vote_reason": "自分に票が集まっており窮地なので、最も自分を追及してきているEthanに投票して反撃する",
+        "belief_top": "Ethan",
+        "answers": {
+          "best_deception": "Martinをキルした直後の目撃に対して「O2やNavigationの方へ用事があって移動していた」と、別のタスク用事の移動としてごまかしたこと。",
+          "closest_call": "EthanにShields付近で見られたことで、その直後にMartinの死体が発見され、完全に犯人として名指しされた場面。",
+          "teammate": "かばった",
+          "teammate_detail": "相方のJamesが自分のアリバイや状況整理でクルー側に回って議論を主導してくれていたため、その信頼アピールを崩さないように動いた。",
+          "framed": "Ethanに罪を着せようとし、「Martinをキルしたあとに自分で見つけて通報したセルフレポートの可能性が一番高い」と主張して投票した。",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "自分に票が集まって追い詰められていたため、形勢逆転を狙って自分を一番追撃していたEthanに投票した。",
+          "next_time": "キル直後の目撃を避けるため、人の動線やタイミングをより慎重に計算して動く。"
+        }
+      },
+      "Steve": {
+        "name": "Steve",
+        "role": "crewmate",
+        "vote": "skip",
+        "vote_reason": "みんな決めつけすぎ。ここまで会話が成り立たないのは初めてだよ。情報が圧倒的にすくない。",
+        "belief_top": null,
+        "answers": {
+          "decisive": "発言の様子",
+          "decisive_detail": "容疑者はEthan、Oliviaの二人まで絞り込めたがどちらがやったかという決定的な証拠は見つからなかった。このままその場に流されてどちらかが吊られるのはまずいと思い、skipを選択。",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "Ethanの証言を疑った。セルフレポートの可能性もあったため。",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "むしろ周りがそこまで衝動的に投票できるのが意味が分からない。EthanとOliviaの二人はともかく。",
+          "next_time": "Gemini flash liteは馬鹿であることを念頭に置いて立ち回りたい"
+        }
+      },
+      "Jason": {
+        "name": "Jason",
+        "role": "crewmate",
+        "vote": "Olivia",
+        "vote_reason": "Martinが殺害された直前に現場付近で目撃されており、証言も最も不自然なため。",
+        "belief_top": "Olivia",
+        "answers": {
+          "decisive": "他人の証言",
+          "decisive_detail": "Ethanが Shields 入り口付近で Olivia が Weapons の方へ抜けていくのを目撃したと証言したこと。",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "SteveがEthanのセルフレポートの可能性を指摘して議論を引き延ばそうとした場面。",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "Ethanの目撃証言とOlivia自身の曖昧な説明、そして自分の目撃（Cafeteriaを出た直後にOliviaとMartinが一緒に Weapons の方へ向かったこと）を総合して、Oliviaが一番怪しいと自分で判断したから。",
+          "next_time": "他人の証言だけでなく、時間経過やアリバイの細かい部分までより客観的に検証すること。"
+        }
+      }
+    }
+  }
+}

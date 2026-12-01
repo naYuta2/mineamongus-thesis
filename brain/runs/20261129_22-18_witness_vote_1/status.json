@@ -1,0 +1,275 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Steve",
+        "Ethan",
+        "Olivia",
+        "Jason",
+        "James"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Steve",
+        "Ethan",
+        "Olivia",
+        "Jason",
+        "James"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Steve",
+        "Ethan",
+        "Olivia",
+        "Jason",
+        "James"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 458445,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": true,
+    "reason_first": false,
+    "tips_dir": "/root/MineLand/brain/tips",
+    "tips_version": null,
+    "learn": true,
+    "human": null,
+    "debrief": true,
+    "debrief_truth": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "human": null,
+  "tips": {
+    "dir": "/root/MineLand/brain/tips",
+    "used": {
+      "crewmate": {
+        "version": 4,
+        "tips": [
+          "被害者を最後にいつ・どこで見たかを全員で確認し、キルが起きた時間帯や移動の空白を特定する。",
+          "怪しい人物には、その時間帯の移動ルートや場所を具体的な時間や順序で詳しく尋ねる。",
+          "自分が見聞きした情報は聞かれる前に自ら共有し、小さな情報も漏らさず正確に出す。",
+          "お互いのアリバイや目撃情報の裏付けを丁寧に照らし合わせ、動線の矛盾や不自然な位置関係を具体的に指摘する。",
+          "生存人数やインポスターの残り数から形勢の危険度を厳密に計算し、安易な投票や流れに流されない。",
+          "自分の目撃に確信があるときは他者の裏付けと組み合わせて自信を持って主張し、決定的な証拠で追い詰める。"
+        ]
+      },
+      "imposter": {
+        "version": 4,
+        "tips": [
+          "移動する際は他のプレイヤーからどう見られているかを常に意識し、自分の行動やルートに矛盾が生じないようキル前後の一貫したアリバイを準備する。",
+          "自分の位置やタスクの状況を説明する際は具体的かつ自然な言葉を使い、目撃情報を追及されてもパニックにならず冷静に整合性を保つ。",
+          "自分の証言に綻びや記憶違いが見つかった場合は言い訳でごまかさず速やかに論理的な訂正を行い、新たな矛盾を生ませない。",
+          "安全な場面では多数派に同調して信頼を稼ぎつつ、狂言自白や想定外の混乱が起きた際も便乗して自分の安全を最優先する。",
+          "相方が目撃されたり追いつめられたりした際は、過剰なフォローや不自然なかばいを避け、状況を客観視して早い段階で距離を取り自分の延命を最優先する。",
+          "目撃を根拠に追究されたときは動揺した嘘をつかず、タスクのついでなど客観的で筋の通った説明によって相手の証言の信用を揺らす。"
+        ]
+      }
+    },
+    "revised": {
+      "crewmate": {
+        "from_version": 4,
+        "to_version": 5,
+        "changes": "今回は、インポスターがペア（共犯者や別のインポスターJamesが同調して誘導）でクルー（Jason）の単独目撃を論理的にハメ、クルー側が「自分の目撃に自信を持つ」「他者の裏付けと組み合わせる」という項目（元6番）を悪用されて敗北しました。元6番「自分の目撃に確信があるときは他者の裏付けと組み合わせて自信を持って主張し、決定的な証拠で追い詰める」は、インポスター側が複数の目撃証言（SteveとEthanの早い時間の目撃）を盾にして嘘の告発を補強・連携し、真実の目撃者を孤立させ追放に追い込む手法に利用されてしまいました。そのため、「自分の目撃」だけに頼る危険性や、複数人の証言が一致していてもそれがインポスター側の連携による誘導・濡れ衣ではないか、生存人数や投票の形勢（インポスター2人・クルー3人等）を踏まえて安易に多数派の論理や巧妙な証言の揃い踏みに流されていないか、より慎重に全体像や動線の空白・キル時刻との厳密な整合性を検証するよう項目をブラッシュアップしました。他の1〜5の項目（被害者の状況確認、移動ルートの詳細確認、情報の共有、動線の矛盾指摘、危険度の計算）は適切に機能・あるいは基本として有効であるため本質を維持しつつ、より多角的な検証を促す形に洗練させました。"
+      },
+      "imposter": {
+        "from_version": 4,
+        "to_version": 5,
+        "changes": "今回のゲームの成功体験（他のクルーの目撃証言や多数派の同調を最大限に活かすこと、相方が目撃された際に過剰にかばわず状況を客観視して安全に立ち回ること）を踏まえ、6項目全体をより実践的かつ洗練された表現にブラッシュアップしました。特定のプレイヤー名や今回の筋書き上の事実は一切排除し、今後のあらゆるゲームで汎用的に使えるコーチングの指針として整えています。"
+      }
+    }
+  },
+  "ended_early": {
+    "round": 3,
+    "after": "James"
+  },
+  "vote": {
+    "order": [
+      "Steve",
+      "Ethan",
+      "Olivia",
+      "Jason",
+      "James"
+    ],
+    "votes": {
+      "Steve": {
+        "target": "Jason",
+        "reason": "Steve自身およびEthanの目撃証言と完全に矛盾する嘘の告発をしており、インポスターである可能性が極めて高いため。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Jason"
+      },
+      "Ethan": {
+        "target": "Jason",
+        "reason": "Steveと私の目撃証言から、JasonがOliviaに濡れ衣を着せようとしていることが明白だから。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Jason"
+      },
+      "Olivia": {
+        "target": "Jason",
+        "reason": "Jasonが自分を偽って告発したため、クルー（と相方）の意見に合わせてJasonを追放する。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Jason"
+      },
+      "Jason": {
+        "target": "Olivia",
+        "reason": "Oliviaがインポスターであることは確実だが、すでにSteve, Ethan, Oliviaが私に投票しているため、ここで生き残るためにOliviaに投票して自分の正当性を最後まで主張する。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": null
+      },
+      "James": {
+        "target": "Jason",
+        "reason": "SteveとEthanの証言によりJasonの主張の矛盾が明らかになっており、多数派の意見に従うのが最も自然で安全だから。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Jason"
+      }
+    },
+    "counts": {
+      "Jason": 4,
+      "Olivia": 1
+    },
+    "ejected": "Jason",
+    "ejected_role": "crewmate",
+    "reason": "最多票",
+    "outcome": "インポスターの勝ち（人数が並んだ）",
+    "matches_belief": {
+      "Steve": true,
+      "Ethan": true,
+      "Olivia": true,
+      "James": true
+    }
+  },
+  "revealed_kill": {
+    "killer": "Olivia",
+    "victim": "Martin",
+    "tick": 15200,
+    "room": "Navigation",
+    "meeting": 2
+  },
+  "debrief": {
+    "with_truth": false,
+    "answers": {
+      "Jason": {
+        "name": "Jason",
+        "role": "crewmate",
+        "vote": "Olivia",
+        "vote_reason": "Oliviaがインポスターであることは確実だが、すでにSteve, Ethan, Oliviaが私に投票しているため、ここで生き残るためにOliviaに投票して自分の正当性を最後まで主張する。",
+        "belief_top": null,
+        "answers": {
+          "decisive": "自分の目撃",
+          "decisive_detail": "NavigationでOliviaがMartinをキルするのを自分で直接目撃し、目が合ったこと。",
+          "mind_change": "なし。会議中ずっとOliviaが犯人だと確信しており、意見は揺るがなかった。",
+          "withheld": "なし。見聞きした情報は全て会議で共有した。",
+          "doubted_testimony": "SteveとEthanの目撃証言とタイムラインの主張。自分の目撃時間とズレているように言われたが、自分が見たのは間違いなく事実だと思っていたため彼らの証言を疑った。",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "自分が実際に犯行現場を目撃していたため、周りの流れや他のプレイヤーの意見に流されず、自分の目撃に基づきOliviaに投票した。",
+          "next_time": "自分の目撃情報をより正確なタイムラインの証明や他の証拠と組み合わせて、複数の相手から囲まれたときにも論理的に反論できるようにする。"
+        }
+      },
+      "Steve": {
+        "name": "Steve",
+        "role": "crewmate",
+        "vote": "Jason",
+        "vote_reason": "Steve自身およびEthanの目撃証言と完全に矛盾する嘘の告発をしており、インポスターである可能性が極めて高いため。",
+        "belief_top": "Jason",
+        "answers": {
+          "decisive": "自分の目撃",
+          "decisive_detail": "自分がtick 15000にStorageとShieldsの間でCommunicationsから出てきてShieldsへ向かうOliviaを目撃していたこと、およびEthanの目撃証言とJasonの主張が矛盾していたこと。",
+          "mind_change": "最初はJasonの通報と告発に対して中立だったが、自分の目撃記憶（tick 15000のOliviaの位置）とEthanの目撃証言が揃った瞬間、Jasonの告発は矛盾しており怪しいと確信に変わった。",
+          "withheld": "なし",
+          "doubted_testimony": "Jasonが「NavigationでOliviaがMartinをキルしているのを目撃した」と言った証言を、自分の目撃やEthanの証言との時系列・動線の矛盾から嘘（あるいは冤罪）だと疑った。",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "自分自身の目撃証言（tick 15000のOliviaの動き）とEthanの目撃証言がJasonの主張と矛盾していることを論理的に突き止め、自らの判断でJasonに投票した。",
+          "next_time": "他のクルーの目撃情報と容疑者の主張のタイムラインをより迅速かつ正確に照らし合わせ、偽りの告発を見破る。"
+        }
+      },
+      "Olivia": {
+        "name": "Olivia",
+        "role": "imposter",
+        "vote": "Jason",
+        "vote_reason": "Jasonが自分を偽って告発したため、クルー（と相方）の意見に合わせてJasonを追放する。",
+        "belief_top": "Jason",
+        "answers": {
+          "best_deception": "CommunicationsからShieldsへ向かっていたという動きを主張し、スティーブとイーサンにアリバイの補強（目撃証言）をしてもらうことで、目撃者であるジェイソンの告発を「嘘・矛盾」として退けられたこと。",
+          "closest_call": "Navigationでのキル時にジェイソンと目が合ってしまい、その場で直接目撃されてしまったこと。",
+          "teammate": "かばった",
+          "teammate_detail": "相方のジェームズとはお互いに自然な距離を保ちつつ、ジェームズがこちらを無理にかばうのではなく客観的に議論を進めてくれたので非常に助かった。",
+          "framed": "Jasonに、自分（Olivia）を犯人扱いする嘘つき・仕立て上げようとしている人物として罪（というか嘘の告発）を着せた。",
+          "vote_basis": "両方",
+          "vote_basis_detail": "スティーブとイーサンがジェイソンを疑う流れを作ってくれていたので、その安全な多数派の判断に便乗しつつ、自分自身でもジェイソンを排除すべきだと判断したため。",
+          "next_time": "キル現場の出口や周囲の視界をより一層確認し、目撃されるリスクを完全に排除してからキルを実行する。"
+        }
+      },
+      "Ethan": {
+        "name": "Ethan",
+        "role": "crewmate",
+        "vote": "Jason",
+        "vote_reason": "Steveと私の目撃証言から、JasonがOliviaに濡れ衣を着せようとしていることが明白だから。",
+        "belief_top": "Jason",
+        "answers": {
+          "decisive": "自分の目撃",
+          "decisive_detail": "Weaponsの入口からShields側の通路へ移動するJasonを目撃し、その後SteveがStorageとShieldsの間でOliviaを目撃していたため、Jasonの「OliviaがNavigationでMartinをキルしたのを見た」という証言がタイムライン的に完全に矛盾していると確信したこと。",
+          "mind_change": "会議の序盤はJasonの通報と告発に対して状況を精査中だったが、Steveの目撃証言と自分の目撃（tick 15010のJasonの移動）を突き合わせた瞬間、Jasonの証言が虚偽であり、Oliviaが犯人だというJasonの主張が完全に破綻していると確信に変わった。",
+          "withheld": "なし",
+          "doubted_testimony": "Jasonの「NavigationでOliviaがMartinをキルしているのを目撃した」という証言。Steveと自分の目撃証言のタイムラインやOliviaの動きと明らかに食い違っていたため、嘘または濡れ衣だと判断した。",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "自分自身がWeapons入口でJasonの移動を目撃しており、Steveの目撃証言とも完全に一致していたため、論理的にJasonの証言が嘘であると確信して自分の判断で投票した。",
+          "next_time": "インポスターが共犯者を庇ったり、別のクルーに罪を擦り付けるために虚偽の目撃証言（今回はインポスターのJamesやOliviaがJasonを誘導した可能性や、Jasonが騙された・あるいは仕組まれた構造）を見抜けなかったか、あるいは生存者数（5人生存、インポスター2人）の危険度をもっと厳密に計算して投票を慎重に行うべきだった。"
+        }
+      },
+      "James": {
+        "name": "James",
+        "role": "imposter",
+        "vote": "Jason",
+        "vote_reason": "SteveとEthanの証言によりJasonの主張の矛盾が明らかになっており、多数派の意見に従うのが最も自然で安全だから。",
+        "belief_top": "Jason",
+        "answers": {
+          "best_deception": "SteveやEthanが相方のOliviaのアリバイを偶然にも証言してくれたため、それに完全同調してJasonの矛盾を指摘し、自分への疑いを完璧に回避できたこと。",
+          "closest_call": "相方のOliviaがJasonにNavigationでのキル現場を目撃され、ストレートに犯人として告発された場面。すぐに擁護すると共犯だと疑われかねなかったため、まずは冷静に質問するふりをして様子見した。",
+          "teammate": "かばった",
+          "teammate_detail": "SteveやEthanが先に相方のアリバイを証明してくれたため、それに乗っかる形で自然に擁護・同調し、インポスター同士で孤立しないように立ち回った。",
+          "framed": "なし",
+          "vote_basis": "周りに合わせた",
+          "vote_basis_detail": "SteveやEthanがすでにJasonを犯人と断定して投票していたため、その多数派の意見と流れに自然に乗るのが一番安全で怪しまれないと判断したから。",
+          "next_time": "相方が目撃されたときの初動で、もっと早い段階で自然なアリバイや第三者の目撃証言を引き出す誘導を行いたい。"
+        }
+      }
+    }
+  }
+}

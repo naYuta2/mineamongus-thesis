@@ -1,0 +1,6 @@
+{"observer": "Steve", "target": "Michael", "suspicion": 0.2, "stance": "trust", "reason": "Michaelの証言（tick 2100頃にWeapons/Shields付近で一緒だった）と一致しており、行動が確認できる。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.2, "stance": "trust", "reason": "Jasonの証言（tick 4650頃にReactor近くで一緒だった）と私の記録が一致。怪しい動きはない。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "まだ情報が少ないためニュートラルだが、通報者オリーブの動きを確認したい。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.3, "stance": "trust", "reason": "tick 4250頃にElectricalに死体がなかったという私の記録と、Oliviaがtick 4600以降にElectricalで死体を発見したという説明、さらにEthanの目撃証言が整合している。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "Jamesの動きについてまだ詳細が確認できておらず、Jasonが質問しているので確認したい。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.6, "stance": "suspect", "reason": "Jamesはtick 4250頃にStorageにいたと言っているが、その直後（tick 4250）に私がStorageを出た時点（私はStorageにNoahとEthanがいて、JamesがCafeteria方向に出たのを見た）の記憶と時間軸を整理する必要がある。私の記録ではtick 4000にStorageでJamesを見かけている。Jamesの「tick 4250頃はStorageにいた」という主張は、私の記録（4150にStorageを出た）とやや時間がズレているか、あるいはCafeteriaへ抜けた後の動きが曖昧。"}

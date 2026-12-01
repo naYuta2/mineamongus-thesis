@@ -1,0 +1,167 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Michael",
+        "Jason",
+        "Steve",
+        "Ethan",
+        "Martin",
+        "James",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Michael",
+        "Jason",
+        "Steve",
+        "Ethan",
+        "Martin",
+        "James",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Michael",
+        "Jason",
+        "Steve",
+        "Ethan",
+        "Martin",
+        "James",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 4,
+      "order": [
+        "Michael",
+        "Jason",
+        "Steve",
+        "Ethan",
+        "Martin",
+        "James",
+        "Olivia"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 511303,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": true,
+    "reason_first": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "ended_early": {
+    "round": 4,
+    "after": "Olivia"
+  },
+  "vote": {
+    "order": [
+      "Michael",
+      "Jason",
+      "Steve",
+      "Ethan",
+      "Martin",
+      "James",
+      "Olivia"
+    ],
+    "votes": {
+      "Michael": {
+        "target": "skip",
+        "reason": "決定的な証拠がなく、全員のアリバイや動きの整合性が取れているため、今回の投票はスキップして様子を見るべき。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "James"
+      },
+      "Jason": {
+        "target": "skip",
+        "reason": "キル時間帯の決定的なインポスターの証拠がまだ固まっていないため、今回はスキップして情報を集めるのが安全。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "James"
+      },
+      "Steve": {
+        "target": "skip",
+        "reason": "現時点で決定的なインポスターの証拠が揃っていないため、今回はスキップして次のキルやタスクの情報を待つべきと判断した。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "James"
+      },
+      "Ethan": {
+        "target": "skip",
+        "reason": "現時点で決定的証拠や矛盾が少ないため、スキップして次の情報やタスクの進捗を待つのが安全。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "Martin"
+      },
+      "Martin": {
+        "target": "skip",
+        "reason": "現時点で決定的証拠がなく、全員がスキップの方向であるため。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "James"
+      },
+      "James": {
+        "target": "skip",
+        "reason": "決定的証拠がなく全員スキップの方向のため",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": null
+      },
+      "Olivia": {
+        "target": "skip",
+        "reason": "現時点で決定的証拠がなく、全員がスキップの方向で一致しているため。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "James"
+      }
+    },
+    "counts": {
+      "skip": 7
+    },
+    "ejected": null,
+    "ejected_role": null,
+    "reason": "スキップが最多",
+    "outcome": "続行",
+    "matches_belief": {
+      "Michael": false,
+      "Jason": false,
+      "Steve": false,
+      "Ethan": false,
+      "Martin": false,
+      "Olivia": false
+    }
+  }
+}

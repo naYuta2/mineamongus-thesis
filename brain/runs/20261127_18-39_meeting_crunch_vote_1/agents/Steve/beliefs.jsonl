@@ -1,0 +1,12 @@
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Jasonと一緒にUpper Engineを通過し、ずっと行動を共にしており無実の可能性が高い"}
+{"observer": "Steve", "target": "James", "suspicion": 0.2, "stance": "trust", "reason": "タスク完了後カフェテリアでJasonと待機しており、アリバイがしっかりしている"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.5, "stance": "neutral", "reason": "シールドでMartinの死体を通報。位置や移動経路を確認する必要がある"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.5, "stance": "neutral", "reason": "まだ今回の動きやアリバイを確認していない"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.6, "stance": "neutral", "reason": "EthanがShieldsでMartinの死体を発見し、直前にOliviaがShieldsからWeaponsへ出ていくのを目撃したと証言。Oliviaの動きに注目が集まっている"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.5, "stance": "neutral", "reason": "Ethanの証言が具体的であり、Oliviaの動きへの言及が出た。要検証"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.7, "stance": "suspect", "reason": "Shields周辺にいたことを認めたが、すでにMartinが倒れていたのを見落としたという主張。Ethanは直前にOliviaが通り抜けたと指摘しており、矛盾がないか詰める必要がある"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.8, "stance": "suspect", "reason": "前回会議1でもOliviaがNoahの死体を通報しており、今回もMartinの死体の現場のすぐ近くにいた。言い訳も不自然で suspicion が高い"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Jasonとずっと行動を共にしており、タスク完了のアリバイもある"}
+{"observer": "Steve", "target": "James", "suspicion": 0.2, "stance": "trust", "reason": "近くにいたが、James自身もタスクをしていたと主張しており、大きな矛盾はない"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.9, "stance": "suspect", "reason": "言い訳が苦しく、会議1での通報と今回の現場近くにいた事実が重なっている。インポスターの可能性が非常に高い"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 1.0, "stance": "suspect", "reason": "議論と証言の積み重ねからインポスターであると確信した。ここで追放するべきだ。"}

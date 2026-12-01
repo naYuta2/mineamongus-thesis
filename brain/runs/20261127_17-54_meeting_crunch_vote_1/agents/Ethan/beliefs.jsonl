@@ -1,0 +1,11 @@
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "Jasonと同様にCafeteriaにいたと主張。Jamesを Upper Engine で見たと言っている。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "JasonとSteveはCafeteriaにいたと主張しているが、キル現場（Shields）とは離れている。ただし2人が共犯の可能性もある。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.6, "stance": "suspect", "reason": "会議1でJamesと対立しており、Upper Engineで目撃されている。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.6, "stance": "suspect", "reason": "Shieldsに入る直前、反対側からWeaponsの方向へ出ていくのを目撃した。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.5, "stance": "neutral", "reason": "O2からWeaponsのあたりを通っていたと主張。Ethanの目撃（Shieldsの反対側からWeaponsへ出ていく）と一致している。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "Upper EngineにいてMedbayに移動したと主張。SteveやJasonと一致。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "Cafeteriaで誰も通らなかったと主張しつつ、スキップを提案。慎重になるべき場面だが、生存5人でインポスター2人なのでスキップして次でミスすると負けになり得る。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "全員がスキップに傾いているが、インポスター2人の状態でスキップすると次でキルされて負けになる可能性がある。慎重に判断すべき。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "SteveもJasonと同様にペアで行動。インポスター2人の場面でスキップを強く推している。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "JasonとSteveは一緒にUpper EngineからCafeteriaにいたと主張しているが、ペアで行動しているためアリバイの相互証明になっている。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "全員スキップで一致している。今回はスキップせざるを得ない。"}

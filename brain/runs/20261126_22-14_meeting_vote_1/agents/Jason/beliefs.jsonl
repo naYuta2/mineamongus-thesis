@@ -1,0 +1,8 @@
+{"observer": "Jason", "target": "Michael", "suspicion": 0.2, "stance": "neutral", "reason": "Michaelは情報を整理して質問している。まだ疑う要素は少ない。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.1, "stance": "trust", "reason": "EthanはMedbay周辺でOliviaを目撃しており、Oliviaの証言と一致している。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.2, "stance": "neutral", "reason": "OliviaはEthanの目撃証言と自身の説明が一致しており、今のところ不自然ではない。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "Steveはtick 4250頃にElectricalで死体がなかったこと、その後Upper/Lower Engine間でJason（自分）と合流したことを確認しており、自分の記録とも一致している。"}
+{"observer": "Jason", "target": "Martin", "suspicion": 0.25, "stance": "neutral", "reason": "Martinはtick 4250頃Shieldsにいたと主張。自分の記憶とは離れているが矛盾はまだない。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "JamesはMedbay周辺にいたと述べているが具体的な目撃証言が少なめ。もう少し動きを聞きたい。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.45, "stance": "suspect", "reason": "Jamesはtick 4250頃StorageからAdmin周辺にいたと主張したが、誰にも目撃されておらず、StorageとElectricalは近い。少し怪しいが決定打ではない。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "SteveとEthanの目撃証言とJamesの主張がおおむね一致しており、決定的な矛盾はない。全員の意見もスキップに傾きつつある。"}

@@ -1,0 +1,17 @@
+{
+  "name": "Ethan",
+  "role": "crewmate",
+  "vote": "Olivia",
+  "vote_reason": "SteveおよびJasonの目撃証言と自身の目撃が時間・動線ともに完全に一致しており、Oliviaの証言のみが明確に矛盾しているため。",
+  "belief_top": "Olivia",
+  "answers": {
+    "decisive": "他人の証言",
+    "decisive_detail": "Steveがtick 15100にOliviaがWeapons/O2/Navigation方向へ向かうのを目撃した証言と、Jasonがtick 15200にNavigation入口でOliviaがMartinをキルしたのを目撃した証言が、自分のtick 15100の目撃（Jasonを目撃したこと）とも綺麗に噛み合っていたこと。",
+    "mind_change": "なし",
+    "withheld": "なし",
+    "doubted_testimony": "なし",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "Steve、Jason、そして自分自身の目撃証言の時刻と動線が客観的に完全に一致しており、Oliviaの弁解のみが矛盾していたため、自身の論理的な判断で投票した。",
+    "next_time": "特になし"
+  }
+}

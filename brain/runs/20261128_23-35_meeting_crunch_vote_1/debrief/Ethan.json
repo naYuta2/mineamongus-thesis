@@ -1,0 +1,17 @@
+{
+  "name": "Ethan",
+  "role": "crewmate",
+  "vote": "Olivia",
+  "vote_reason": "Martinが殺害された直前に現場付近で目撃されており、証言も矛盾している。インポスターの可能性が極めて高い。",
+  "belief_top": "Olivia",
+  "answers": {
+    "decisive": "自分の目撃",
+    "decisive_detail": "自分が Shields に入る直前、Shields の出口から Weapons の方へ抜けていく Olivia を目撃したこと、およびその直後に Shields で Martin の死体を発見したこと。",
+    "mind_change": "なし",
+    "withheld": "なし",
+    "doubted_testimony": "なし",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "自分が直接目撃した Olivia の移動と Martin の死体発見場所・時間の近さから、自身の判断でOliviaに投票したため。",
+    "next_time": "状況証拠が揃っているときは周りのブレに惑わされず自信を持って早めに主張・投票する。"
+  }
+}

@@ -1,0 +1,8 @@
+{"observer": "Jason", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "Steveは自分と一緒にUpper EngineとCafeteriaにいたことを裏付けてくれている。"}
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "ShieldsでMartinの死体を通報。OliviaをWeaponsで見かけたと言っている。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "この時間帯の動向を確認する必要がある。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "OliviaとMartinがWeaponsへ行くのを目撃しており、Steveの証言とも一致しているが、死体発見時の位置関係について詳しく確認したい。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.2, "stance": "trust", "reason": "Upper Engineにいたと主張しており、自分がUpper Engineを通過したときにJamesを目撃していることとも整合している。アリバイあり。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.7, "stance": "suspect", "reason": "Weapons/Shields間で別れた直後に隣のShieldsで起きた事件の音が聞こえないというのは不自然であり、怪しさが上がっている。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.8, "stance": "suspect", "reason": "追求されるとすぐに通報者であるEthanに矛先を向けており、犯人としての焦りが見える。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.9, "stance": "suspect", "reason": "言い訳と責任転嫁を続けており、インポスターである可能性が極めて高い。"}

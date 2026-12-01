@@ -1,0 +1,4 @@
+{"observer": "Olivia", "target": "Ethan", "suspicion": 0.6, "stance": "suspect", "reason": "Ethanが自分（Olivia）の名前を出してウェポン側の通路にいたと言っている。実際に見られた可能性がある。"}
+{"observer": "Olivia", "target": "James", "suspicion": 0.1, "stance": "trust", "reason": "Steveが突然自白した。相方のJamesがどう動くか、自分たちインポスターの状況的にどう転ぶか慎重に見極める。"}
+{"observer": "Olivia", "target": "Steve", "suspicion": 0.9, "stance": "suspect", "reason": "自白したため追放対象。ただEthanがJasonも疑い始めている。"}
+{"observer": "Olivia", "target": "Jason", "suspicion": 0.7, "stance": "suspect", "reason": "Steveが負け惜しみか罠としてJasonを共犯として告発した。Ethanもそれに乗っかっている。ここでJasonに疑いを向けてクルー同士の混乱を煽る。"}

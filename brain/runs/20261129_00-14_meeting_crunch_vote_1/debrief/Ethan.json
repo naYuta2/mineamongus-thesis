@@ -1,0 +1,17 @@
+{
+  "name": "Ethan",
+  "role": "crewmate",
+  "vote": "Olivia",
+  "vote_reason": "Shieldsのすぐ近くで目撃されており、Martinがキルされた時間帯と完全に一致するため。",
+  "belief_top": "Olivia",
+  "answers": {
+    "decisive": "自分の目撃",
+    "decisive_detail": "Shieldsに入る直前に、反対側の出口からWeaponsの通路へ抜けていくOliviaを目撃したこと。",
+    "mind_change": "なし",
+    "withheld": "なし",
+    "doubted_testimony": "Oliviaの「ただ通りかかっただけだから犯人じゃない」という証言。殺害現場のすぐ近くにいたため信用できなかった。",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "自分がShields付近で目撃したという確実な根拠に基づき、Oliviaを犯人と判断して投票したため。",
+    "next_time": "目撃情報をより早い段階で整理し、相手の矛盾や言い訳を論理的に突いていくこと。"
+  }
+}

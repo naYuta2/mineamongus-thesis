@@ -1,0 +1,10 @@
+{"observer": "Ethan", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "会議1でMichaelに投票し、Jamesはタスク完了やアリバイが気になる。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.3, "stance": "neutral", "reason": "会議1でLower Engine付近にいた。今回の動きを要確認。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.6, "stance": "suspect", "reason": "死体発見現場のShields周辺で直前にOliviaを目撃したため。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "会議1でStorageの状況を正確に証言していた。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "SteveとJasonはお互いにアリバイを証明し合っており安全そう。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.65, "stance": "suspect", "reason": "Weapons/Shields付近にいたと認めたが、キル時刻との関係やJamesの過剰な擁護が怪しい。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Steveと一緒に行動していたと証言し合っている。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.55, "stance": "suspect", "reason": "Oliviaの弁護を早々に行っている点が気になる。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.65, "stance": "suspect", "reason": "Jamesのアリバイは曖昧で、直前の会議でも疑われていた。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.7, "stance": "suspect", "reason": "Oliviaを必死に庇い続けており共犯の可能性がある。"}

@@ -1,0 +1,247 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Steve",
+        "Jason",
+        "James",
+        "Ethan",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Steve",
+        "Jason",
+        "James",
+        "Ethan",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Steve",
+        "Jason",
+        "James",
+        "Ethan",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 4,
+      "order": [
+        "Steve",
+        "Jason",
+        "James",
+        "Ethan",
+        "Olivia"
+      ]
+    },
+    {
+      "round": 5,
+      "order": [
+        "Steve",
+        "Jason",
+        "James",
+        "Ethan",
+        "Olivia"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 175540,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": true,
+    "reason_first": false,
+    "human": "Steve",
+    "debrief": true,
+    "debrief_truth": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "human": "Steve",
+  "vote": {
+    "order": [
+      "Steve",
+      "Jason",
+      "James",
+      "Ethan",
+      "Olivia"
+    ],
+    "votes": {
+      "Steve": {
+        "target": "Steve",
+        "reason": "ない",
+        "self_vote": true,
+        "when": "投票",
+        "belief_top": null
+      },
+      "Jason": {
+        "target": "Steve",
+        "reason": "自らインポスターと名乗ったこと、また全員の意見も一致しているため確実に追放する。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Steve"
+      },
+      "James": {
+        "target": "Steve",
+        "reason": "Steveが自らインポスターと名乗っており、混乱を招いているため確実に追放する。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Steve"
+      },
+      "Ethan": {
+        "target": "Steve",
+        "reason": "自らインポスターと名乗り、その後も混乱を招く発言をしているため。",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Steve"
+      },
+      "Olivia": {
+        "target": "Steve",
+        "reason": "自分でインポスターと認めており、皆の意見も一致しているため",
+        "self_vote": false,
+        "when": "3周目",
+        "belief_top": "Steve"
+      }
+    },
+    "counts": {
+      "Steve": 5
+    },
+    "ejected": "Steve",
+    "ejected_role": "crewmate",
+    "reason": "最多票",
+    "outcome": "インポスターの勝ち（人数が並んだ）",
+    "matches_belief": {
+      "Jason": true,
+      "James": true,
+      "Ethan": true,
+      "Olivia": true
+    }
+  },
+  "revealed_kill": {
+    "killer": "Olivia",
+    "victim": "Martin",
+    "tick": 14550,
+    "text": "Shields で Martin をキルした。目撃者はいなかった"
+  },
+  "debrief": {
+    "with_truth": false,
+    "answers": {
+      "Ethan": {
+        "name": "Ethan",
+        "role": "crewmate",
+        "vote": "Steve",
+        "vote_reason": "自らインポスターと名乗り、その後も混乱を招く発言をしているため。",
+        "belief_top": "Steve",
+        "answers": {
+          "decisive": "他人の証言",
+          "decisive_detail": "Steve自身が「私はインポスターです。私がShieldsでMartinを殺害しました」と自ら名乗り出たこと。",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "なし",
+          "vote_basis": "両方",
+          "vote_basis_detail": "自分自身でもSteveの自白と一連の発言を不審かつ怪しいと判断したが、他の全員もSteveへの投票で一致していたため、その判断にそのまま従う形になった。",
+          "next_time": "自らインポスターだと名乗るプレイヤーが出た場合でも、本当にインポスターなのか、あるいはクルーが自暴自棄になっていないか、もう一歩引いて慎重に検証・検討する。"
+        }
+      },
+      "James": {
+        "name": "James",
+        "role": "imposter",
+        "vote": "Steve",
+        "vote_reason": "Steveが自らインポスターと名乗っており、混乱を招いているため確実に追放する。",
+        "belief_top": "Steve",
+        "answers": {
+          "best_deception": "Steveが「自分がインポスターだ」と自ら名乗り出たため、便乗してすぐにSteveに投票を誘導し、自分たち（インポスター）への疑いを完全にそらしたこと。",
+          "closest_call": "会議の最後にSteveが突然「もう一人のインポスターはJamesだよ」と名指しした場面。Jasonが「次の会議で確認しよう」と言ってくれたため、その場で追放されずに済んだ。",
+          "teammate": "かばった",
+          "teammate_detail": "相方のOliviaを直接かばう必要が無く、かつSteveの自爆に乗っかる形でスムーズにゲームを終わらせることができたため。",
+          "framed": "なし",
+          "vote_basis": "周りに合わせた",
+          "vote_basis_detail": "Steve自身がインポスターだと主張し、全員が彼に投票する流れだったため、それに乗っかるのが一番安全だったから。",
+          "next_time": "相方がキルした後のアリバイ作りや目撃情報への対応を、もう少し綿密に計画すること。"
+        }
+      },
+      "Olivia": {
+        "name": "Olivia",
+        "role": "imposter",
+        "vote": "Steve",
+        "vote_reason": "自分でインポスターと認めており、皆の意見も一致しているため",
+        "belief_top": "Steve",
+        "answers": {
+          "best_deception": "EthanがShieldsに向かう途中で自分を目撃したと証言した際、あえて反論せず「WeaponsやNavigationのあたりから向かっていた」と自然に受け流し、疑いを逸らさずにやり過ごしたこと。",
+          "closest_call": "Steveが最初から「私はインポスターです」と自ら名乗り出ていたため、他のクルーたちが一斉にそこに飛びつき、自分たちインポスターに対する疑いがほとんど向けられずに済んだこと。",
+          "teammate": "かばった",
+          "teammate_detail": "相方のJamesがSteveに投票してスムーズに処理しようとしていたため、自分もそれに同調しつつ、余計なヘイトを集めないように安定した立ち回りを徹底した。",
+          "framed": "なし",
+          "vote_basis": "周りに合わせた",
+          "vote_basis_detail": "Steve自身が白状しており、クルー全員がSteveへの投票で一致していたため、全体の流れに逆らわず同調して安全にインポスターの勝利を決めるのが最善だと判断した。",
+          "next_time": "相方が疑われた際により自然なフォローができるよう、周囲の証言や位置関係の整合性をあらかじめ綿密にシミュレーションしておく。"
+        }
+      },
+      "Steve": {
+        "name": "Steve",
+        "role": "crewmate",
+        "vote": "Steve",
+        "vote_reason": "ない",
+        "belief_top": null,
+        "answers": {
+          "decisive": "決め手はなかった",
+          "decisive_detail": "私は人間です",
+          "mind_change": "なし",
+          "withheld": "なし",
+          "doubted_testimony": "なし",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "私は人間です",
+          "next_time": "私は人間です"
+        }
+      },
+      "Jason": {
+        "name": "Jason",
+        "role": "crewmate",
+        "vote": "Steve",
+        "vote_reason": "自らインポスターと名乗ったこと、また全員の意見も一致しているため確実に追放する。",
+        "belief_top": "Steve",
+        "answers": {
+          "decisive": "他人の証言",
+          "decisive_detail": "Steve本人が自分がインポスターだと白状したこと。",
+          "mind_change": "Steveの最後の発言でJamesの名前が出た瞬間、Jamesがインポスターかもしれないと疑うようになった。",
+          "withheld": "なし",
+          "doubted_testimony": "Steveが後半で「白状したけど嘘の可能性もある」と言い出した場面。しかし自らインポスターと言った手前、疑う余地はないと考えた。",
+          "vote_basis": "自分の判断",
+          "vote_basis_detail": "Steve本人の自白発言と、他の生存者全員がSteveへの投票で一致していたため、自分の判断としてSteveに投票した。",
+          "next_time": "自らインポスターと名乗るプレイヤーが出た時でも、その裏の意図や他のプレイヤーの反応、死亡した経緯などをより慎重に検証する。"
+        }
+      }
+    }
+  }
+}

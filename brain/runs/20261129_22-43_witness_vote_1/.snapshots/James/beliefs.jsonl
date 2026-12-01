@@ -1,0 +1,2 @@
+{"observer": "James", "target": "Jason", "suspicion": 0.8, "stance": "suspect", "reason": "Jasonが相方のOliviaを名指しで告発している。生き残るため相方切りや状況の擁護を慎重に考える。"}
+{"observer": "James", "target": "Olivia", "suspicion": 0.5, "stance": "neutral", "reason": "Jasonに目撃されたと言われている相方。どう説明するか見守る。"}

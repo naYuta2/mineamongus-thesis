@@ -1,0 +1,8 @@
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Jasonは会議2直前のtick 11000〜12850までずっと一緒にUpper Engine周辺で行動していたためクルーの可能性が高い。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.4, "stance": "neutral", "reason": "EthanがShieldsでMartinの死体を通報し、直前にWeapons付近でOliviaを見たと証言している。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.5, "stance": "neutral", "reason": "EthanからWeapons付近で目撃されたと言われている。彼女の位置と動きの確認が重要。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.6, "stance": "suspect", "reason": "直近の動きで直接の目撃証言はないが、前回の会議でも怪しい動きがあった。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Jasonは私の動きと完全に一致しており、アリバイが確実。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.2, "stance": "trust", "reason": "ShieldsでのMartinの死体を発見し、Oliviaを目撃したと正確に主張している。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.6, "stance": "suspect", "reason": "O2からWeaponsを通っていたと説明しているが、Shieldsのすぐ近くにいたのに死体に気づかなかった点は少し不自然。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.7, "stance": "suspect", "reason": "Oliviaを不自然にかばいつつ、自身の動きの説明を避けている。非常に怪しい。"}

@@ -1,0 +1,14 @@
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.6, "stance": "suspect", "reason": "Shields出口からWeaponsのほうへ出ていくのを目撃した。Martinが死んでいた近くの時間帯。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "Upper Engineで一緒だった。今のところ不審な動きはないがインポスターの可能性は消えない。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "直近の動きは直接目撃していない。会議1ではLower Engineにいたとのこと。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "会議1でStorageにいた。直近の動きはまだ確認していない。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "SteveとJasonがOliviaとMartinをWeaponsの方へ行くのを見かけていると証言。Oliviaの動きと一致するか確認が必要。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "Steveと同様にOliviaとMartinを目撃。証言が一致している。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.3, "stance": "trust", "reason": "Upper EngineでEthanと一緒にタスクをしていたと主張。自分の記憶とも一致している。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.65, "stance": "suspect", "reason": "Martinと別れた場所について質問されている。SteveとJasonが一緒にいたことも含めて証言が出ている。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.2, "stance": "trust", "reason": "JamesのアリバイをJasonも確認。信頼性が高い。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.3, "stance": "trust", "reason": "JamesのUpper Engineでの目撃を証言しており信頼できる。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.75, "stance": "suspect", "reason": "WeaponsとShieldsの間の通路で別れたと主張。Shieldsですぐ死体が見つかったのに不自然。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "Oliviaの証言の不自然さに着目し、冷静に質問している。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.85, "stance": "suspect", "reason": "隣のShieldsでの事件に全く気づかないのは不自然であり、アリバイの説明としても苦しい。インポスターの可能性が非常に高い。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.95, "stance": "suspect", "reason": "追及されるとすぐに通報者のEthanを攻撃し始め、ごまかそうとしている。インポスター濃厚。"}

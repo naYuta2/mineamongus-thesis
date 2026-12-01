@@ -1,0 +1,17 @@
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Jasonは直前までUpper EngineからCafeteriaで一緒に行動しており、私の目撃とも完全に一致しているため信用できる。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Jasonは私と一緒にUpper Engineにいたことを裏付けてくれており、Jamesのことも見ていた。一貫して信頼できる。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "Upper EngineでJamesを1人で見たとJasonが証言しているため、Jamesの直前の位置（Upper EngineからMedbay）は矛盾していない。ただしインポスターの可能性は残る。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.4, "stance": "neutral", "reason": "Martinの死体を通報し、Oliviaの目撃証言をしている。位置の食い違いでOliviaと対立中。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.8, "stance": "suspect", "reason": "EthanがShieldsで死体を発見し、OliviaがShields付近からWeaponsへ抜けていくのをはっきり目撃したと主張している。一方OliviaはO2からCafeteriaにいたと主張しており位置が食い違っている。どちらかが嘘をついている（あるいはインポスター）。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Jasonは私と行動を共にしており、Oliviaの言い訳の矛盾とEthanの主張を冷静に分析している。信頼できる。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.95, "stance": "suspect", "reason": "Oliviaは最初に「O2からCafeteria」と主張していたのに、Ethanに指摘されてから「Weaponsを通ってShieldsの近くを通った」と言い訳を変更した。これは非常に怪しく、インポスターの可能性が極めて高い。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.2, "stance": "trust", "reason": "EthanはMartinの死体を発見し、Oliviaの怪しい動き（Shields/Weapons付近）を正確に捉えていた。今回の追放先として最も合理的。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "Jasonの証言によりUpper Engineでのアリバイが補強され、Oliviaの矛盾を冷静に指摘している。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.99, "stance": "suspect", "reason": "Oliviaは言い訳を二転三転させており、キル現場の近くにいたことの言い訳が崩れている。インポスター濃厚。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.2, "stance": "trust", "reason": "Ethanは死体を発見し、Oliviaの怪しい動きを告発した。信用してよさそう。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "JamesもOliviaの不自然さを指摘している。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Jasonは終始一貫して私の動きを裏付けており、論理的にOliviaの矛盾を突いている。信頼できる。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 1.0, "stance": "suspect", "reason": "Oliviaの矛盾が確定しており、全員が追放へ向かっている。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.2, "stance": "trust", "reason": "Ethanは信頼できる。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "Jamesは特に矛盾はないが中立。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Jasonは信頼できる。"}

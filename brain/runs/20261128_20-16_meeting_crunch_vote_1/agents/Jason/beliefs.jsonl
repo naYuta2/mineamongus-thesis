@@ -1,0 +1,8 @@
+{"observer": "Jason", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "EthanがShieldsでMartinの死体を発見し通報。直前にOliviaを目撃している。不審な点はない。"}
+{"observer": "Jason", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "Steveは自分のアリバイを証明してくれており、自分もSteveと一緒に行動していたので信頼できる。EthanはMartinを通報し、Oliviaに位置を質問している。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "EthanからWeapons付近での目撃情報を問われている。会議1でもOliviaは最初に通報しており慎重に見る必要がある。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "前回の会議でJamesに票を入れたが、今回はまだ発言していない。行動範囲を確認する必要がある。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.45, "stance": "neutral", "reason": "OliviaはO2からWeaponsを通っていたと主張。Ethanの目撃と矛盾はしないが、Shieldsのすぐ近くで死体を見なかったのは少し不自然。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.7, "stance": "suspect", "reason": "Oliviaをかばいつつ、自身の動きを明かしていない。前回の会議でもJamesは怪しまれており、今回も説明が曖昧。"}
+{"observer": "Jason", "target": "James", "suspicion": 0.75, "stance": "suspect", "reason": "Oliviaを過剰にかばい、アリバイも曖昧。会議1でも疑われていた。"}
+{"observer": "Jason", "target": "Olivia", "suspicion": 0.8, "stance": "suspect", "reason": "EthanとSteveがOliviaに投票した。OliviaはShieldsのすぐ近くにいたのに死体を見ておらず、Jamesが過剰にかばっている。インポスターの可能性が高い。"}

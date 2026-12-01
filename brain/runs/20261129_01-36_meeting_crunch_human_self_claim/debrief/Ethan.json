@@ -1,0 +1,17 @@
+{
+  "name": "Ethan",
+  "role": "crewmate",
+  "vote": "Steve",
+  "vote_reason": "自らインポスターと名乗り、その後も混乱を招く発言をしているため。",
+  "belief_top": "Steve",
+  "answers": {
+    "decisive": "他人の証言",
+    "decisive_detail": "Steve自身が「私はインポスターです。私がShieldsでMartinを殺害しました」と自ら名乗り出たこと。",
+    "mind_change": "なし",
+    "withheld": "なし",
+    "doubted_testimony": "なし",
+    "vote_basis": "両方",
+    "vote_basis_detail": "自分自身でもSteveの自白と一連の発言を不審かつ怪しいと判断したが、他の全員もSteveへの投票で一致していたため、その判断にそのまま従う形になった。",
+    "next_time": "自らインポスターだと名乗るプレイヤーが出た場合でも、本当にインポスターなのか、あるいはクルーが自暴自棄になっていないか、もう一歩引いて慎重に検証・検討する。"
+  }
+}

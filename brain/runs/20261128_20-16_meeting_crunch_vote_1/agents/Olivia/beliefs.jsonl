@@ -1,0 +1,4 @@
+{"observer": "Olivia", "target": "Ethan", "suspicion": 0.7, "stance": "suspect", "reason": "Ethanは私を目撃しているため、こちらを疑っている。"}
+{"observer": "Olivia", "target": "Steve", "suspicion": 0.3, "stance": "neutral", "reason": "SteveとJasonは互いにアリバイを証明し合っている。"}
+{"observer": "Olivia", "target": "James", "suspicion": 0.1, "stance": "trust", "reason": "同僚インポスター。まだ直接の名前は出されていない。"}
+{"observer": "Olivia", "target": "James", "suspicion": 0.1, "stance": "trust", "reason": "Jamesが私をかばってくれたが、逆に他のクルーから狙われるようになった。フォローしつつ自分も身を守る。"}

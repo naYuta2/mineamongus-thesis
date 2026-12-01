@@ -1,0 +1,8 @@
+{"observer": "Steve", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "NavigationでMartinが殺害された。Jasonが通報しているが、アリバイや直前の動きを詳しく確認する必要がある。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "生存5人でインポスター2人という非常に危険な状況。他のプレイヤーのアリバイを慎重に確認する。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "前回Jamesに投票したが、状況が変わり慎重な確認が必要。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.4, "stance": "neutral", "reason": "前回共にJamesを疑っていたが、今回の位置や動線を詳しく確認したい。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.6, "stance": "suspect", "reason": "JasonはOliviaがMartinをキルしたと主張しているが、自分はtick 15000にStorage/Shields間のHallwayでCommunicationsから出てきてShieldsへ歩いていくOliviaを目撃している。Oliviaの動線とJasonの主張に矛盾がないか、あるいはJason自身がインポスターの捏造をしている可能性を検証する必要がある。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.2, "stance": "trust", "reason": "JasonはOliviaを犯人だと告発したが、自分自身tick 15000にCommunicationsからShieldsへ歩いていくOliviaを目撃している。Oliviaの動きは自分の目撃と一致している。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.9, "stance": "suspect", "reason": "JasonはOliviaがキルするのを目撃したと主張し続けているが、SteveやEthanの目撃証言と完全に矛盾しており、インポスターによる偽りの告発である可能性が極めて高い。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.1, "stance": "trust", "reason": "Steve自身の目撃（tick 15000にCommunicationsからShieldsへ向かうOliviaを見た）およびEthanの証言により、Oliviaのアリバイと無実が強く裏付けられた。"}

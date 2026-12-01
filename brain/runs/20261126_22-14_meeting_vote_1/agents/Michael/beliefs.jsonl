@@ -1,0 +1,5 @@
+{"observer": "Michael", "target": "Steve", "suspicion": 0.5, "stance": "neutral", "reason": "まだ情報は少ないが、Weapons-Shields通路でSteveとMartinを目撃した。NoahはElectricalで死亡。"}
+{"observer": "Michael", "target": "Olivia", "suspicion": 0.2, "stance": "trust", "reason": "OliviaはMedbayからCafeteria経由でStorage、Electricalへ向かい死体を発見したと主張。Ethanの目撃証言とも整合している。"}
+{"observer": "Michael", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "Steveはtick 4250にElectricalを覗いて死体がなかったと言っており、そのあとJasonとReactor付近で合流。アリバイの主張が整合している。"}
+{"observer": "Michael", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "Jamesはtick 4250頃にStorageにいたと主張したが、他プレイヤーの目撃証言や具体的な裏付けがまだない。ただ明確な矛盾も出ていない。"}
+{"observer": "Michael", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "JamesはSteveやEthanの目撃証言と自身の主張がおおむね一致しており、決定的なインポスターの証拠はない。他のメンバーもスキップを提案している。"}

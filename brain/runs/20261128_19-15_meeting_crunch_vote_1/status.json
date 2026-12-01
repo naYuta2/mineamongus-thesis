@@ -1,0 +1,141 @@
+{
+  "complete": true,
+  "rate_limits": [],
+  "errors": [],
+  "orders": [
+    {
+      "round": 1,
+      "order": [
+        "Ethan",
+        "Steve",
+        "Jason",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 2,
+      "order": [
+        "Ethan",
+        "Steve",
+        "Jason",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 3,
+      "order": [
+        "Ethan",
+        "Steve",
+        "Jason",
+        "Olivia",
+        "James"
+      ]
+    },
+    {
+      "round": 4,
+      "order": [
+        "Ethan",
+        "Steve",
+        "Jason",
+        "Olivia",
+        "James"
+      ]
+    }
+  ],
+  "invalid_votes": [],
+  "seed": 46888,
+  "args": {
+    "real": true,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "effort": null,
+    "rounds": 5,
+    "sleep": 30,
+    "max_steps": 40,
+    "cast": "all",
+    "order": "imposters-late",
+    "late_bias": 0.5,
+    "reporter_first": false,
+    "reporter_first_every": false,
+    "reshuffle_each_round": false,
+    "seed": null,
+    "rules": true,
+    "map": true,
+    "crew_style": "tips",
+    "imposter_style": "tips",
+    "keep_history": true,
+    "notify": true,
+    "no_vote": false,
+    "vote_anytime": true,
+    "reason_first": false,
+    "retries": 3,
+    "max_wait": 300,
+    "fake_429": 0,
+    "fake_wait": 2.0
+  },
+  "ended_early": {
+    "round": 4,
+    "after": "James"
+  },
+  "vote": {
+    "order": [
+      "Ethan",
+      "Steve",
+      "Jason",
+      "Olivia",
+      "James"
+    ],
+    "votes": {
+      "Ethan": {
+        "target": "James",
+        "reason": "JamesとOliviaの2人はアリバイが曖昧で、お互いを不自然にかばい合っており、インポスターの可能性が最も高いため。まずJamesに投票する。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": null
+      },
+      "Steve": {
+        "target": "James",
+        "reason": "会議1に続いて今回もアリバイの裏付けがなく、Oliviaと不自然にかばい合っているJamesを追放する。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "James"
+      },
+      "Jason": {
+        "target": "James",
+        "reason": "会議1に続いて今回もアリバイの裏付けがなく、1人でタスクをしていたという言い訳ばかりで、Oliviaを不自然にかばっているためインポスターと判断した。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "James"
+      },
+      "Olivia": {
+        "target": "James",
+        "reason": "Jamesと自分が疑われているので、数で負けないためにJamesに投票して生き延びる道を探る。",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": null
+      },
+      "James": {
+        "target": "Ethan",
+        "reason": "Ethanをしつこく疑われているため投票する",
+        "self_vote": false,
+        "when": "4周目",
+        "belief_top": "Ethan"
+      }
+    },
+    "counts": {
+      "James": 4,
+      "Ethan": 1
+    },
+    "ejected": "James",
+    "ejected_role": "imposter",
+    "reason": "最多票",
+    "outcome": "続行",
+    "matches_belief": {
+      "Steve": true,
+      "Jason": true,
+      "James": true
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{"observer": "Olivia", "target": "Ethan", "suspicion": 0.6, "stance": "suspect", "reason": "Shieldsの死体について言及してきた。本当の目撃かもしれないが、冷静に反論する"}
+{"observer": "Olivia", "target": "Steve", "suspicion": 0.3, "stance": "neutral", "reason": "SteveとJasonがOliviaとMartinの移動を目撃している。ただ別れた場所を答えるだけなら嘘にならない。"}
+{"observer": "Olivia", "target": "Jason", "suspicion": 0.3, "stance": "neutral", "reason": "Jasonも同じく目撃証言をしている。冷静に対応する"}
+{"observer": "Olivia", "target": "Ethan", "suspicion": 0.7, "stance": "suspect", "reason": "JasonとEthanがShieldsのすぐ近くにいたのに気づかなかったのかと詰めてきている。慎重に返答する"}
+{"observer": "Olivia", "target": "Ethan", "suspicion": 0.8, "stance": "suspect", "reason": "JasonとEthanがこちらに投票を向けようとしている。相方のJamesも少し日和っているが、ここはEthanやJasonに反論する。"}
+{"observer": "Olivia", "target": "Ethan", "suspicion": 0.9, "stance": "suspect", "reason": "完全に不利な流れになってきている。相方のJamesも日和っているが、ここで生き残るために精一杯弁明する。"}

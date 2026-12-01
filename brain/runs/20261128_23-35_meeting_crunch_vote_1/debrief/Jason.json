@@ -1,0 +1,17 @@
+{
+  "name": "Jason",
+  "role": "crewmate",
+  "vote": "Olivia",
+  "vote_reason": "Martinが殺害された直前に現場付近で目撃されており、証言も最も不自然なため。",
+  "belief_top": "Olivia",
+  "answers": {
+    "decisive": "他人の証言",
+    "decisive_detail": "Ethanが Shields 入り口付近で Olivia が Weapons の方へ抜けていくのを目撃したと証言したこと。",
+    "mind_change": "なし",
+    "withheld": "なし",
+    "doubted_testimony": "SteveがEthanのセルフレポートの可能性を指摘して議論を引き延ばそうとした場面。",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "Ethanの目撃証言とOlivia自身の曖昧な説明、そして自分の目撃（Cafeteriaを出た直後にOliviaとMartinが一緒に Weapons の方へ向かったこと）を総合して、Oliviaが一番怪しいと自分で判断したから。",
+    "next_time": "他人の証言だけでなく、時間経過やアリバイの細かい部分までより客観的に検証すること。"
+  }
+}

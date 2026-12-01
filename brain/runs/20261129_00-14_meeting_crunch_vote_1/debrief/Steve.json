@@ -1,0 +1,17 @@
+{
+  "name": "Steve",
+  "role": "crewmate",
+  "vote": "Olivia",
+  "vote_reason": "インポスターだから",
+  "belief_top": null,
+  "answers": {
+    "decisive": "発言の様子",
+    "decisive_detail": "null",
+    "mind_change": "なし",
+    "withheld": "なし",
+    "doubted_testimony": "なし",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "なし",
+    "next_time": "なし"
+  }
+}

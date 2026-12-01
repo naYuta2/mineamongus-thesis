@@ -1,0 +1,17 @@
+{
+  "name": "Olivia",
+  "role": "imposter",
+  "vote": "Ethan",
+  "vote_reason": "自分に票が集まっており窮地なので、生き残るためにエサンに投票して状況を変える。",
+  "belief_top": null,
+  "answers": {
+    "best_deception": "O2からWeaponsの通路への移動とタスクふりを自然に説明し、シールドの奥には入っていないと言い張ったこと。",
+    "closest_call": "EthanとJasonにShieldsのすぐ近くにいたことを厳しく追及され、全員から投票された場面。",
+    "teammate": "切り捨てた",
+    "teammate_detail": "自分が集中砲火を浴びて追放が確実な状況だったため、相方のジェームズが生き残るために私に投票して同調するのを止める余裕がなかった。",
+    "framed": "なし",
+    "vote_basis": "自分の判断",
+    "vote_basis_detail": "自分が追放される投票だったため、最後にあがいてエサンに投票した。",
+    "next_time": "死体の直近で目撃されそうな場所でのキルを避け、アリバイをより早く固める。"
+  }
+}

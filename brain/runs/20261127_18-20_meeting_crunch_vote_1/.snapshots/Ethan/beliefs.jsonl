@@ -1,0 +1,14 @@
+{"observer": "Ethan", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "会議2開始時の通報者。まずはアリバイを聞く必要あり"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.5, "stance": "neutral", "reason": "Shieldsに向かう途中でCommunications周辺に誰もおらず、Shields出口でOliviaを目撃した直後に死体を発見したため、時間帯が絞れるが、まずは各自の動きを確認する"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.5, "stance": "neutral", "reason": "会議2開始時の通報者。まずはアリバイを聞く必要あり"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.5, "stance": "neutral", "reason": "会議2開始時の通報者。まずはアリバイを聞く必要あり"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.7, "stance": "suspect", "reason": "Oliviaは「O2からCafeteriaの方へ移動していた」と言っているが、EthanはShieldsの出口からWeaponsの通路へ抜けていくところを目撃している。O2とWeapons/Shieldsは近いが、Ethanの目撃証言と食い違っているか要確認。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "Upper EngineからMedbayにいたと主張している。タスク完了後の動きを詳細に確認したい。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "Jasonと一緒にUpper EngineからCafeteriaにいたと主張。アリバイは一致している。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "Steveと一緒にUpper EngineからCafeteriaにいたと主張。アリバイは一致している。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.9, "stance": "suspect", "reason": "Oliviaは最初は「O2からCafeteriaの方へ移動していた」と言い、追及されると「O2からWeaponsを通ってCafeteriaに向かおうとしていた。Shieldsの近くを通った」と言い訳を変えた。これはインポスターの弁解として非常に怪しい。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "Upper EngineからMedbay周辺の動きがJasonとSteveに目撃されており、矛盾はない。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.2, "stance": "trust", "reason": "Upper Engineにいた動きが一致している。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.2, "stance": "trust", "reason": "Upper EngineからCafeteriaにいた動きが一致している。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.95, "stance": "suspect", "reason": "弁解が破綻しており、言い逃れようとしている。インポスター濃厚。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 1.0, "stance": "suspect", "reason": "最後まで他力本願で言い訳を続けるOlivia。インポスターで確定。"}

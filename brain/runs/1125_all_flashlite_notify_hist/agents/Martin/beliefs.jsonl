@@ -1,0 +1,8 @@
+{"observer": "Martin", "target": "James", "suspicion": 0.2, "stance": "neutral", "reason": "Medbayのあたりにいたと主張。電気室とは少し離れている。"}
+{"observer": "Martin", "target": "Olivia", "suspicion": 0.2, "stance": "neutral", "reason": "電気室でノアの死体を発見したと報告。現在特に怪しい点はない。"}
+{"observer": "Martin", "target": "Michael", "suspicion": 0.1, "stance": "trust", "reason": "Weapons周辺にいたと主張。自分のShields/Navigationの位置とも整合している（Michaelは自分を目撃している）。"}
+{"observer": "Martin", "target": "Ethan", "suspicion": 0.2, "stance": "neutral", "reason": "Upper Engine周辺にいた。ノアとStorageで一緒だったと主張。"}
+{"observer": "Martin", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "Weapons〜Upper Engineにいたと主張。Steveとの相互目撃がある。"}
+{"observer": "Martin", "target": "Steve", "suspicion": 0.1, "stance": "trust", "reason": "Upper Engine〜Reactor間でJasonを目撃したと相互確認が取れている。"}
+{"observer": "Martin", "target": "James", "suspicion": 0.5, "stance": "suspect", "reason": "Medbayにいたが、直前の発言で「近くにはオリビアもいましたよ」と言い出した。オリビアは電気室に向かう途中誰ともすれ違っていないと言っており、位置関係や時系列に少し不自然さがあるかもしれない。"}
+{"observer": "Martin", "target": "James", "suspicion": 0.7, "stance": "suspect", "reason": "最初の発言で位置を曖昧にぼやかしていたことや、他プレイヤーの指摘に対する弁解が後付けっぽくなっている。疑わしい。"}

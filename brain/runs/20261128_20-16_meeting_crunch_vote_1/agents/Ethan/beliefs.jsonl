@@ -1,0 +1,12 @@
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.7, "stance": "suspect", "reason": "Shields周辺にOliviaがいた直後にMartinの死体を発見した。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "前回一緒にタスクをしたがあまりアリバイがない。動きを確認する必要がある。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "特に接点や矛盾はないが、全体的に確認が必要。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "Lower Engineにいて前回も投票に参加していた。動きを確認したい。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "Jasonと互いにアリバイを主張し合っているが、実際はどうだったか。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.6, "stance": "suspect", "reason": "Oliviaをかばうような発言をしている。Jamesの動きやアリバイも厳しく確認したい。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "Steveと互いにアリバイを主張し合っている。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.6, "stance": "suspect", "reason": "Shieldsの直前で目撃されたOliviaはアリバイとしては怪しいが、説明はしている。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "Upper Engineで自分の後に作業していたと主張。しかしその後Medbayへ行ったと言っており、ShieldsやMartinのキル現場からは離れていると主張している。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.4, "stance": "neutral", "reason": "Jasonと相互にアリバイを証明し合っている。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.65, "stance": "suspect", "reason": "Shields直前で目撃された事実に対して、ただの通過だと主張。依然として疑わしい。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.4, "stance": "neutral", "reason": "Steveと相互にアリバイを証明し合っている。"}

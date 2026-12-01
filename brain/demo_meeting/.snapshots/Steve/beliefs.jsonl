@@ -1,0 +1,30 @@
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "まだ各人のアリバイや動きを確認中。特に怪しい点はないが慎重に見る"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "通報者。ElectricalでNoahの死体を見つけたとのこと"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "通報時にStorageで一緒に作業していたが、その後どう動いたか確認が必要"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.3, "stance": "neutral", "reason": "Lower Engineで作業していたと記録にある"}
+{"observer": "Steve", "target": "Martin", "suspicion": 0.3, "stance": "neutral", "reason": "武器庫・シールド付近やNavigation付近で目撃"}
+{"observer": "Steve", "target": "Michael", "suspicion": 0.3, "stance": "neutral", "reason": "武器庫・シールド付近で一緒にタスクをしていた"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "私のStorageでの目撃証言と一致している。Upper Engineでの作業を主張。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.2, "stance": "trust", "reason": "tick 4000にStorageでNoahとEthanを確認した私の証言をEthanが裏付けている。またJasonもその後の動き（Upper/Lower Engineの通路でのタスク合流）を裏付けているため、私の動きに矛盾はない。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.5, "stance": "suspect", "reason": "ElectricalでNoahの死体を発見した通報者。StorageからElectricalへ向かったと主張しているが、具体的な時間や詳細がまだ曖昧。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "AdminからStorageを通りMedbayへ移動していたと主張。特に行動に不自然さはない。"}
+{"observer": "Steve", "target": "Michael", "suspicion": 0.3, "stance": "neutral", "reason": "Weaponsで作業していたと主張。"}
+{"observer": "Steve", "target": "Martin", "suspicion": 0.3, "stance": "neutral", "reason": "NavigationからShieldsへ移動していたと主張。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.4, "stance": "neutral", "reason": "tick 4250の時点で私がElectricalに寄ったときには死体がなく、Oliviaはtick 4780頃にStorageからLower Engine側通路経由でElectricalを見て発見したと主張。時間差があり、私の4250時点の確認と矛盾はしないが、まだ慎重に精査が必要。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.2, "stance": "trust", "reason": "証言に矛盾なし"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "証言に矛盾なし"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "証言に矛盾なし"}
+{"observer": "Steve", "target": "Michael", "suspicion": 0.3, "stance": "neutral", "reason": "証言に矛盾なし"}
+{"observer": "Steve", "target": "Martin", "suspicion": 0.3, "stance": "neutral", "reason": "証言に矛盾なし"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "Oliviaはtick 4250〜4780の間Storage周辺でタスクをしていたと説明。他のメンバーも納得の方向だが、確証がない状況。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.2, "stance": "trust", "reason": "慎重に空白時間の説明を求めており妥当な姿勢"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "同様に慎重な姿勢"}
+{"observer": "Steve", "target": "Martin", "suspicion": 0.3, "stance": "neutral", "reason": "同様"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "同様"}
+{"observer": "Steve", "target": "Michael", "suspicion": 0.3, "stance": "neutral", "reason": "同様"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.2, "stance": "trust", "reason": "全員がスキップに賛成している流れ。インポスターの特定には至っていない。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "スキップ賛成"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "スキップ賛成"}
+{"observer": "Steve", "target": "Martin", "suspicion": 0.3, "stance": "neutral", "reason": "スキップ賛成"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "スキップ賛成"}
+{"observer": "Steve", "target": "Michael", "suspicion": 0.3, "stance": "neutral", "reason": "スキップ賛成"}

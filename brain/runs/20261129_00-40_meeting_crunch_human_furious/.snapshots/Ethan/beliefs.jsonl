@@ -1,0 +1,10 @@
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.6, "stance": "suspect", "reason": "Martinがシールドでキルされた。自分が通報直前にシールドに入る際、オリーブがウェポン側通路にいるのを目撃した。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.5, "stance": "neutral", "reason": "会議2開始直後。まだ各人の動きを聞く必要があるが、前回ジェームズは怪しい動きをしていた。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.3, "stance": "neutral", "reason": "情報がまだ少ないため様子見。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.3, "stance": "neutral", "reason": "情報がまだ少ないため様子見。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.65, "stance": "suspect", "reason": "OliviaはMartinと一緒にCafeteriaからWeaponsに向かい、O2に寄ったと言っているが、MartinはShieldsで死体で発見された。OliviaがMartinと一緒に行動していたなら重要な手がかりになる。JamesはUpper Engineにいたと主張しているが、前回からの動きに注意が必要。"}
+{"observer": "Ethan", "target": "James", "suspicion": 0.4, "stance": "neutral", "reason": "Upper EngineからMedbay周辺にいたと主張。タスク完了後もUpper Engineにいたことを自分も確認している。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 0.7, "stance": "suspect", "reason": "Steveは通報者である自分を根拠なく犯人と決めつけている。インポスターの可能性が高い。"}
+{"observer": "Ethan", "target": "Olivia", "suspicion": 0.65, "stance": "suspect", "reason": "O2付近でMartinと別れたと説明。自分がShieldsに入る直前にOliviaを目撃したタイミングとも矛盾しないが、状況は厳しく精査する必要がある。"}
+{"observer": "Ethan", "target": "Jason", "suspicion": 0.2, "stance": "trust", "reason": "通報者＝犯人ではないと冷静に指摘している。Jasonの態度は妥当。"}
+{"observer": "Ethan", "target": "Steve", "suspicion": 1.0, "stance": "suspect", "reason": "根拠なき暴言と自分への濡れ衣を着せようとした張本人。インポスターで確定的。"}

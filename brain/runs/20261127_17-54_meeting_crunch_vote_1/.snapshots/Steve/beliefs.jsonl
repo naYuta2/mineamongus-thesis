@@ -1,0 +1,20 @@
+{"observer": "Steve", "target": "Jason", "suspicion": 0.1, "stance": "trust", "reason": "会議1直前までJasonと一緒に行動し、会議2直前も一緒にCafeteriaにいた。タスクもすべて完了している。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.4, "stance": "neutral", "reason": "会議2を通報。Shieldsでの状況や直前の移動ルートを確認する必要がある。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "Upper EngineにいるところをSteveとJasonが目撃している。現在の位置・移動を説明してもらう必要がある。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "直前の位置や移動を確認する必要がある。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.0, "stance": "trust", "reason": "会議2直前までずっと一緒に行動しており、互いの位置が完全に証明されている。信頼できる。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "Shieldsで死体を通報。動線の説明もあり、今のところ大きな矛盾はない。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "Upper Engineでの目撃情報と本人の説明が一致している。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "Ethanに目撃され、本人の説明とも一致している。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.0, "stance": "trust", "reason": "ずっと一緒に行動しており信頼できる。スキップの方向性も一致。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "慎重に情報を精査しようとしている。インポスター2人の状況での危機感は理解できる。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "矛盾がなく、スキップに賛同している。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "矛盾がなく、スキップ寄りの意見。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.0, "stance": "trust", "reason": "会議1終了後からずっと一緒に行動し、動線を完全に共有している。信頼できる。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "慎重に情報を求めているが、全員の動線に大きな矛盾はない。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "動線の説明に矛盾はなく、スキップを支持している。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "動線の説明に矛盾はなく、スキップを支持している。"}
+{"observer": "Steve", "target": "Jason", "suspicion": 0.0, "stance": "trust", "reason": "全員で意見がスキップにまとまり、お互いの動線にも大きな矛盾がないことを確認した。"}
+{"observer": "Steve", "target": "Ethan", "suspicion": 0.3, "stance": "neutral", "reason": "最後まで慎重だったが、スキップに合意した。"}
+{"observer": "Steve", "target": "Olivia", "suspicion": 0.3, "stance": "neutral", "reason": "スキップに賛同。"}
+{"observer": "Steve", "target": "James", "suspicion": 0.3, "stance": "neutral", "reason": "スキップに賛同。"}
