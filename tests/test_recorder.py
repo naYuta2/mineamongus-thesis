@@ -1,0 +1,302 @@
+"""記録係（mineland/aria/recorder）の単体テスト。Docker も LLM も使わない。
+
+    python -m pytest tests/test_recorder.py -q
+
+座標の目安（rooms.pos_to_room）:
+    Cafeteria (90, 66, 75)   Admin (107, 66, 75)   Storage (115, 66, 80)
+    Electrical (118, 66, 95)  Hallway (105, 66, 65)
+"""
+
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from mineland.aria.recorder import ActionRecorder, RecorderConfig, RecordingEnv, RunHistory  # noqa: E402
+from mineland.aria.recorder.rooms import pos_to_room  # noqa: E402
+
+CAFE = (90.0, 66.0, 75.0)
+ADMIN = (107.0, 66.0, 75.0)
+STORAGE = (115.0, 66.0, 80.0)
+ELEC = (118.0, 66.0, 95.0)
+HALL = (105.0, 66.0, 65.0)
+
+ROLES = {"Steve": "crewmate", "James": "imposter", "Noah": "crewmate", "Ethan": "crewmate", "Olivia": "imposter"}
+
+
+def player(name, pos, in_sight=True):
+    return NS(name=name, position=pos, distance=None, in_sight=in_sight)
+
+
+def state(tick, pos, players=(), corpses=(), events=(), phase=0, doing=False, missions=None, ghost=False):
+    return NS(tick=tick, phase=phase, is_ghost=ghost, own_position=pos, doing_mission=doing,
+              visible_players=list(players), visible_corpses=[NS(position=c, distance=None) for c in corpses],
+              events=[NS(type=t, message="", data=d) for t, d in events],
+              mission_status=dict(missions or {}))
+
+
+@pytest.fixture
+def hist(tmp_path):
+    return RunHistory(tmp_path / "run", ROLES)
+
+
+def lines(hist, name):
+    return (hist.agent_dir(name) / "history.md").read_text(encoding="utf-8").splitlines()
+
+
+def kinds(hist, name):
+    return [r["kind"] for r in hist.read_jsonl(hist.system_dir(name) / "history.jsonl")]
+
+
+def test_room_table_matches_expected_points():
+    assert pos_to_room(*CAFE[::2]) == "Cafeteria"
+    assert pos_to_room(*ADMIN[::2]) == "Admin"
+    assert pos_to_room(*STORAGE[::2]) == "Storage"
+    assert pos_to_room(*ELEC[::2]) == "Electrical"
+    assert pos_to_room(*HALL[::2]) == "Hallway"
+
+
+def test_start_and_move_through_hallway(hist):
+    r = ActionRecorder("Steve", "crewmate", hist)
+    r.observe(state(0, CAFE, [player("Noah", (91, 66, 76))]))
+    for t in (5, 10, 15):
+        r.observe(state(t, HALL))
+    for t in (20, 25, 30, 35, 40, 45):
+        r.observe(state(t, STORAGE))
+    r.close()
+    assert lines(hist, "Steve")[0] == "tick 0: Cafeteria でスタートした。Noah がいた"
+    assert "tick 20: Cafeteria から Hallway を通って Storage に入った。誰もいなかった" in lines(hist, "Steve")
+
+
+def test_one_observation_flicker_does_not_change_room(hist):
+    r = ActionRecorder("Steve", "crewmate", hist)
+    r.observe(state(0, CAFE))
+    r.observe(state(5, HALL))      # 境目で1回だけ Hallway
+    r.observe(state(10, CAFE))
+    r.observe(state(15, CAFE))
+    r.close()
+    assert kinds(hist, "Steve") == ["start"]
+
+
+def test_entry_line_lists_people_inside(hist):
+    r = ActionRecorder("Steve", "crewmate", hist)
+    r.observe(state(0, ADMIN))
+    r.observe(state(5, STORAGE))
+    r.observe(state(10, STORAGE, [player("Noah", (116, 66, 81))]))
+    r.observe(state(15, STORAGE, [player("Noah", (116, 66, 81)), player("Ethan", (117, 66, 82))]))
+    r.observe(state(40, STORAGE, [player("Noah", (116, 66, 81)), player("Ethan", (117, 66, 82))]))
+    r.close()
+    assert "tick 5: Admin から Storage に入った。Noah と Ethan がいた" in lines(hist, "Steve")
+    assert "seen" not in kinds(hist, "Steve")  # 入った行にまとめたので、別の「見た」行は出ない
+
+
+def test_sighting_then_moving_away(hist):
+    cfg = RecorderConfig(lost_after_ticks=20)
+    r = ActionRecorder("Steve", "crewmate", hist, cfg)
+    r.observe(state(0, CAFE))
+    r.observe(state(100, CAFE, [player("James", (92, 66, 70))]))
+    r.observe(state(105, CAFE, [player("James", (101, 66, 66))]))
+    r.observe(state(110, CAFE, [player("James", HALL)]))
+    r.observe(state(120, CAFE))
+    r.observe(state(130, CAFE))  # 見えなくなって 20 tick
+    r.close()
+    ls = lines(hist, "Steve")
+    assert "tick 100: Cafeteria で James を見た" in ls
+    assert "tick 130: James が Cafeteria から Hallway の方へ移動していった" in ls
+
+
+def test_flicker_in_sight_does_not_duplicate(hist):
+    r = ActionRecorder("Steve", "crewmate", hist, RecorderConfig(lost_after_ticks=20))
+    r.observe(state(0, CAFE))
+    for t in range(100, 200, 5):
+        visible = [player("Noah", (91, 66, 76))] if (t // 5) % 2 == 0 else []  # 1回おきに見え隠れ
+        r.observe(state(t, CAFE, visible))
+    r.close()
+    assert kinds(hist, "Steve").count("seen") == 1
+
+
+def test_staying_player(hist):
+    r = ActionRecorder("Steve", "crewmate", hist, RecorderConfig(lost_after_ticks=20, stay_ticks=60))
+    r.observe(state(0, STORAGE))
+    for t in range(100, 200, 10):
+        r.observe(state(t, STORAGE, [player("Noah", (116, 66, 81))]))
+    r.observe(state(230, STORAGE))
+    r.close()
+    assert "tick 230: Noah は Storage でしばらくその場にとどまっていた" in lines(hist, "Steve")
+
+
+def test_crew_mission_start_and_done(hist):
+    r = ActionRecorder("Steve", "crewmate", hist)
+    r.observe(state(0, CAFE, missions={"mission1": 0, "mission2": None}))
+    r.observe(state(100, CAFE, doing=True, missions={"mission1": 0, "mission2": None}))
+    r.observe(state(1900, CAFE, doing=False, missions={"mission1": 1, "mission2": None}))
+    r.close()
+    ls = lines(hist, "Steve")
+    assert "tick 100: Cafeteria でタスクを始めた" in ls
+    assert "tick 1900: Cafeteria で mission1 を完了した" in ls
+    assert "mission_stop" not in kinds(hist, "Steve")
+
+
+def test_imposter_fake_mission(hist):
+    r = ActionRecorder("James", "imposter", hist)
+    r.observe(state(0, ADMIN), mode="EXPLORE")
+    r.observe(state(50, ADMIN), mode="MISSION")
+    r.observe(state(300, ADMIN), mode="MOVE")
+    r.close()
+    ls = lines(hist, "James")
+    assert "tick 50: Admin でタスクをするふりを始めた" in ls
+    assert "tick 300: Admin でタスクのふりをやめた" in ls
+    intents = hist.read_jsonl(hist.system_dir("James") / "intent.jsonl")
+    assert [i["mode"] for i in intents] == ["EXPLORE", "MISSION", "MOVE"]
+
+
+def test_imposter_kill_with_witness_and_crew_sees_body(hist):
+    killer = ActionRecorder("James", "imposter", hist)
+    crew = ActionRecorder("Ethan", "crewmate", hist)
+    noah = (118, 66, 95)
+    killer.observe(state(0, ELEC, [player("Noah", noah)]), mode="KILL")
+    crew.observe(state(0, ELEC, [player("Noah", noah), player("James", (119, 66, 96))]))
+    # 次の観測で Noah が消え、死体が出る
+    killer.observe(state(5, ELEC, [player("Ethan", (120, 66, 97))], corpses=[noah]), mode="EXPLORE")
+    crew.observe(state(5, ELEC, [player("James", (119, 66, 96))], corpses=[noah]))
+    killer.close(); crew.close()
+    assert "tick 5: Electrical で Noah をキルした。近くに Ethan がいた" in lines(hist, "James")
+    assert ("tick 5: Electrical で、さっきまで見えていた Noah が死体になっているのを見つけた。近くに James がいた"
+            in lines(hist, "Ethan"))
+    out = hist.finalize()
+    md = out.read_text(encoding="utf-8")
+    assert "| 5 | James | Noah | Electrical | Ethan |" in md   # Ethan の track に James が入っている
+
+
+def test_unknown_body_is_not_named(hist):
+    r = ActionRecorder("Steve", "crewmate", hist)
+    r.observe(state(0, ELEC))
+    r.observe(state(5, ELEC, corpses=[(119, 66, 96)]))
+    r.observe(state(10, ELEC, corpses=[(119, 66, 96)]))  # 同じ死体は1回だけ
+    r.close()
+    assert kinds(hist, "Steve").count("corpse") == 1
+    assert "tick 5: Electrical で死体を見つけた。近くに誰もいなかった" in lines(hist, "Steve")
+
+
+def test_meeting_report_vote_and_restart(hist):
+    r = ActionRecorder("Olivia", "imposter", hist)
+    r.observe(state(0, ELEC))
+    r.observe(state(4800, ELEC, events=[("meeting_start", {"trigger": "report", "reporter": "Olivia", "victim": "Noah"})]))
+    r.observe(state(4805, CAFE, phase=1))
+    r.observe(state(4810, CAFE, phase=1, events=[("player_died", {"player_name": "Noah"})]))
+    r.observe(state(7000, CAFE, phase=1, events=[("vote_result", {"ejected": "Steve", "ejected_role": "crewmate", "skipped": False})]))
+    r.observe(state(7200, CAFE, phase=0))
+    r.close()
+    assert lines(hist, "Olivia")[1:] == [
+        "tick 4800: Electrical で Noah の死体を通報した",
+        "tick 4800: 会議1が始まった（Olivia が Noah の死体を通報）",
+        "tick 4810: Noah の死亡が知らされた",
+        "tick 7000: 会議1の投票の結果、Steve が追放された（クルーだった）",
+        "tick 7200: 会議1が終わった。Cafeteria から探索を再開した",
+    ]
+
+
+def test_meeting_without_event_is_still_recorded(hist):
+    r = ActionRecorder("Steve", "crewmate", hist, RecorderConfig(meeting_event_grace_obs=2))
+    r.observe(state(0, CAFE))
+    r.observe(state(10, CAFE, phase=1))
+    r.observe(state(15, CAFE, phase=1))
+    r.observe(state(20, CAFE, phase=1, events=[("meeting_start", {"trigger": "emergency"})]))  # 遅れて来ても二重にしない
+    r.close()
+    assert kinds(hist, "Steve").count("meeting_start") == 1
+
+
+def test_no_sightings_during_meeting(hist):
+    r = ActionRecorder("Steve", "crewmate", hist)
+    r.observe(state(0, CAFE))
+    r.observe(state(10, CAFE, [player("Noah", (91, 66, 76)), player("James", (92, 66, 77))], phase=1))
+    r.close()
+    assert "seen" not in kinds(hist, "Steve")
+
+
+def test_ghost_line_once(hist):
+    r = ActionRecorder("Noah", "crewmate", hist)
+    r.observe(state(0, ELEC))
+    r.observe(state(5, ELEC, ghost=True))
+    r.observe(state(10, ELEC, ghost=True))
+    r.close()
+    assert kinds(hist, "Noah").count("self_dead") == 1
+
+
+def test_folders_keep_system_files_out_of_agent_dir(hist):
+    r = ActionRecorder("Steve", "crewmate", hist)
+    r.observe(state(0, CAFE), mode="MISSION")
+    r.close()
+    hist.finalize()
+    assert sorted(p.name for p in hist.agent_dir("Steve").iterdir()) == ["history.md"]
+    assert {"history.jsonl", "intent.jsonl", "track.jsonl"} <= {p.name for p in hist.system_dir("Steve").iterdir()}
+    assert (hist.system_dir() / "truth.md").exists()
+    rec = json.loads((hist.system_dir() / "truth.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert rec["observer"] == "Steve" and rec["kind"] == "start"
+
+
+# ── RecordingEnv ─────────────────────────────────────────────────
+class FakeAdapter:
+    def __init__(self, name):
+        self.name = name
+
+    def parse_obs(self, obs):
+        if obs == "broken":
+            raise ValueError("壊れた観測")
+        return obs
+
+
+class FakeEnv:
+    def __init__(self, frames):
+        self.frames = list(frames)
+        self.closed = False
+        self.extra = "delegated"
+
+    def step(self, actions):
+        return self.frames.pop(0), None, None, False, None
+
+    def close(self):
+        self.closed = True
+
+
+def test_recording_env_records_every_step_and_survives_errors(hist, capsys):
+    frames = [
+        [state(0, CAFE), state(0, CAFE)],
+        [state(5, HALL), "broken"],          # James の観測だけ壊れている
+        [state(10, HALL), None],             # 切断された人は飛ばす
+        [state(15, ADMIN), state(15, CAFE)],
+        [state(20, ADMIN), state(20, CAFE)],
+    ]
+    agents = [NS(_last_mode="MOVE"), NS(_last_mode="MISSION")]
+    env = RecordingEnv(FakeEnv(frames), hist, names=["Steve", "James"], agents=agents,
+                       adapter_factory=FakeAdapter)
+    for _ in range(5):
+        env.step([None, None])
+    assert env.extra == "delegated"
+    env.close()
+    assert env._env.closed
+    assert any("Admin に入った" in line for line in lines(hist, "Steve"))
+    assert "tick 0: Cafeteria でタスクをするふりを始めた" in lines(hist, "James")
+    assert "記録に失敗した James" in capsys.readouterr().err
+    assert (hist.system_dir() / "truth.md").exists()
+
+
+def test_mission_stop_is_written_where_it_started(hist):
+    r = ActionRecorder("Noah", "crewmate", hist)
+    r.observe(state(0, STORAGE, missions={"mission11": 0}))
+    r.observe(state(100, STORAGE, doing=True, missions={"mission11": 0}))
+    r.observe(state(200, ELEC, doing=False, missions={"mission11": 0}))  # 離れてから中断が分かる
+    r.close()
+    assert "tick 200: Storage でのタスクを中断した" in lines(hist, "Noah")
+
+
+def test_people_leaving_together_are_one_line(hist):
+    r = ActionRecorder("Steve", "crewmate", hist)
+    r.observe(state(0, CAFE, [player("Noah", (91, 66, 76)), player("James", (92, 66, 77)), player("Ethan", (89, 66, 74))]))
+    r.observe(state(100, CAFE))
+    r.close()
+    assert lines(hist, "Steve")[1] == "tick 100: Ethan と James と Noah が見えなくなった（最後に見たのは Cafeteria）"

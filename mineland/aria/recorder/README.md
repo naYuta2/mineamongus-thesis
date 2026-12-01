@@ -1,0 +1,102 @@
+# recorder — 探索中の行動履歴を記録する
+
+MineAmongUs の試合中に、各エージェントの行動と目撃を日本語の1行ずつにして、
+エージェントごとのフォルダ（`agents/<名前>/history.md`）に追記していく。
+会議のエージェント（brain 側の deepagents）は、このフォルダを `/` として読む。
+
+LLM は使わない。観測（`AmongUsGameState`）を前の観測と比べるだけ。
+
+## 組み込み方（公式の試合スクリプト）
+
+`scripts/amongus_2_imposter_6_crewmates_Aria.py` などで、`mland` と `agents` を作ったあとに次を足す。
+公式の `aria_agent.py` は変えなくてよい。
+
+```python
+from mineland.aria.recorder import RecordingEnv, RunHistory
+
+history = RunHistory(run_dir, roles={c["name"]: c["role"] for c in CHARACTERS})
+mland = RecordingEnv(mland, history, names=agents_name, agents=agents)
+```
+
+試合の最後に `mland.close()` を呼ぶと、`system/truth.md` ができる。
+
+- `mland.step()` は、エージェントが考えるステップと、コードの実行を待つ RESUME のステップの両方で呼ばれる。
+  `RecordingEnv` はその全部で全員の観測を記録するので、移動中の出来事も取りこぼさない。
+- `agents` を渡すと、各エージェントの `_last_mode`（プランナーが選んだモード）も記録する。
+  インポスターのキルとタスクのふりの判定に使う。`WanderAgent` のように持たないエージェントなら `agents` は省いてよい。
+- 記録の途中で例外が起きても試合は止めない（標準エラーに警告を出し、その観測だけ捨てる）。
+
+## 出力
+
+```
+<run_dir>/
+  agents/<名前>/history.md       本人の行動と目撃（本人だけが読む）
+  system/<名前>/history.jsonl    history.md と同じ行を、種類（kind）とデータ付きで
+  system/<名前>/intent.jsonl     プランナーのモードの移り変わり
+  system/<名前>/track.jsonl      観測ごとの位置・部屋・見えている人・タスク中か
+  system/truth.jsonl             全員の記録を1本にしたもの
+  system/truth.md                キルの一覧（目撃者つき）と、全員の記録を tick 順に並べた表
+  system/meta.json               役職
+```
+
+`system/` はエージェントにも人間の参加者にも見せない。分析と、嘘の判定（発言と事実の比較）に使う。
+
+### history.md の例
+
+```
+tick 0: Cafeteria でスタートした。James と Steve がいた
+tick 100: James と Steve が見えなくなった（最後に見たのは Cafeteria）
+tick 200: Cafeteria から Hallway を通って Storage に入った。誰もいなかった
+tick 900: Storage でタスクを始めた
+tick 950: Storage で James を見た
+tick 1000: James が見えなくなった（最後に見たのは Storage）
+tick 1100: Storage から Electrical に入った。James がいた
+tick 1100: Storage でのタスクを中断した
+tick 1110: 自分が死亡した（ゴーストになった）
+```
+
+### 記録する行（`kind`）
+
+| kind | 内容 |
+|---|---|
+| `start` | スタートした部屋と、そこにいた人 |
+| `move` | 部屋に入った（どこから・Hallway を通ったか・中にいた人） |
+| `seen` / `lost` | 人が見えた／見えなくなった（どこからどこへ行ったか、とどまっていたか） |
+| `mission_start` / `mission_done` / `mission_stop` | タスクの開始・完了・中断（クルー） |
+| `fake_mission_start` / `fake_mission_end` | タスクをするふり（インポスター。`MISSION` モードか `doing_mission`） |
+| `kill` | キルした（インポスター。そのとき見えていた人も書く） |
+| `corpse` | 死体を見つけた（直前まで見えていた人が死体になったなら、その名前も） |
+| `report` / `meeting_start` / `vote_result` / `meeting_end` | 通報、会議の開始・投票の結果・探索の再開 |
+| `death_notice` / `self_dead` | 他人の死亡が知らされた／自分が死んだ |
+
+人が見えたかどうかは `in_sight`（視線が通り、画面に入っている）だけで判断する。
+壁の向こうの人は数えない。
+
+## 記録の量を抑える規則（`RecorderConfig`）
+
+| 設定 | 初期値 | 意味 |
+|---|---|---|
+| `room_settle_obs` | 2 | Hallway に出たと確定するまでに、続けて観測される回数（ドアの境目のちらつきを捨てる）。部屋に入ったときはすぐ確定する |
+| `entry_settle_ticks` | 20 | 部屋に入った行を書く前に、中にいる人を集める時間 |
+| `lost_after_ticks` | 20 | この時間見えなければ「見えなくなった」 |
+| `stay_radius` / `stay_ticks` | 2.0 / 60 | これしか動かず、これだけ見えていたら「とどまっていた」 |
+| `corpse_notice_radius` | 10 | 死体に気づく距離（公式の `CORPSE_SEARCH_RADIUS`） |
+| `kill_radius` / `kill_window_ticks` | 4 / 60 | KILL モードの直後に、すぐそばに出た死体を自分のキルとみなす |
+| `victim_window_ticks` | 60 | 死体のそばでこの時間内まで見えていた人を被害者と推定する（推定できなければ名前は書かない） |
+
+実際の試合のログを見て、細かすぎる・粗すぎるところがあればここを調整する。
+
+## わかっていない点（実際の試合で確かめる）
+
+- インポスターが `MISSION` モードのとき、本当にタスクの場所でふりをしているか（公式の `aria_agent.py` の扱いに依存）
+- `[DEAD]:` のサーバーメッセージ（`player_died`）が、キルの直後に全員へ届くのか、会議の開始時だけなのか
+- 死体（armor_stand）の色などから、見つけた人が被害者を見分けられるか。今は直前まで見えていた場合しか名前を書かない
+
+## テスト
+
+```bash
+python -m pytest tests/test_recorder.py -q
+```
+
+座標の部屋の割り当て（`rooms.py`）は、公式実装（MIT License）の
+`mineland/aria/state/base.py` の `_pos_to_room` を移したもの。

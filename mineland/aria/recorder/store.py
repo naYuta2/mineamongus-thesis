@@ -1,0 +1,150 @@
+"""試合フォルダへの書き出し（P2）。
+
+フォルダの形（run_dir ごとに1試合）:
+
+    <run_dir>/
+      agents/<名前>/history.md       本人の行動と目撃の記録（本人だけが読む。会議のエージェントには "/" に見える）
+      system/<名前>/history.jsonl    history.md と同じ行を機械で読める形で（エージェントには見せない）
+      system/<名前>/intent.jsonl     プランナーが選んだモード（KILL、MISSION など）の移り変わり（見せない）
+      system/<名前>/track.jsonl      観測ごとの位置・部屋・見えている人（見せない）
+      system/truth.jsonl             全員分の記録を1本にしたもの（神の視点）
+      system/truth.md                truth.jsonl を tick 順に並べた表と、キルの一覧（finalize で作る）
+      system/meta.json               役職など
+
+history.md は1行ずつ追記して毎回 flush するので、試合が途中で止まってもそこまでは残る。
+試合のループは1スレッドだが、念のため書き込みはロックで守る。
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional
+
+from .rooms import distance
+
+
+class RunHistory:
+    def __init__(self, run_dir: str | Path, roles: Dict[str, str]):
+        """roles: {名前: "crewmate" | "imposter"}"""
+        self.run_dir = Path(run_dir)
+        self.roles = dict(roles)
+        self._lock = threading.Lock()
+        for name in self.roles:
+            self.agent_dir(name).mkdir(parents=True, exist_ok=True)
+            self.system_dir(name).mkdir(parents=True, exist_ok=True)
+            (self.agent_dir(name) / "history.md").touch()
+        meta = self.run_dir / "system" / "meta.json"
+        if not meta.exists():
+            meta.write_text(json.dumps(
+                {"roles": self.roles, "created": time.strftime("%Y-%m-%d %H:%M:%S")},
+                ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # ── 置き場所 ─────────────────────────────────────────────
+    def agent_dir(self, name: str) -> Path:
+        return self.run_dir / "agents" / name
+
+    def system_dir(self, name: Optional[str] = None) -> Path:
+        return self.run_dir / "system" / name if name else self.run_dir / "system"
+
+    # ── 書き込み ─────────────────────────────────────────────
+    def write_line(self, name: str, tick: int, kind: str, text: str,
+                   data: Optional[Dict[str, Any]] = None) -> None:
+        """本人の history.md に1行足し、同じ内容を system 側の jsonl にも残す。"""
+        one_line = " ".join(str(text).split())
+        rec = {"tick": int(tick), "observer": name, "role": self.roles.get(name),
+               "kind": kind, "text": one_line, "data": data or {}}
+        with self._lock:
+            self._append(self.agent_dir(name) / "history.md", f"tick {int(tick)}: {one_line}\n")
+            self._append_json(self.system_dir(name) / "history.jsonl", rec)
+            self._append_json(self.system_dir() / "truth.jsonl", rec)
+
+    def write_intent(self, name: str, tick: int, mode: str, detail: str = "") -> None:
+        with self._lock:
+            self._append_json(self.system_dir(name) / "intent.jsonl",
+                              {"tick": int(tick), "mode": mode, "detail": detail})
+
+    def write_track(self, name: str, rec: Dict[str, Any]) -> None:
+        with self._lock:
+            self._append_json(self.system_dir(name) / "track.jsonl", rec)
+
+    @staticmethod
+    def _append(path: Path, text: str) -> None:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+
+    def _append_json(self, path: Path, rec: Dict[str, Any]) -> None:
+        self._append(path, json.dumps(rec, ensure_ascii=False, default=_jsonable) + "\n")
+
+    # ── 読み出し ─────────────────────────────────────────────
+    def read_jsonl(self, path: Path) -> List[Dict[str, Any]]:
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def truth_records(self) -> List[Dict[str, Any]]:
+        return sorted(self.read_jsonl(self.system_dir() / "truth.jsonl"), key=lambda r: r["tick"])
+
+    # ── 試合の終わり ──────────────────────────────────────────
+    def finalize(self, witness_window_ticks: int = 10) -> Path:
+        """truth.md を作る。キルごとに、そのとき犯人か被害者を視界に入れていた人（目撃者）を track から数える。"""
+        with self._lock:
+            recs = self.truth_records()
+            tracks = {n: self.read_jsonl(self.system_dir(n) / "track.jsonl") for n in self.roles}
+            kills = [r for r in recs if r["kind"] == "kill"]
+            lines = ["# 正解の時系列（エージェントには見せない）", ""]
+            lines.append("役職: " + "、".join(f"{n}（{_ROLE_JA.get(r, r)}）" for n, r in self.roles.items()))
+            lines.append("")
+            if kills:
+                lines += ["## キル", "", "| tick | 犯人 | 被害者 | 場所 | 目撃者（track から） |", "|---|---|---|---|---|"]
+                for k in kills:
+                    d = k.get("data", {})
+                    victim = d.get("victim") or "不明"
+                    seers = witnesses(tracks, k["observer"], d.get("victim"), k["tick"], witness_window_ticks)
+                    lines.append(f"| {k['tick']} | {k['observer']} | {victim} | {d.get('place', '')} | "
+                                 f"{'、'.join(seers) if seers else 'なし'} |")
+                lines.append("")
+            lines += ["## 全員の記録（tick 順）", "", "| tick | 記録した人 | 種類 | 内容 |", "|---|---|---|---|"]
+            for r in recs:
+                lines.append(f"| {r['tick']} | {r['observer']} | {r['kind']} | {r['text']} |")
+            out = self.system_dir() / "truth.md"
+            out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return out
+
+
+_ROLE_JA = {"crewmate": "クルー", "imposter": "インポスター"}
+
+
+def witnesses(tracks: Dict[str, List[Dict[str, Any]]], killer: str, victim: Optional[str],
+              tick: int, window: int) -> List[str]:
+    """tick の前後 window の間に、犯人か被害者を in_sight で見ていた人（犯人と被害者は除く）。"""
+    targets = {killer} | ({victim} if victim else set())
+    seen: List[str] = []
+    for name, recs in tracks.items():
+        if name in targets:
+            continue
+        for r in recs:
+            if abs(r.get("tick", -10**9) - tick) <= window and targets & set(r.get("visible", [])):
+                seen.append(name)
+                break
+    return sorted(seen)
+
+
+def nearest(name_pos: Iterable[tuple], pos) -> Optional[str]:
+    best, best_d = None, None
+    for n, p in name_pos:
+        if p is None:
+            continue
+        d = distance(p, pos)
+        if best_d is None or d < best_d:
+            best, best_d = n, d
+    return best
+
+
+def _jsonable(o: Any) -> Any:
+    if isinstance(o, (set, tuple)):
+        return list(o)
+    return str(o)
