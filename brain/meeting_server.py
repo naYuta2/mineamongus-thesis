@@ -25,7 +25,8 @@
 起動（deepagents 環境で、brain/ から）:
     python meeting_server.py --port 8765                  # 本物のモデル（試合側から渡された呼び出し先）
     python meeting_server.py --port 8765 --fake           # 偽物のモデル（流れの確認用）
-    python meeting_server.py --env-file ../scripts/.env   # API キーを .env から読む
+    python meeting_server.py --env-file ../scripts/.env   # API キーを .env から読む（省略しても ../scripts/.env があれば読む）
+    ※ API キーは試合側からは渡さない（モデル名・呼び出し先・温度だけを Aria から受け取る）
 """
 
 from __future__ import annotations
@@ -503,11 +504,19 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--fake", action="store_true", help="偽物のモデルを使う（API なし）")
-    ap.add_argument("--env-file", default=None, help="API キーなどを読む .env（例 ../scripts/.env）")
+    ap.add_argument("--env-file", default=None,
+                    help="API キーなどを読む .env（省略すると、../scripts/.env があればそれを読む）")
     args = ap.parse_args()
-    if args.env_file:
+    env_file = args.env_file or str(Path(__file__).resolve().parent.parent / "scripts" / ".env")
+    if Path(env_file).is_file():
         from dotenv import load_dotenv
-        load_dotenv(args.env_file)
+        load_dotenv(env_file)
+        keys = [k for k in ("OPENAI_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY") if os.environ.get(k)]
+        print(f"{env_file} を読みました（API キー: {', '.join(keys) or 'なし'}）", flush=True)
+    elif args.env_file:
+        raise SystemExit(f"{args.env_file} がない")
+    else:
+        print("[注意] .env が見つからない。API キーは環境変数から読む（手元の vLLM ならキーは要らない）", flush=True)
     FAKE = FAKE or args.fake
     print(f"会議サーバーを起動します（http://{args.host}:{args.port}、モデル：{'偽物（--fake）' if FAKE else '試合側から渡されたもの'}）。"
           "読み込みに少し時間がかかることがあります", flush=True)

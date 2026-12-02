@@ -13,8 +13,9 @@ Aria の meeting_module と vote_module を、会議サーバーに問い合わ�
 
 - モデルは、各エージェントの Aria の会議用・投票用の LLM（ChatOpenAI）から、モデル名・呼び出し先・温度などを
   取り出して、そのまま会議サーバーに渡す（探索と会議で同じモデルになる）
-- 会議サーバーにつながらない・時間内に答えない・エラーを返したときは、そのターンだけ Aria の元のモジュールで
-  発言・投票する（試合は止めない）
+- 会議サーバーにつながらない・時間内に答えない・サーバーの中のエラー（API キーがないなど）で発言や票が
+  決まらなかったときは、そのターンだけ Aria の元のモジュールで発言・投票する（試合は止めない）
+- API キーは渡さない。会議サーバーは自分で .env を読む（scripts/.env があれば自動で読む）
 - 公式スクリプトが直接読み書きする属性（meeting_module._speech_count、vote_module._has_voted /
   _last_vote_target）は、差し替えた版も同じ名前で持つ
 - 投票の結果は、RecordingEnv から受け取って会議サーバーの会議の記録に書き足す
@@ -158,9 +159,16 @@ class BrainMeetingModule:
             res = self.original.run(state_builder, memory, verbose)
             self._speech_count = getattr(self.original, "_speech_count", self._speech_count + 1)
             return res
+        text = clean_chat(r.get("message", ""))
+        if r.get("error") and not text:
+            # 会議サーバーの中でエラー（API キーがない・モデル名の誤りなど）→ このターンだけ Aria の元のモジュール
+            _log(f"{self.bot_name}: 会議サーバーのエラーなので、Aria の会議モジュールで発言する（{r['error']}）")
+            self.bridge.fallbacks += 1
+            res = self.original.run(state_builder, memory, verbose)
+            self._speech_count = getattr(self.original, "_speech_count", self._speech_count + 1)
+            return res
         if r.get("error"):
             _log(f"{self.bot_name}: 会議サーバーのエラー（{r['error']}）")
-        text = clean_chat(r.get("message", ""))
         self._speech_count += 1
         if hasattr(state_builder, "speech_counts"):
             state_builder.speech_counts[self.bot_name] = self._speech_count
@@ -204,6 +212,14 @@ class BrainVoteModule:
             r = self.bridge.client.vote(st)
         except Exception as e:  # noqa: BLE001
             _log(f"{self.bot_name}: 会議サーバーに聞けなかったので、Aria の投票モジュールで投票する（{type(e).__name__}: {e}）")
+            self.bridge.fallbacks += 1
+            res = self.original.run(game_state, state_builder, memory, verbose)
+            self._has_voted = getattr(self.original, "_has_voted", True)
+            self._last_vote_target = getattr(self.original, "_last_vote_target", None)
+            return res
+        if r.get("error") and not r.get("reason"):
+            # 投票しないまま終わった（会議サーバーの中でエラーなど）→ Aria の元のモジュールで投票する
+            _log(f"{self.bot_name}: 会議サーバーで票が決まらなかったので、Aria の投票モジュールで投票する（{r['error']}）")
             self.bridge.fallbacks += 1
             res = self.original.run(game_state, state_builder, memory, verbose)
             self._has_voted = getattr(self.original, "_has_voted", True)

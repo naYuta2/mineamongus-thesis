@@ -161,3 +161,14 @@ def test_chat_helpers():
         [{"speaker": "Steve", "message": "やあ"}]
     assert bm.clean_chat("あ\nい\\う") == "あ い う"
     assert len(bm.clean_chat("あ" * 400)) == bm.CHAT_MAX_CHARS
+
+
+def test_fallback_when_server_turn_fails(game):
+    agents, bridge, root = game
+    # 会議サーバーの中でエラー（API キーがないなど）で、発言も票も決まらなかった
+    bridge.client.speak = lambda st: {"message": "", "error": "AuthenticationError: no api key", "calls": 1}
+    bridge.client.vote = lambda st: {"vote": "skip", "reason": "", "error": "AuthenticationError: no api key"}
+    assert agents[3].meeting_module.run(builder(), memory())["code"] == "ORIGINAL_MEETING:Olivia"
+    gs = NS(alive_votable_players=["James", "Steve", "Jason"])
+    assert agents[3].vote_module.run(gs, builder(), memory())["code"] == "ORIGINAL_VOTE:Olivia"
+    assert bridge.fallbacks == 2
