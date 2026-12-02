@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 import threading
 import traceback
@@ -27,6 +28,11 @@ from .recorder import ActionRecorder, RecorderConfig
 from .rooms import distance, room_of
 from .store import RunHistory
 
+
+# サーバーの正式な投票の結果（公式の env_adapter の VOTE_REVEAL_RE / VOTE_SKIPPED_TEXT を、文の途中でも拾えるようにしたもの）
+_VOTE_REVEAL = re.compile(r"\b([A-Za-z0-9_]+) was (?:a|an) (Crewmate|Imposter)\b", re.I)
+_VOTE_SKIP = re.compile(r"No one was ejected", re.I)
+_PLAYER_CHAT = re.compile(r"<[A-Za-z0-9_]+>")
 
 # track.jsonl の "raw" に残す、観測の元の値（公式の env_adapter が読む得点板の値）
 _RAW_KEYS = ("tick", "phase", "ghost", "atk_ready", "attack_ready", "doing_mission", "talk", "meeting_1min")
@@ -101,8 +107,11 @@ class RecordingEnv:
         self._ups: Dict[str, set] = {n: set() for n in self.names}         # atk_ready_up の tick
         self._kills: Dict[str, List[int]] = {n: [] for n in self.names}   # 犯人と決まったキルの tick
         self._pending: List[dict] = []                                     # 犯人がまだ決まらないキル
+        self._vote_pending: Optional[dict] = None   # スクリプトが数えた仮の投票の結果（正式な結果を待っている）
+        self._vote_auth_tick: Optional[int] = None  # 最後にサーバーの正式な投票の結果が届いた tick
         for i, n in enumerate(self.names):
             self._hook_memory(i, n)
+            self._hook_state_builder(i, n)
 
     def step(self, *args: Any, **kwargs: Any):
         result = self._env.step(*args, **kwargs)
@@ -129,6 +138,11 @@ class RecordingEnv:
                 plans[name] = self._plan_of(i, name)
             except Exception:
                 self._warn(name)
+
+        try:
+            self._scan_vote_text(obs_list)
+        except Exception:
+            self._warn("vote")
 
         # 2. 探索中にゴーストになった人がいれば、犯人を決めて犯人の記録に書く。
         #    決まらなかったキルは、キルの待ち時間（atk_ready）の変化から後で確定する
@@ -159,6 +173,10 @@ class RecordingEnv:
             self._record_server()
         except Exception:
             self._warn("server")
+        try:
+            self._flush_vote()
+        except Exception:
+            self._warn("vote")
 
     def _hook_memory(self, i: int, name: str) -> None:
         """エージェントの memory.add_module_entry を横から写し取る（元の処理はそのまま呼ぶ）。
@@ -191,6 +209,79 @@ class RecordingEnv:
             setattr(mem, "add_module_entry", add_module_entry)
         except Exception:
             self._warn(name)
+
+    def _hook_state_builder(self, i: int, name: str) -> None:
+        """エージェントの state_builder._process_event を横から写し取る（元の処理はそのまま呼ぶ）。
+
+        公式スクリプトは、会議のあとに各自の投票先を数えた「仮の投票の結果」を、観測を通さずに
+        state_builder._process_event(GameEvent(type="vote_result", ...)) で直接渡している。
+        それを拾って、記録係に投票の結果として書かせる。8人分同じものが届くが、記録係が会議ごとに1回だけ書く。
+        """
+        if not self.agents or i >= len(self.agents):
+            return
+        sb = getattr(self.agents[i], "state_builder", None)
+        orig = getattr(sb, "_process_event", None)
+        if not callable(orig) or getattr(orig, "_recorder_hook", False):
+            return
+
+        def _process_event(event, *args, **kwargs):
+            try:
+                if getattr(event, "type", None) == "vote_result":
+                    data = dict(getattr(event, "data", {}) or {})
+                    self._on_vote(data, authoritative=bool(data.get("authoritative")))
+            except Exception:
+                self._warn(name)
+            return orig(event, *args, **kwargs)
+
+        _process_event._recorder_hook = True
+        try:
+            setattr(sb, "_process_event", _process_event)
+        except Exception:
+            self._warn(name)
+
+    def _on_vote(self, data: dict, authoritative: bool) -> None:
+        """投票の結果を受け取る。正式な結果はすぐ書き、仮の結果は vote_wait_ticks だけ正式な結果を待つ。"""
+        rec = {"tick": self._last_tick, "ejected": data.get("ejected"), "role": data.get("ejected_role"),
+               "skipped": bool(data.get("skipped")) or not data.get("ejected"),
+               "source": data.get("source") or ("server" if authoritative else "orchestration")}
+        if authoritative:
+            self._vote_pending = None
+            self._vote_auth_tick = self._last_tick
+            self._deliver_vote(rec)
+        elif self._vote_auth_tick is None or self._last_tick - self._vote_auth_tick > 2000:
+            self._vote_pending = self._vote_pending or rec
+
+    def _flush_vote(self) -> None:
+        p = self._vote_pending
+        if p and self._last_tick - p["tick"] >= self.config.vote_wait_ticks:
+            self._vote_pending = None
+            self._deliver_vote(p)
+
+    def _deliver_vote(self, v: dict) -> None:
+        for r in self.recorders.values():
+            r.record_vote_result(v["tick"], v["ejected"], v["role"], v["skipped"], v["source"])
+        self.history.write_system(v["tick"], "vote_result",
+                                  "投票の結果、誰も追放されなかった" if v["skipped"]
+                                  else f"投票の結果、{v['ejected']} が追放された（{v['role']}）", v)
+
+    def _scan_vote_text(self, obs_list: Sequence[Any]) -> None:
+        """観測のイベントの文から、サーバーの正式な投票の結果を探す（文の途中にあっても拾う）。"""
+        for i in range(len(self.names)):
+            if i >= len(obs_list) or obs_list[i] is None:
+                continue
+            for e in _raw(obs_list[i], "event") or []:
+                ev = _plain(e)
+                msg = ev.get("message", "") if isinstance(ev, dict) else str(ev)
+                if not msg or _PLAYER_CHAT.search(msg):
+                    continue  # プレイヤーの発言（<名前> …）は、結果を言っていても数えない
+                m = _VOTE_REVEAL.search(msg)
+                if m and m.group(1) in self.recorders:
+                    self._on_vote({"ejected": m.group(1), "ejected_role": m.group(2).lower(),
+                                   "skipped": False, "source": "server_text"}, authoritative=True)
+                    return
+                if _VOTE_SKIP.search(msg):
+                    self._on_vote({"ejected": None, "skipped": True, "source": "server_text"}, authoritative=True)
+                    return
 
     def _decided_kill(self, imp: str, victim: str, tick: int) -> Optional[dict]:
         """imp が、tick までの kill_exec_window_ticks の間に、victim（か "nearest"）へのキルの実行を決めていたか。"""

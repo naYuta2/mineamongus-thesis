@@ -67,6 +67,7 @@ class RecorderConfig:
     kill_exec_window_ticks: int = 600 # 死ぬ前のこの時間内に kill モジュールがキルの実行を決めていたら、それを決め手にする（JS の制限時間 30 秒）
     cooldown_ticks: int = 3600        # キルの待ち時間。キルから この時間以内に atk_ready が 1→0 になった人が犯人
     cooldown_tol_ticks: int = 200     # 待ち時間が明ける（atk_ready_up）tick の許容のずれ
+    vote_wait_ticks: int = 200        # スクリプトが数えた仮の投票の結果は、サーバーの正式な結果をこの時間待ってから使う
     kill_window_ticks: int = 60       # 自分のキルの直後、この時間内に近くに見えた死体は自分のキルのものとみなす
     victim_window_ticks: int = 60     # 死体のそばで、この時間内まで見えていた人を被害者と推定する
     corpse_confirm_obs: int = 2       # 同じ場所にこの回数続けて見えたものだけを死体とみなす（動くものを除く）
@@ -148,6 +149,8 @@ class ActionRecorder:
         self._task_place: Optional[str] = None  # タスク（またはふり）を始めた場所
         self._missions: Dict[str, Optional[int]] = {}
         self._recent_flip: Optional[tuple] = None  # (tick, [完了になったタスク]) 直前にタスクが完了になった印
+        self._vote_written: Dict[int, tuple] = {}  # 会議の番号 → 書いた投票の結果
+        self._ejected_self = False                 # 自分が投票で追放された
         self._dead_known: set = set()
         self._meeting_no = 0
         self._meeting_open = False
@@ -201,7 +204,7 @@ class ActionRecorder:
             self._flush_pending()
             self._seen.clear()  # 会議の間は目撃を数えない
 
-        self._ghost_check(tick, state)
+        self._ghost_check(tick, state, phase)
 
         if phase == 0 and pos is not None and self._started and not self._ghost:
             # 死んだあと（ゴースト）は、移動・目撃・死体・タスクを記録しない
@@ -578,11 +581,45 @@ class ActionRecorder:
         self._doing = doing
 
     # ── 死亡・会議・投票 ────────────────────────────────────────
-    def _ghost_check(self, tick: int, state: Any) -> None:
+    def _ghost_check(self, tick: int, state: Any, phase: int = 0) -> None:
         ghost = bool(_get(state, "is_ghost", False))
         if ghost and not self._ghost:
-            self._emit(tick, "self_dead", "自分が死亡した（ゴーストになった）", place=self._place())
+            if phase == 1 or self._phase == 1 or self._ejected_self:
+                # 会議の間にゴーストになった＝投票で追放された（キルではない）
+                if not self._ejected_self:
+                    self._emit(tick, "self_ejected", "会議の投票で追放された（ゴーストになった）")
+                self._ejected_self = True
+            else:
+                self._emit(tick, "self_dead", "自分が死亡した（ゴーストになった）", place=self._place())
         self._ghost = ghost
+
+    def record_vote_result(self, tick: int, ejected: Optional[str], role: Optional[str], skipped: bool,
+                           source: str = "") -> None:
+        """会議の投票の結果を書く。同じ会議では1回だけ書き、あとから違う結果が届いたら訂正を書く。
+
+        結果は、サーバーの正式な結果（env_adapter の vote_result）と、公式スクリプトが数えた仮の結果
+        （state_builder に直接渡される）の2つの経路で届く。RecordingEnv が両方を集めてここに渡す。
+        """
+        key = (None, True) if (skipped or not ejected) else (ejected, False)
+        meeting = self._meeting_no
+        if self._vote_written.get(meeting) == key:
+            return
+        fix = meeting in self._vote_written
+        role_ja = {"crewmate": "クルー", "imposter": "インポスター"}.get((role or "").lower(), "役職不明")
+        if key[1]:
+            text = f"会議{meeting}の投票の結果、誰も追放されなかった"
+        elif ejected == self.name:
+            text = f"会議{meeting}の投票の結果、自分が追放された"
+        else:
+            text = f"会議{meeting}の投票の結果、{ejected} が追放された（{role_ja}だった）"
+            self._dead_known.add(ejected)
+        if fix:
+            text = "（訂正）" + text
+        self._vote_written[meeting] = key
+        if ejected == self.name and not skipped:
+            self._ejected_self = True
+        self._emit(tick, "vote_result_fix" if fix else "vote_result", text, ejected=ejected,
+                   ejected_role=role, skipped=bool(key[1]), meeting=meeting, source=source)
 
     def _events(self, tick: int, phase: int, state: Any) -> None:
         for e in _get(state, "events") or []:
@@ -595,19 +632,14 @@ class ActionRecorder:
                 self._open_meeting(tick, data.get("trigger"), (reporter, victim))
             elif etype == "player_died":
                 who = data.get("player_name")
+                # 追放された人も [DEAD] で知らされることがある。投票の結果を書いた人は「死亡」と書かない
                 if who and who != self.name and who not in self._dead_known:
                     self._dead_known.add(who)
                     self._emit(tick, "death_notice", f"{who} の死亡が知らされた", player=who)
             elif etype == "vote_result":
-                if data.get("skipped") or not data.get("ejected"):
-                    text = f"会議{self._meeting_no}の投票の結果、誰も追放されなかった"
-                else:
-                    ej, role = data["ejected"], data.get("ejected_role")
-                    role_ja = {"crewmate": "クルー", "imposter": "インポスター"}.get(role or "", "役職不明")
-                    text = f"会議{self._meeting_no}の投票の結果、{ej} が追放された（{role_ja}だった）"
-                    self._dead_known.add(ej)
-                self._emit(tick, "vote_result", text, ejected=data.get("ejected"),
-                           ejected_role=data.get("ejected_role"), meeting=self._meeting_no)
+                self.record_vote_result(tick, data.get("ejected"), data.get("ejected_role"),
+                                        bool(data.get("skipped")) or not data.get("ejected"),
+                                        data.get("source") or "adapter")
             elif etype == "mission_completed" and self.role != "imposter":
                 # 全員に届くメッセージかもしれないので、本人が作業中のときだけ「完了が近い」印にする
                 key = data.get("mission_key")

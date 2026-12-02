@@ -762,3 +762,89 @@ def test_unresolved_kill_without_attack_is_found_later(hist):
     assert ("tick 12050: 自分のキルの待ち時間が始まっていた。tick 9652 に Cafeteria で Martin をキルしていた"
             in lines(hist, "Olivia"))
     assert not any("Martin" in line for line in lines(hist, "James"))
+
+
+
+# ── 投票の結果 ─────────────────────────────────────────────────────
+def vote_game(hist, frames, inject_at=None, injected=None):
+    """frames: [(tick, phase, Steve の ghost, 観測のイベント)]。inject_at の tick で、公式スクリプトと同じく
+    各エージェントの state_builder._process_event に仮の投票の結果を直接渡す。"""
+    names = ["Steve", "James", "Olivia"]
+    seen = {n: [] for n in names}
+
+    def sb(n):
+        b = NS()
+        b._process_event = lambda ev: seen[n].append(ev)
+        return b
+    agents = [NS(_last_mode=None, state_builder=sb(n)) for n in names]
+    fr = []
+    for t, phase, ghost, ev in frames:
+        f = [state(t, CAFE, phase=phase, ghost=ghost), state(t, CAFE, phase=phase), state(t, CAFE, phase=phase)]
+        f[1].event = ev
+        fr.append(f)
+    env = FakeEnv(fr)
+    renv = RecordingEnv(env, hist, names=names, agents=agents,
+                        config=RecorderConfig(start_wait_ticks=0, teleport_speed=1e9, meeting_event_grace_obs=1),
+                        adapter_factory=FakeAdapter)
+    for t, *_ in frames:
+        renv.step([None] * 3)
+        if t == inject_at:
+            for a in agents:
+                a.state_builder._process_event(NS(type="vote_result", message="(orchestration provisional)",
+                                                  data=injected))
+    renv.close()
+    return renv, seen
+
+
+def test_provisional_vote_result_from_state_builder(hist):
+    data = {"ejected": "Steve", "ejected_role": "crewmate", "skipped": False,
+            "source": "orchestration_tally", "authoritative": False}
+    frames = [(100, 0, False, []), (200, 1, False, []), (300, 1, False, []),
+              (400, 1, True, []), (600, 1, True, []), (700, 0, True, [])]
+    renv, seen = vote_game(hist, frames, inject_at=300, injected=data)
+    assert "tick 300: 会議1の投票の結果、Steve が追放された（クルーだった）" in lines(hist, "James")
+    assert "tick 300: 会議1の投票の結果、自分が追放された" in lines(hist, "Steve")
+    assert "self_dead" not in kinds(hist, "Steve")          # 追放はキルではない
+    assert "kill_unresolved" not in [r["kind"] for r in hist.truth_records()]
+    assert len(seen["James"]) == 1                          # 元の state_builder にも届いている
+    assert kinds(hist, "James").count("vote_result") == 1   # 8人分届いても1回だけ
+
+
+def test_server_vote_text_wins_over_provisional(hist):
+    reveal = [{"type": "chat", "message": "James was an Imposter.", "tick": 300}]
+    wrong = {"ejected": None, "skipped": True, "source": "orchestration_tally", "authoritative": False}
+    frames = [(100, 0, False, []), (200, 1, False, []), (300, 1, False, reveal),
+              (400, 1, False, []), (700, 0, False, [])]
+    vote_game(hist, frames, inject_at=300, injected=wrong)
+    ls = lines(hist, "Steve")
+    assert "tick 300: 会議1の投票の結果、James が追放された（インポスターだった）" in ls
+    assert not any("誰も追放されなかった" in line for line in ls)
+
+
+def test_player_chat_is_not_a_vote_result(hist):
+    chat = [{"type": "chat", "message": "<Steve> I think Michael was a Crewmate.", "tick": 300}]
+    frames = [(100, 0, False, []), (200, 1, False, []), (300, 1, False, chat), (700, 0, False, [])]
+    vote_game(hist, frames)
+    assert "vote_result" not in kinds(hist, "Steve")
+
+
+def test_corrected_vote_result(hist):
+    r = rec("Steve", "crewmate", hist)
+    r.observe(state(0, CAFE))
+    r.observe(state(10, CAFE, phase=1, events=[("meeting_start", {"trigger": "emergency"})]))
+    r.record_vote_result(20, None, None, True, "orchestration")
+    r.record_vote_result(25, None, None, True, "server")           # 同じ結果は書かない
+    r.record_vote_result(30, "James", "imposter", False, "server")  # 違う結果は訂正として書く
+    r.close()
+    assert lines(hist, "Steve")[-2:] == ["tick 20: 会議1の投票の結果、誰も追放されなかった",
+                                         "tick 30: （訂正）会議1の投票の結果、James が追放された（インポスターだった）"]
+
+
+def test_ejected_player_dead_notice_is_not_death(hist):
+    r = rec("Steve", "crewmate", hist)
+    r.observe(state(0, CAFE))
+    r.observe(state(10, CAFE, phase=1, events=[("meeting_start", {"trigger": "emergency"})]))
+    r.record_vote_result(20, "James", "imposter", False, "server")
+    r.observe(state(30, CAFE, phase=1, events=[("player_died", {"player_name": "James"})]))
+    r.close()
+    assert "death_notice" not in kinds(hist, "Steve")
