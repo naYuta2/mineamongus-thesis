@@ -65,7 +65,17 @@ tips の自己学習（--learn）:
     3. 待ち時間が --max-wait 秒を超える（1日の上限など）か、やり直しを使い切ったら、この回を打ち切る。
        偽の発言は記録せず、status.json に complete: false を残す（終了コード 2）
 
-出力（毎回 demo_meeting/ を作り直す）:
+速さの改善（初期設定はすべて有効）:
+    --harness lean          deepagents の標準のツールのうち、削除・コマンド実行・サブエージェント・ToDo を外し、
+                            ls / read_file / grep / glob / write_file / edit_file と自作のツールだけを渡す（プロンプトが短くなる）。
+                            --harness deep で以前の create_deep_agent に戻す
+    発言・投票・振り返り・tips の書き直しを済ませたら、そのターンをすぐ終える（締めの LLM 呼び出しを省く）。--no-end-turn で切る
+    --parallel N            投票と振り返りを N 人ずつ同時に行う（票は集計まで誰にも見えないので、順番に意味はない）。1 なら順番に
+    --keep-history のとき、前に読んだときから変わっていないファイルを読み直したら「変わっていない」とだけ返し、
+                            増えただけなら増えた行だけを返す（会話に前の内容が残っているため）。--no-dedupe-reads で切る
+    各ターンの所要時間・行動（発言・投票）までの時間・LLM 呼び出しごとの時間は、transcript と status.json の "timing" に残る
+
+出力（毎回 demo_meeting/ を作り直す。--out で場所を変えられる）:
     demo_meeting/truth.md                正解の時系列（エージェントには見せない）
     demo_meeting/meetings_master.md      システムが書く会議の記録（正本）
     demo_meeting/agents/<名前>/          各エージェントのフォルダ（本人にはこれが "/" に見える）
@@ -76,6 +86,8 @@ tips の自己学習（--learn）:
 
 import argparse
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
 import random
 import re
@@ -89,8 +101,9 @@ from typing import Any, Literal, get_args, get_origin
 from deepagents import create_deep_agent
 from deepagents.backends import FilesystemBackend
 from deepagents.middleware.filesystem import FilesystemPermission
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.tools import StructuredTool, tool
 from pydantic import BaseModel, Field, create_model
@@ -447,10 +460,15 @@ AGENTS: dict[str, dict] = build_cast("duo")  # main() で --cast に合わせて
 # ──────────────────────────────────────────────
 _LOG = None
 # この回が最後まで回ったか・429 が何回出たかの記録（demo_meeting/status.json に保存）
-_STATUS: dict[str, Any] = dict(complete=False, rate_limits=[], errors=[], orders=[], invalid_votes=[])
+_STATUS: dict[str, Any] = dict(complete=False, rate_limits=[], errors=[], orders=[], invalid_votes=[], timing=[])
+_TL = threading.local()  # --parallel のとき、スレッドごとに画面への出力をためておく
 
 
 def out(text: str = "") -> None:
+    buf = getattr(_TL, "buf", None)
+    if buf is not None:  # 同時に動いているターンの出力は、終わってからまとめて出す（混ざらないように）
+        buf.append(text)
+        return
     print(text)
     if _LOG:
         _LOG.write(text + "\n")
@@ -541,6 +559,7 @@ def append_event(name: str, text: str) -> None:
 # 4. ツール（エージェントごとに作る）
 # ──────────────────────────────────────────────
 _SPOKEN: dict[str, str] = {}  # このターンに speak で言った内容（ターンごとに空にする）
+_ACTED_AT: dict[str, float] = {}  # このターンに発言・投票・回答した時刻（行動までの時間を測る）
 _CLOSED = False  # --vote-anytime で全員の票がそろい、会議が終わったか（そろえた人のターンの途中で True になる）
 
 
@@ -561,6 +580,7 @@ def make_speak(owner: str):
         if not text.strip():
             return "エラー：発言が空。"
         _SPOKEN[owner] = text.strip()
+        _ACTED_AT[owner] = time.time()
         return "発言した。このターンはこれで終わり。"
 
     return speak
@@ -632,6 +652,7 @@ def make_vote(owner: str, candidates: list[str], reason_first: bool = False, in_
         if done:
             return f"エラー：もう {done['target']} に投票した。投票は1回だけで、変えられない。"
         _VOTED[owner] = dict(target=target, reason=" ".join(str(reason).split()), self_vote=(target == owner))
+        _ACTED_AT[owner] = time.time()
         if in_discussion and all_voted():  # 最後の1票。このターンの発言で会議を終える（main が閉じる）
             if owner in _SPOKEN:
                 return f"{target} に投票した。これで全員が投票したので、会議はここで終わり。これ以上ツールを使わずに終えて。"
@@ -688,6 +709,7 @@ def make_debrief(owner: str):
         if owner in _DEBRIEFS:
             return "エラー：もう回答した。回答は1回だけ。"
         _DEBRIEFS[owner] = answers
+        _ACTED_AT[owner] = time.time()
         return "回答を記録した。これで終わり。これ以上ツールを使わずに終えて。"
 
     t = StructuredTool.from_function(
@@ -912,11 +934,16 @@ def make_agent(name: str, args, phase: str = "speak"):
         if args.vote_anytime:  # 議論の途中でも投票できる
             tools.append(make_vote(name, alive_players(), args.reason_first, in_discussion=True))
             prompt += VOTE_ANYTIME_RULE
-    return create_deep_agent(
+    middleware = []
+    if args.end_turn:
+        middleware.append(make_end_turn(name, phase))
+    if args.keep_history and args.dedupe_reads:
+        middleware.append(make_read_cache(name))
+    return build_agent(
         model=make_model(name, args, phase),
         tools=tools,
         system_prompt=prompt,
-        backend=FilesystemBackend(root_dir=str(ROOT / "agents" / name), virtual_mode=True),
+        root=ROOT / "agents" / name,
         # 事実の記録（行動履歴・会議記録・評価の記録）は本人が書き換えられないようにする
         permissions=[
             FilesystemPermission(
@@ -925,7 +952,102 @@ def make_agent(name: str, args, phase: str = "speak"):
                 mode="deny",
             )
         ],
+        middleware=middleware,
+        harness=args.harness,
     )
+
+
+# 速さの改善 3：使うツールだけを渡す（deepagents の標準の削除・コマンド実行・サブエージェント・ToDo の説明をプロンプトに入れない）
+# write_file / edit_file は残す（/players/<名前>.md へのメモは書いてよい設計。事実の記録は permissions で書き込みを禁止している）
+LEAN_FS_TOOLS = ["ls", "read_file", "grep", "glob", "write_file", "edit_file"]
+_HARNESS_WARNED = False
+
+
+def build_agent(model, tools, system_prompt, root: Path, permissions=None, middleware=(), harness: str = "lean"):
+    """harness="lean" なら LangChain の create_agent に、ファイルを読むツールと自作のツールだけを渡す。
+    "deep"（以前の動き）なら create_deep_agent。lean が使えない版の deepagents なら deep に戻す"""
+    global _HARNESS_WARNED
+    backend = FilesystemBackend(root_dir=str(root), virtual_mode=True)
+    if harness == "lean":
+        try:
+            from langchain.agents import create_agent
+            from deepagents.middleware.filesystem import FilesystemMiddleware
+
+            mw = [FilesystemMiddleware(backend=backend, tools=LEAN_FS_TOOLS, permissions=permissions)]
+            try:  # 途中で切れたツール呼び出しを直す（keep-history で前の会話をつなぐときの保険）
+                from deepagents.middleware.patch_tool_calls import PatchToolCallsMiddleware
+                mw.append(PatchToolCallsMiddleware())
+            except ImportError:
+                pass
+            return create_agent(model=model, tools=tools, system_prompt=system_prompt, middleware=mw + list(middleware))
+        except (ImportError, TypeError) as e:
+            if not _HARNESS_WARNED:
+                out(f"[注意] --harness lean が使えない版なので、deep で動かす（{type(e).__name__}: {str(e)[:120]}）")
+                _HARNESS_WARNED = True
+    return create_deep_agent(model=model, tools=tools, system_prompt=system_prompt, backend=backend,
+                             permissions=permissions, middleware=list(middleware))
+
+
+# 速さの改善 1：発言・投票・回答を済ませたら、次の LLM 呼び出しをせずにターンを終える
+def make_end_turn(owner: str, phase: str):
+    from langchain.agents.middleware import before_model
+
+    def done() -> bool:
+        if phase == "vote":
+            return owner in _VOTED
+        if phase == "debrief":
+            return owner in _DEBRIEFS
+        return owner in _SPOKEN
+
+    @before_model(can_jump_to=["end"], name=f"EndTurn_{owner}")
+    def end_turn(state, runtime):
+        return {"jump_to": "end"} if done() else None
+
+    return end_turn
+
+
+def make_end_turn_when(cond, label: str):
+    from langchain.agents.middleware import before_model
+
+    @before_model(can_jump_to=["end"], name=f"EndTurn_{label}")
+    def end_turn(state, runtime):
+        return {"jump_to": "end"} if cond() else None
+
+    return end_turn
+
+
+# 速さの改善 4：--keep-history のとき、前に読んだときから変わっていないファイルは中身を返さない
+_READ_CACHE: dict[str, dict[str, str]] = {}  # 名前 → {パス: 最後に読ませた中身}（会話に残っている内容）
+
+
+def make_read_cache(owner: str):
+    from langchain.agents.middleware import wrap_tool_call
+
+    @wrap_tool_call(name=f"ReadCache_{owner}")
+    def read_cache(request, handler):
+        tc = request.tool_call
+        args = tc.get("args") or {}
+        path = args.get("file_path") or args.get("path")
+        if tc.get("name") != "read_file" or not path or args.get("offset"):
+            return handler(request)  # 一部だけ読むときは、そのまま読ませる
+        f = (ROOT / "agents" / owner / str(path).lstrip("/"))
+        if not f.is_file():
+            return handler(request)
+        text = f.read_text(encoding="utf-8")
+        cache = _READ_CACHE.setdefault(owner, {})
+        old = cache.get(path)
+        if old is not None and text == old:
+            return ToolMessage(content=f"（{path} は、前に読んだときから変わっていない。前に読んだ内容を見て）",
+                               tool_call_id=tc["id"], name="read_file")
+        if old is not None and text.startswith(old):
+            cache[path] = text
+            return ToolMessage(content=f"（{path} は、前に読んだあとに次の行が増えた。それより前は前に読んだとおり）\n"
+                                       + text[len(old):], tool_call_id=tc["id"], name="read_file")
+        res = handler(request)
+        cache[path] = text
+        return res
+
+    return read_cache
 
 
 # ──────────────────────────────────────────────
@@ -1156,6 +1278,49 @@ def human_turn(name: str, round_no: int, args, phase: str):
             return line
 
 
+class _TurnTimer(BaseCallbackHandler):
+    """LLM の呼び出しごとの所要時間と入力トークン数を測る（速さの改善 0）"""
+
+    def __init__(self):
+        self.calls: list[dict] = []
+        self._start: dict = {}
+        self._lock = threading.Lock()
+
+    def on_chat_model_start(self, serialized, messages, *, run_id, **kwargs):
+        with self._lock:
+            self._start[run_id] = time.time()
+
+    def on_llm_end(self, response, *, run_id, **kwargs):
+        tin = None
+        try:
+            u = getattr(response.generations[0][0].message, "usage_metadata", None) or {}
+            tin = u.get("input_tokens")
+        except Exception:
+            pass
+        with self._lock:
+            t = self._start.pop(run_id, None)
+            self.calls.append(dict(sec=round(time.time() - t, 2) if t else None, input_tokens=tin))
+
+    def on_llm_error(self, error, *, run_id, **kwargs):
+        with self._lock:
+            t = self._start.pop(run_id, None)
+            self.calls.append(dict(sec=round(time.time() - t, 2) if t else None, error=type(error).__name__))
+
+
+def _record_timing(name: str, round_no: int, phase: str, attempt: int, t0: float, timer: "_TurnTimer",
+                   error: str | None = None) -> None:
+    total = time.time() - t0
+    acted = _ACTED_AT.get(name)
+    rec = dict(turn=name, round=round_no, phase=phase, attempt=attempt, total_sec=round(total, 2),
+               to_action_sec=round(acted - t0, 2) if acted else None, calls=list(timer.calls))
+    if error:
+        rec["error"] = error
+    _STATUS["timing"].append(rec)
+    what = {"vote": "投票", "debrief": "回答"}.get(phase, "発言")
+    out(f"（所要 {total:.1f} 秒 / {what}まで " + (f"{acted - t0:.1f} 秒" if acted else "なし")
+        + f" / LLM 呼び出し {len(timer.calls)} 回）")
+
+
 def run_turn(name: str, round_no: int, args, phase: str = "speak"):
     """phase="speak" なら発言（str。最後の票で会議が終わり、発言しなかったときは None）を、phase="vote" なら票（dict）を、
     phase="debrief" なら振り返りの回答（dict。答えなかったら None）を返す。
@@ -1186,6 +1351,7 @@ def run_turn(name: str, round_no: int, args, phase: str = "speak"):
         out(f"[{name}への呼びかけ] {prompt}".replace("\n", "\n              "))
     snap = _snapshot(name)
     prev = list(_HISTORY.get(name, [])) if args.keep_history else []
+    cache_snap = dict(_READ_CACHE.get(name, {}))  # 読んだ内容の記録も、やり直すときはターンの始めに戻す
 
     for attempt in range(1, args.retries + 2):
         _CLOSED = False          # 会議を閉じたのはこのターンの票だけなので、やり直すときは戻す
@@ -1193,14 +1359,20 @@ def run_turn(name: str, round_no: int, args, phase: str = "speak"):
         _VOTED.pop(name, None)   # 投票も同じ
         _INVALID.pop(name, None)
         _DEBRIEFS.pop(name, None)  # 振り返りの回答も同じ
+        _ACTED_AT.pop(name, None)
+        _READ_CACHE[name] = dict(cache_snap)
         agent = make_agent(name, args, phase)  # やり直しのたびに作り直す（途中の会話を持ち越さない）
+        timer = _TurnTimer()
+        t0 = time.time()
         try:
             result = agent.invoke(
                 {"messages": prev + [{"role": "user", "content": prompt}]},
-                config={"recursion_limit": args.max_steps},
+                config={"recursion_limit": args.max_steps, "callbacks": [timer]},
             )
+            _record_timing(name, round_no, phase, attempt, t0, timer)
             break
         except Exception as e:
+            _record_timing(name, round_no, phase, attempt, t0, timer, error=type(e).__name__)
             if _is_recursion(e):
                 # ツールを呼び続けて手数の上限に達した＝エージェント自身の振る舞いなので、データとして残す
                 _STATUS["errors"].append(dict(turn=name, round=round_no, phase=phase, error="GraphRecursionError"))
@@ -1337,6 +1509,38 @@ def game_outcome(alive: list[str]) -> str:
     return "続行"
 
 
+def run_parallel(names: list[str], fn, workers: int, human: str | None = None, human_fn=None) -> dict:
+    """names の LLM のターンを workers 人ずつ同時に回す。各ターンの画面への出力はためておき、終わった順にまとめて出す。
+    human があれば、LLM が考えている間に、メインのスレッドで人間の入力を受け付ける。"""
+    results: dict[str, Any] = {}
+
+    def job(n):
+        _TL.buf = []
+        try:
+            return ("ok", fn(n), _TL.buf)
+        except BaseException as e:  # RunAborted なども、出力を出してからメインのスレッドで投げ直す
+            return ("err", e, _TL.buf)
+        finally:
+            _TL.buf = None
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = {ex.submit(job, n): n for n in names}
+        if human and human_fn:
+            results[human] = human_fn(human)
+        errors = []
+        for f in as_completed(futs):
+            kind, val, buf = f.result()
+            for line in buf:
+                out(line)
+            if kind == "err":
+                errors.append(val)
+            else:
+                results[futs[f]] = val
+    if errors:
+        raise errors[0]
+    return results
+
+
 def run_vote_phase(order: list[str], args, llm_turns: int) -> None:
     voters = [n for n in order if n in alive_players()]
     if _CLOSED:
@@ -1344,7 +1548,24 @@ def run_vote_phase(order: list[str], args, llm_turns: int) -> None:
     else:
         out(f"\n◆ 投票（順番は結果に影響しない。集計まで誰の票も見えない）: {' → '.join(voters)}")
     votes: dict[str, dict] = {}
+    # 速さの改善 2：LLM の投票は同時に行う（票は集計まで誰にも見えないので、順番に意味はない）
+    llm_voters = [n for n in voters if n in AGENTS and n not in _BALLOTS and n != args.human]
+    if args.parallel > 1 and len(llm_voters) > 1:
+        def one_vote(n):
+            v = run_turn(n, 0, args, phase="vote")
+            v["belief_top"] = latest_top_suspect(n)
+            return v
+        votes_llm = run_parallel(llm_voters, one_vote, args.parallel,
+                                 human=(args.human if args.human in voters and args.human not in _BALLOTS else None),
+                                 human_fn=lambda n: dict(run_turn(n, 0, args, phase="vote"),
+                                                         belief_top=latest_top_suspect(n)))
+    else:
+        votes_llm = {}
     for name in voters:
+        if name in votes_llm:
+            votes[name] = votes_llm[name]
+            llm_turns += 1
+            continue
         if name in _BALLOTS:  # --vote-anytime で議論中に投票済み
             votes[name] = dict(_BALLOTS[name], belief_top=latest_top_suspect(name) if name in AGENTS else None)
             if not _CLOSED:
@@ -1451,12 +1672,21 @@ def run_debrief_phase(args) -> None:
     (ROOT / "debrief").mkdir(exist_ok=True)
     answers: dict[str, dict] = {}
     votes = (_STATUS.get("vote") or {}).get("votes", {})
-    for name in AGENTS:
-        if name not in alive_players():
-            continue
-        if args.real and name != args.human:
-            time.sleep(args.sleep)  # 直前の LLM のターンから間をあける
-        ans = run_turn(name, 0, args, phase="debrief")
+    targets = [n for n in AGENTS if n in alive_players()]
+    # 速さの改善 2：振り返りも同時に行う（互いの回答は見えない）
+    llm_targets = [n for n in targets if n != args.human]
+    done: dict[str, Any] = {}
+    if args.parallel > 1 and len(llm_targets) > 1:
+        done = run_parallel(llm_targets, lambda n: run_turn(n, 0, args, phase="debrief"), args.parallel,
+                            human=args.human if args.human in targets else None,
+                            human_fn=lambda n: run_turn(n, 0, args, phase="debrief"))
+    for name in targets:
+        if name in done:
+            ans = done[name]
+        else:
+            if args.real and name != args.human:
+                time.sleep(args.sleep)  # 直前の LLM のターンから間をあける
+            ans = run_turn(name, 0, args, phase="debrief")
         if ans is None:
             continue
         b = votes.get(name, {})
@@ -1493,9 +1723,10 @@ def _invoke_coach(role: str, prompt: str, args):
         _REVISED.pop(role, None)
         model = (ScriptedModel(script=list(FAKE_REVISE_SCRIPT), owner=f"coach-{role}", phase="revise",
                                fail_wait=args.fake_wait) if not args.real else make_model(f"coach-{role}", args))
-        agent = create_deep_agent(model=model, tools=[make_revise_tips(role)],
-                                  system_prompt=f"あなたは Among Us の{TEAM_JA[role]}のコーチ。",
-                                  backend=FilesystemBackend(root_dir=str(d), virtual_mode=True))
+        mw = [make_end_turn_when(lambda: role in _REVISED, f"coach_{role}")] if args.end_turn else []
+        agent = build_agent(model=model, tools=[make_revise_tips(role)],
+                            system_prompt=f"あなたは Among Us の{TEAM_JA[role]}のコーチ。",
+                            root=d, middleware=mw, harness=args.harness)
         try:
             return agent.invoke({"messages": [{"role": "user", "content": prompt}]},
                                 config={"recursion_limit": args.max_steps})
@@ -1577,7 +1808,7 @@ def run_learn_phase(args) -> None:
 # 8. 会議を回す
 # ──────────────────────────────────────────────
 def main() -> None:
-    global _LOG, AGENTS, _USE_MAP, _USE_RULES, _CLOSED
+    global _LOG, AGENTS, _USE_MAP, _USE_RULES, _CLOSED, ROOT
     ap = argparse.ArgumentParser()
     ap.add_argument("--real", action="store_true", help="Groq の本物のモデルを使う")
     ap.add_argument("--provider", choices=["groq", "gemini"], default="groq",
@@ -1633,7 +1864,17 @@ def main() -> None:
     ap.add_argument("--max-wait", type=int, default=300, help="429 の待ち時間がこれ（秒）を超えたら、この回を打ち切る")
     ap.add_argument("--fake-429", type=int, default=0, help="偽物のモデルで 429 を何回起こすか（処理の確認用）")
     ap.add_argument("--fake-wait", type=float, default=2.0, help="偽物の 429 の待ち時間（秒）")
+    ap.add_argument("--harness", choices=["lean", "deep"], default="lean",
+                    help="lean：ファイルを読むツールと自作のツールだけを渡す（速い）。deep：以前の create_deep_agent")
+    ap.add_argument("--no-end-turn", dest="end_turn", action="store_false",
+                    help="発言・投票・回答のあとも LLM にもう1回返事をさせる（以前の動き）")
+    ap.add_argument("--parallel", type=int, default=4, help="投票と振り返りを何人ずつ同時に行うか（1 なら順番に）")
+    ap.add_argument("--no-dedupe-reads", dest="dedupe_reads", action="store_false",
+                    help="--keep-history のとき、変わっていないファイルも毎回読み直させる（以前の動き）")
+    ap.add_argument("--out", default=None, help="出力のフォルダ（初期設定は demo_meeting/）")
     args = ap.parse_args()
+    if args.out:
+        ROOT = Path(args.out).resolve()
 
     _USE_MAP = args.map
     _USE_RULES = args.rules
