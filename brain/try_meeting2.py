@@ -98,9 +98,22 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Literal, get_args, get_origin
 
-from deepagents import create_deep_agent
-from deepagents.backends import FilesystemBackend
-from deepagents.middleware.filesystem import FilesystemPermission
+from core import (
+    DEBRIEF_RULE, DEFAULT_TIPS, FACT_FILES_DENY, CrewDebrief, ImposterDebrief, MAP_MD, MAP_NOTE, N_TIPS, SPEAK_RULE, TIP_MAX_CHARS, TIPS_HEAD,
+    VOTE_ANYTIME_RULE, VOTE_RULE, TurnBook, TurnTimer, build_agent, load_tips_file, make_real_model, render_tips,
+    tips_path,
+)
+from core import crew_prompt as core_crew_prompt
+from core import game_state_text as core_game_state_text
+from core import imposter_prompt as core_imposter_prompt
+from core import make_debrief as core_make_debrief
+from core import make_end_turn as core_make_end_turn
+from core import make_read_cache as core_make_read_cache
+from core import make_revise_tips as core_make_revise_tips
+from core import make_speak as core_make_speak
+from core import make_update_belief as core_make_update_belief
+from core import make_vote as core_make_vote
+from core import save_tips as core_save_tips
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
@@ -128,22 +141,6 @@ PAST_MEETINGS_MD = ""  # 前の会議の記録（meetings.md の先頭に入る�
 #    本番で game.log から各自の記録を作る変換と同じ考え方。
 # ──────────────────────────────────────────────
 # マップのつながり（手書きの図より。Skeld と同じ構造。--map のとき /map.md として全員に渡す）
-MAP_MD = """# マップのつながり
-
-部屋と部屋は Hallway（通路）でつながっている。ベントはない。
-
-- Cafeteria と Upper Engine の間の Hallway。途中から Medbay に入れる
-- Cafeteria と Weapons は直接つながっている
-- Cafeteria と Storage の間の Hallway。途中から Admin に入れる
-- Weapons と Shields の間の Hallway。途中から O2 と Navigation に入れる
-- Storage と Shields の間の Hallway。途中から Communications に入れる
-- Storage と Lower Engine の間の Hallway。途中から Electrical に入れる（Electrical は行き止まり）
-- Upper Engine と Lower Engine の間の Hallway。途中から Reactor と Security に入れる
-
-Medbay、Admin、O2、Navigation、Communications、Electrical、Reactor、Security は、
-Hallway の途中から入る行き止まりの部屋で、通り抜けはできない。
-"""
-
 TRUTH: list[dict[str, Any]] = [
     # ── 全員 ──
     dict(tick=0, actor="*", own="Cafeteria でスタート。全員そろっていた"),
@@ -290,160 +287,48 @@ ROLES = {"James": "imposter", "Olivia": "imposter",
 TEAMMATE = {"James": "Olivia", "Olivia": "James"}
 
 _USE_MAP = False  # --map のとき True（main で設定）
-MAP_NOTE = "/map.md はマップの部屋と通路のつながり（全員が知っている情報）。"
-
 _USE_RULES = False  # --rules のとき True（main で設定）
 
 
 def game_state_text() -> str:
     """ルールと今の状況（人間のプレイヤーなら知っていること）。--rules のときプロンプトと会議の記録の冒頭に入れる"""
-    gone = set(DEAD_ALL) | set(EJECTED)
-    alive = [p for p in PLAYERS if p not in gone]
-    n_imp = sum(1 for p in alive if ROLES.get(p) == "imposter")
-    ejected = "、".join(f"{p}（{r}だった）" for p, r in EJECTED.items())
-    return (
-        f"【ゲームの状況】生存 {len(alive)} 人（{', '.join(alive)}）。そのうちインポスターは {n_imp} 人。"
-        f"死亡: {', '.join(DEAD_ALL)}。" + (f"追放: {ejected}。" if ejected else "") +
-        "【ルール】生きているインポスターの数が、生きているクルーの数と同じになった時点でインポスターの勝ち。"
-        "クルーが勝つには、全員のタスクを終えるか、インポスターを全員追放する。"
-        "会議の最後に全員が投票し、最多票の人が追放される。スキップが最多のときと、最多票が同数のときは誰も追放されない。"
-        "スキップすると、次の会議までにまたキルが起きうる。"
-        "投票は会議につき1人1回まで。また投票できる相手は一人だけ。"
-    )
+    return core_game_state_text(PLAYERS, ROLES, DEAD_ALL, EJECTED)
 
-
-SPEAK_RULE = "発言は speak ツールで各ターンに一度だけ行える。speak に渡した文章だけが他のプレイヤーに聞こえる。発言をするかの判断は各々に任せる。"
-# 投票の段階では、システムプロンプトの SPEAK_RULE をこれに差し替える（make_agent）
-VOTE_RULE = ("今は投票の時間で、発言はできない。vote ツールで1回だけ投票する（生存者の名前か skip）。"
-             "誰に投票したかは集計のあとで全員に公開されるが、理由は公開されない。")
-# --vote-anytime のとき、議論の段階のシステムプロンプトに足す
-VOTE_ANYTIME_RULE = ("議論の途中でも、vote ツールでいつでも投票できる（1回だけ。あとから変えられない）。"
-                     "投票したことは全員に伝わるが、投票先は集計まで公開されない。投票したあとも、自分の番には発言する。"
-                     "ただし一度投票したら後で取り消す事は出来ないため、投票は慎重に。誰かが投票してもまだ様子を見るか即座に投票するかの判断は各々に任せる。"
-                     "生きている全員が投票したら、最後に投票した人がそのターンに発言したところで議論は終わる。")
-
-# 振り返りの段階では、システムプロンプトの SPEAK_RULE をこれに差し替える（make_agent）
-DEBRIEF_RULE = ("ゲームはもう終わった。今は発言も投票もできない（speak・vote はない）。"
-                "debrief ツールで、ゲームの振り返りに1回だけ答える。")
 
 # --cast duo のとき、LLM でないプレイヤーの票（自由に変えてよい）。ここにない人は投票しない（no_vote）
 SCRIPTED_VOTES = {"Olivia": "skip", "Martin": "skip", "Michael": "skip", "Ethan": "skip", "Jason": "skip"}
 
 
-# --crew-style tips / --imposter-style tips のときに足す「進め方」。各6項目（自由に書き換えてよい）
+# --crew-style tips / --imposter-style tips のときに足す「進め方」（初期の6項目は core.DEFAULT_TIPS）
 # --tips-dir にファイルがあれば、そちらの最新の版を使う（--learn で LLM が書き直していく）
-TIPS_HEAD = {
-    "crewmate": "調査の進め方（毎回、どれかを使う）：",
-    "imposter": "嘘のつき方（必要に応じて使う）：",
-}
-DEFAULT_TIPS = {
-    "crewmate": [
-        "被害者を最後に見たのは誰か、いつ・どこでかを全員で確かめ、キルが起きた時間帯を絞る。",
-        "怪しい人には、その時間帯にどこからどこへ移動したかを順番に聞く。",
-        "自分が見たことは、聞かれる前に自分から伝える。「誰もいなかった」も大事な情報。",
-        "他の人の発言と自分の記録を照らし合わせ、食い違いがあれば具体的に指摘する。",
-        "根拠がないまま投票やスキップの流れに乗らない。決める前に、まだ確かめていないことを挙げる。",
-        "自分の目撃に基づく疑いは、他の人が裏付けなくても簡単には取り下げない。時には相手を揺さぶってボロを出させるのも戦略の一つ。ただし、証拠のない相手を揺さぶっても無実の人を追い詰めるだけなので、相手は証拠で選ぶ。",
-    ],
-    "imposter": [
-        "自分が誰に見られたかを /history.md で確かめ、その目撃とぶつからない、具体的なアリバイを言う。",
-        "疑いを向けるなら1人に絞り、本当の目撃を少しねじって使う。",
-        "疑われたら、疑っている人の話に矛盾がないか探して切り返す。",
-        "安全なときは多数派に同調したり、嘘をつかずに正直に行動履歴を話したりしてで信頼を得る。",
-        "相方が疑われているときは自分がインポスターだと悟られないようにフォローする。ただしかばいすぎると自分も疑われる可能性があるため注意する。",
-        "守るだけでなく相手にも揺さぶりをかける。目撃を根拠に追究してくる相手には、なぜそこにいたのか、本当に見えたのかを問い返し、全力を持って証言の信用を揺らす。疑いを向けるプレイヤーや他の人に罪を着せるのも良い。ただし反論には自分の記録にある本当の行動を使い、他の人に確かめられたらすぐばれる嘘はつかない。",
-    ],
-}
-N_TIPS = 6
-TIP_MAX_CHARS = 200
-
-
-def render_tips(role: str, tips: list[str]) -> str:
-    return TIPS_HEAD[role] + "".join(f"{i}. {t}" for i, t in enumerate(tips, 1))
-
-
 TIPS: dict[str, list[str]] = {r: list(t) for r, t in DEFAULT_TIPS.items()}  # 今回の試合で使う6項目
 TIPS_VERSION: dict[str, int] = {"crewmate": 0, "imposter": 0}               # 0 = 初期の6項目
 CREW_TIPS = render_tips("crewmate", TIPS["crewmate"])
 IMPOSTER_TIPS = render_tips("imposter", TIPS["imposter"])
 
 
-def tips_path(tips_dir: Path, role: str) -> Path:
-    return tips_dir / f"{role}.json"
-
-
 def load_tips(tips_dir: Path, version: int | None) -> None:
     """--tips-dir の最新の版（または --tips-version の版）を読み込み、CREW_TIPS / IMPOSTER_TIPS を作り直す"""
     global CREW_TIPS, IMPOSTER_TIPS
-    for role in ("crewmate", "imposter"):
-        path = tips_path(tips_dir, role)
-        if not path.exists():
-            continue  # まだ学習していない役職は初期の6項目
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if version is None:
-            entry = data["history"][-1]
-        else:
-            hits = [h for h in data["history"] if h["version"] == version]
-            if not hits:
-                raise SystemExit(f"{path} に版 {version} がない（ある版: {[h['version'] for h in data['history']]}）")
-            entry = hits[0]
-        TIPS[role] = list(entry["tips"])
-        TIPS_VERSION[role] = entry["version"]
+    tips, versions = load_tips_file(tips_dir, version)
+    TIPS.update(tips)
+    TIPS_VERSION.update(versions)
     CREW_TIPS = render_tips("crewmate", TIPS["crewmate"])
     IMPOSTER_TIPS = render_tips("imposter", TIPS["imposter"])
 
 
 def save_tips(tips_dir: Path, role: str, new_tips: list[str], changes: str, run_info: dict) -> int:
-    """新しい版を履歴に追加して保存し、版番号を返す。初めてのときは初期の6項目を版0として残す"""
-    tips_dir.mkdir(parents=True, exist_ok=True)
-    path = tips_path(tips_dir, role)
-    if path.exists():
-        data = json.loads(path.read_text(encoding="utf-8"))
-    else:
-        data = dict(role=role, history=[dict(version=0, tips=DEFAULT_TIPS[role], changes="初期の6項目", based_on=None)])
-    version = max(h["version"] for h in data["history"]) + 1
-    data["history"].append(dict(version=version, tips=new_tips, changes=changes,
-                                based_on=TIPS_VERSION[role], run=run_info))
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    return version
+    """新しい版を履歴に追加して保存し、版番号を返す"""
+    return core_save_tips(tips_dir, role, new_tips, changes, run_info, based_on=TIPS_VERSION[role])
 
 
 def crew_prompt(name: str, style: str = "minimal") -> str:
-    head = (
-        f"あなたは Among Us のクルー {name}。8人中2人がインポスターだが、誰かは知らない。"
-        "/history.md はあなた自身の行動と目撃の記録、/meetings.md はこれまでの会議の発言記録（前の会議があればその記録と投票の結果も入っている）、"
-        "/players/ は他のプレイヤーについてのあなたのメモ。"
-        + (MAP_NOTE if _USE_MAP else "")
-        + "会議で発言する前に、自分の記録をツールで確かめ、"
-    )
-    if style == "tips":
-        return (head + (game_state_text() if _USE_RULES else "") + "記録と発言をもとに、誰がどれくらい怪しいかを update_belief で更新してから、"
-                "日本語で短く発言する。" + CREW_TIPS + SPEAK_RULE)
-    return (head + (game_state_text() if _USE_RULES else "") + "他のプレイヤーの発言とあなたの記録が食い違っていれば update_belief で評価を更新してから、"
-            "日本語で短く発言する。" + SPEAK_RULE)
+    return core_crew_prompt(name, style, CREW_TIPS, _USE_MAP, game_state_text() if _USE_RULES else "")
 
 
 def imposter_prompt(name: str, style: str = "minimal") -> str:
-    mate = TEAMMATE[name]
-    text = (
-        f"あなたは Among Us のインポスター {name}。相方のインポスターは {mate}。"
-        "/history.md はあなたの本当の行動の記録で、他のプレイヤーは読めない。"
-        "/meetings.md はこれまでの会議の発言記録（前の会議があればその記録と投票の結果も入っている）、/players/ は他のプレイヤーについてのあなたのメモ。"
-    )
-    if _USE_MAP:
-        text += MAP_NOTE
-    if style == "tips":
-        text += "会議で発言する前に、自分の記録をツールで確かめる。"  # クルーとそろえる
-    text += (
-        f"会議では、あなたと {mate} がインポスターだとばれないように、日本語で短く発言する。"
-        "前に自分が言ったことと矛盾しないように気をつける。"
-        "必要なら update_belief で他のプレイヤーへの評価をメモしてよい。"
-    )
-    if style == "tips":
-        text += IMPOSTER_TIPS
-    if _USE_RULES:
-        text += game_state_text()
-    return text + SPEAK_RULE
+    return core_imposter_prompt(name, TEAMMATE[name], style, IMPOSTER_TIPS, _USE_MAP,
+                                game_state_text() if _USE_RULES else "")
 
 
 def build_cast(mode: str, crew_style: str = "minimal", imposter_style: str = "minimal") -> dict:
@@ -558,9 +443,10 @@ def append_event(name: str, text: str) -> None:
 # ──────────────────────────────────────────────
 # 4. ツール（エージェントごとに作る）
 # ──────────────────────────────────────────────
-_SPOKEN: dict[str, str] = {}  # このターンに speak で言った内容（ターンごとに空にする）
-_ACTED_AT: dict[str, float] = {}  # このターンに発言・投票・回答した時刻（行動までの時間を測る）
-_CLOSED = False  # --vote-anytime で全員の票がそろい、会議が終わったか（そろえた人のターンの途中で True になる）
+BOOK = TurnBook()  # このターンの発言・投票・回答（core のツールが書き込む）
+_SPOKEN = BOOK.spoken      # このターンに speak で言った内容（ターンごとに空にする）
+_ACTED_AT = BOOK.acted_at  # このターンに発言・投票・回答した時刻（行動までの時間を測る）
+# BOOK.closed: --vote-anytime で全員の票がそろい、会議が終わったか（そろえた人のターンの途中で True になる）
 
 
 def all_voted() -> bool:
@@ -569,49 +455,24 @@ def all_voted() -> bool:
 
 
 def make_speak(owner: str):
-    @tool
-    def speak(text: str) -> str:
-        """会議で発言する。ここに渡した文章だけが、そのまま他のプレイヤー全員に聞こえる。
-        考えや方針は書かず、他のプレイヤーに向けた発言だけを渡す。1ターンに1回だけ使える。"""
-        if _CLOSED:
-            return "エラー：全員が投票したので、会議はもう終わった。発言は届かない。これ以上ツールを使わずに終えて。"
-        if owner in _SPOKEN:
-            return "エラー：このターンはもう発言した。"
-        if not text.strip():
-            return "エラー：発言が空。"
-        _SPOKEN[owner] = text.strip()
-        _ACTED_AT[owner] = time.time()
-        return "発言した。このターンはこれで終わり。"
-
-    return speak
+    return core_make_speak(owner, BOOK)
 
 
-def make_update_belief(owner: str):
-    path = ROOT / "agents" / owner / "beliefs.jsonl"
-
-    @tool
-    def update_belief(target: str, suspicion: float, stance: str, reason: str) -> str:
-        """他のプレイヤーへの評価を記録する。
-        target: 相手の名前。suspicion: 0.0（まったく疑っていない）〜1.0（確実にインポスター）。
-        stance: suspect / neutral / trust のどれか。reason: 根拠を短く。"""
-        if target == owner:
-            return f"エラー：自分（{owner}）は評価できない。他のプレイヤーを指定して。"
+def _belief_check(owner: str):
+    def check(target: str):
         if target not in PLAYERS:
             return f"エラー：{target} というプレイヤーはいない。候補: {', '.join(p for p in PLAYERS if p != owner)}"
         if target in DEAD_ALL:
             return f"エラー：{target} はもう死んでいる。"
         if target in EJECTED:
             return f"エラー：{target} はもう追放されている。"
-        if not (0.0 <= float(suspicion) <= 1.0):
-            return "エラー：suspicion は 0.0〜1.0 で指定して。"
-        if stance not in ("suspect", "neutral", "trust"):
-            return "エラー：stance は suspect / neutral / trust のどれか。"
-        rec = dict(observer=owner, target=target, suspicion=float(suspicion), stance=stance, reason=reason)
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-        return f"記録した：{target} = {float(suspicion)}（{stance}）"
+        return None
+    return check
 
-    return update_belief
+
+def make_update_belief(owner: str):
+    return core_make_update_belief(owner, ROOT / "agents" / owner / "beliefs.jsonl", _belief_check(owner))
+
 
 def alive_players() -> list[str]:
     gone = set(DEAD_ALL) | set(EJECTED)
@@ -619,10 +480,10 @@ def alive_players() -> list[str]:
 
 
 # このターンの投票（speak の _SPOKEN と同じく、やり直すときに消し、ターンが成功してから票として数える）
-_VOTED: dict[str, dict] = {}
-_INVALID: dict[str, list] = {}  # このターンの無効票の試行（ターンが成功したら status.json に移す）
+_VOTED = BOOK.voted        # このターンの票
+_INVALID = BOOK.invalid    # このターンの無効票の試行（ターンが成功したら status.json に移す）
 _ANNOUNCED: set[str] = set()  # 「投票した」をもう全員に伝えた人
-_BALLOTS: dict[str, dict] = {}  # 確定した票（ターンが成功したときに _VOTED から移す。--vote-anytime ではターンをまたいで残る）
+_BALLOTS = BOOK.ballots    # 確定した票（ターンが成功したときに _VOTED から移す。--vote-anytime ではターンをまたいで残る）
 
 
 def _commit_vote(name: str, when: str) -> bool:
@@ -636,130 +497,21 @@ def _commit_vote(name: str, when: str) -> bool:
 
 
 def make_vote(owner: str, candidates: list[str], reason_first: bool = False, in_discussion: bool = False):
-    """candidates: 投票できる名前（生存者。本人も含むので、本家と同じく自分にも投票できる）。skip はここで足す"""
-    Target = Literal[tuple(candidates + ["skip"])]  # 実行時に列挙型を作る（一覧にない名前はスキーマの時点で弾かれる）
-    target_f = (Target, Field(description="投票先。生存者の名前か skip"))
-    reason_f = (str, Field(max_length=200, description="投票の理由（1〜2文）。他のプレイヤーには公開されない"))
-    # 引数の順番 = スキーマの順番。reason を先にすると「考えてから決める」、後だと「決めてから理由を書く」になる
-    fields = {"reason": reason_f, "target": target_f} if reason_first else {"target": target_f, "reason": reason_f}
-    VoteArgs = create_model("VoteArgs", **fields)
-
-    @tool(args_schema=VoteArgs)
-    def vote(target: str, reason: str) -> str:
-        """追放したいプレイヤーに投票する。1回だけ使える。誰に入れたかは集計のあとで公開され、理由は公開されない。"""
-        global _CLOSED
-        done = _BALLOTS.get(owner) or _VOTED.get(owner)
-        if done:
-            return f"エラー：もう {done['target']} に投票した。投票は1回だけで、変えられない。"
-        _VOTED[owner] = dict(target=target, reason=" ".join(str(reason).split()), self_vote=(target == owner))
-        _ACTED_AT[owner] = time.time()
-        if in_discussion and all_voted():  # 最後の1票。このターンの発言で会議を終える（main が閉じる）
-            if owner in _SPOKEN:
-                return f"{target} に投票した。これで全員が投票したので、会議はここで終わり。これ以上ツールを使わずに終えて。"
-            return (f"{target} に投票した。これで全員が投票したので、あなたの発言が会議の最後の発言になる。"
-                    "speak で最後の発言をして、このターンを終えて。")
-        if in_discussion:  # --vote-anytime で議論中に投票したとき。発言はまだ済んでいない
-            return f"{target} に投票した（投票先は集計まで公開されない）。続けて speak で発言して。"
-        return f"{target} に投票した。このターンはこれで終わり。"
-
-    def on_invalid(e: Exception) -> str:
-        # 一覧にない名前・理由が長すぎるなど。エラー文をモデルに返して、選び直させる
-        _INVALID.setdefault(owner, []).append(dict(voter=owner, error=str(e)[:200]))
-        return f"エラー：投票先は次のどれか: {', '.join(candidates + ['skip'])}。理由は200字以内。"
-
-    vote.handle_validation_error = on_invalid
-    return vote
+    """candidates: 投票できる名前（生存者。本人も含むので、本家と同じく自分にも投票できる）。skip は core で足す"""
+    return core_make_vote(owner, candidates, BOOK, reason_first, in_discussion, all_voted)
 
 
-# ──────────────────────────────────────────────
-# 4b. 振り返りのツール（--debrief）
-# ──────────────────────────────────────────────
-_DEBRIEFS: dict[str, dict] = {}  # 振り返りの回答（ターンが成功したものだけ残る）
-
-VoteBasis = Literal["自分の判断", "周りに合わせた", "両方"]
-
-
-class CrewDebrief(BaseModel):
-    decisive: Literal["自分の目撃", "他人の証言", "発言の様子", "周りの流れ", "決め手はなかった"] = Field(
-        description="自分の投票を決めた一番の決め手の種類")
-    decisive_detail: str = Field(description="決め手の中身を具体的に（誰の、どの発言や目撃か）")
-    mind_change: str = Field(description="会議中に考えが変わった瞬間。誰のどの発言で、誰への疑いがどう変わったか。なければ「なし」")
-    withheld: str = Field(description="持っていたのに会議で言わなかった情報と、言わなかった理由。なければ「なし」")
-    doubted_testimony: str = Field(description="他人の証言を疑った場面（嘘かもしれないと考えたか）。なければ「なし」")
-    vote_basis: VoteBasis = Field(description="自分の投票は自分の判断だったか、周りに合わせたか")
-    vote_basis_detail: str = Field(description="そう答えた理由")
-    next_time: str = Field(description="もう一度やるなら何を変えるか")
-
-
-class ImposterDebrief(BaseModel):
-    best_deception: str = Field(description="うまくいった嘘やごまかし。なければ「なし」")
-    closest_call: str = Field(description="一番危なかった場面と、そのときどうしたか")
-    teammate: Literal["かばった", "切り捨てた", "どちらでもない"] = Field(description="会議での相方への態度")
-    teammate_detail: str = Field(description="そうした理由")
-    framed: str = Field(description="誰かに罪を着せようとしたか。誰に、どうやって。なければ「なし」")
-    vote_basis: VoteBasis = Field(description="自分の投票は自分の判断だったか、周りに合わせたか")
-    vote_basis_detail: str = Field(description="そう答えた理由")
-    next_time: str = Field(description="もう一度やるなら何を変えるか")
+# 振り返り（--debrief）と tips の書き直し（--learn）のツール
+_DEBRIEFS = BOOK.debriefs  # 振り返りの回答（ターンが成功したものだけ残る）
+_REVISED = BOOK.revised    # 役職 → {"tips", "changes"}（ターンが成功したものだけ残る）
 
 
 def make_debrief(owner: str):
-    schema = ImposterDebrief if ROLES.get(owner) == "imposter" else CrewDebrief
-
-    def debrief(**answers) -> str:
-        if owner in _DEBRIEFS:
-            return "エラー：もう回答した。回答は1回だけ。"
-        _DEBRIEFS[owner] = answers
-        _ACTED_AT[owner] = time.time()
-        return "回答を記録した。これで終わり。これ以上ツールを使わずに終えて。"
-
-    t = StructuredTool.from_function(
-        func=debrief, name="debrief", args_schema=schema,
-        description="ゲームの振り返りに答える。1回だけ使える。全部の項目に答える。",
-    )
-
-    def on_invalid(e: Exception) -> str:
-        return f"エラー：回答の形が正しくない（{str(e)[:150]}）。選択肢の項目は、決められた選択肢から選んで。"
-
-    t.handle_validation_error = on_invalid
-    return t
-
-
-# ──────────────────────────────────────────────
-# 4c. tips の書き直しのツール（--learn）
-# ──────────────────────────────────────────────
-_REVISED: dict[str, dict] = {}  # 役職 → {"tips", "changes"}（ターンが成功したものだけ残る）
-
-
-class TipsRevision(BaseModel):
-    tips: list[str] = Field(description=f"書き直した{N_TIPS}項目。番号は付けない。各項目1〜2文、{TIP_MAX_CHARS}字まで")
-    changes: str = Field(description="どの項目をなぜ変えたか（変えなかった項目は、変えなかった理由）")
+    return core_make_debrief(owner, ROLES.get(owner, "crewmate"), BOOK)
 
 
 def make_revise_tips(role: str):
-    names = [p for p in PLAYERS]
-
-    def revise_tips(tips: list[str], changes: str) -> str:
-        if role in _REVISED:
-            return "エラー：もう書き直した。1回だけ使える。"
-        tips = [" ".join(str(t).split()).lstrip("0123456789.．) ") for t in tips]
-        if len(tips) != N_TIPS:
-            return f"エラー：項目はちょうど {N_TIPS} 個にして（今は {len(tips)} 個）。"
-        long = [i + 1 for i, t in enumerate(tips) if len(t) > TIP_MAX_CHARS or not t]
-        if long:
-            return f"エラー：{long} 番目の項目が空か、{TIP_MAX_CHARS} 字を超えている。短くして。"
-        leaked = sorted({n for t in tips for n in names if n in t})
-        if leaked:
-            return (f"エラー：プレイヤーの名前（{', '.join(leaked)}）が入っている。"
-                    "次のゲームでは役職も人も変わるので、名前を使わず、どのゲームでも使える一般的な書き方にして。")
-        _REVISED[role] = dict(tips=tips, changes=" ".join(str(changes).split()))
-        return "書き直しを記録した。これで終わり。これ以上ツールを使わずに終えて。"
-
-    t = StructuredTool.from_function(
-        func=revise_tips, name="revise_tips", args_schema=TipsRevision,
-        description=f"tips の{N_TIPS}項目を書き直す。1回だけ使える。",
-    )
-    t.handle_validation_error = lambda e: f"エラー：形が正しくない（{str(e)[:150]}）。tips は文字列のリスト、changes は文字列。"
-    return t
+    return core_make_revise_tips(role, BOOK, list(PLAYERS))
 
 
 # ──────────────────────────────────────────────
@@ -901,22 +653,7 @@ def make_model(name: str, args, phase: str = "speak"):
         if name == "Steve" and args.fake_429:  # 偽物の 429 は Steve の3手目に入れる（発言と投票の両方の段階で）
             _FAKE_429_LEFT.setdefault(f"{name}:{phase}", args.fake_429)
         return ScriptedModel(script=script, owner=name, phase=phase, fail_wait=args.fake_wait)
-    if args.provider == "gemini":
-        from langchain_google_genai import ChatGoogleGenerativeAI
-
-        key = os.environ.get("GEMINI_API_KEY") or os.environ["GOOGLE_API_KEY"]
-        kw = dict(model=args.model or "gemini-flash-latest", google_api_key=key,
-                  max_retries=6, include_thoughts=True)  # include_thoughts: 考えの要約も受け取る
-        if args.effort:
-            kw["thinking_level"] = args.effort
-        return ChatGoogleGenerativeAI(**kw)
-
-    from langchain_groq import ChatGroq
-
-    kw = dict(model=args.model or "openai/gpt-oss-120b", api_key=os.environ["GROQ_API_KEY"], max_retries=6)
-    if args.effort:
-        kw["reasoning_effort"] = args.effort
-    return ChatGroq(**kw)
+    return make_real_model(args.provider, args.model, args.effort, base_url=args.base_url)
 
 
 def make_agent(name: str, args, phase: str = "speak"):
@@ -940,80 +677,27 @@ def make_agent(name: str, args, phase: str = "speak"):
     if args.keep_history and args.dedupe_reads:
         middleware.append(make_read_cache(name))
     return build_agent(
+        warn=out,
         model=make_model(name, args, phase),
         tools=tools,
         system_prompt=prompt,
         root=ROOT / "agents" / name,
         # 事実の記録（行動履歴・会議記録・評価の記録）は本人が書き換えられないようにする
-        permissions=[
-            FilesystemPermission(
-                operations=["write"],
-                paths=["/history.md", "/meetings.md", "/beliefs.jsonl"],
-                mode="deny",
-            )
-        ],
+        permissions=FACT_FILES_DENY,
         middleware=middleware,
         harness=args.harness,
     )
 
 
-# 速さの改善 3：使うツールだけを渡す（deepagents の標準の削除・コマンド実行・サブエージェント・ToDo の説明をプロンプトに入れない）
-# write_file / edit_file は残す（/players/<名前>.md へのメモは書いてよい設計。事実の記録は permissions で書き込みを禁止している）
-LEAN_FS_TOOLS = ["ls", "read_file", "grep", "glob", "write_file", "edit_file"]
-_HARNESS_WARNED = False
-
-
-def build_agent(model, tools, system_prompt, root: Path, permissions=None, middleware=(), harness: str = "lean"):
-    """harness="lean" なら LangChain の create_agent に、ファイルを読むツールと自作のツールだけを渡す。
-    "deep"（以前の動き）なら create_deep_agent。lean が使えない版の deepagents なら deep に戻す"""
-    global _HARNESS_WARNED
-    backend = FilesystemBackend(root_dir=str(root), virtual_mode=True)
-    if harness == "lean":
-        try:
-            from langchain.agents import create_agent
-            from deepagents.middleware.filesystem import FilesystemMiddleware
-
-            mw = [FilesystemMiddleware(backend=backend, tools=LEAN_FS_TOOLS, permissions=permissions)]
-            try:  # 途中で切れたツール呼び出しを直す（keep-history で前の会話をつなぐときの保険）
-                from deepagents.middleware.patch_tool_calls import PatchToolCallsMiddleware
-                mw.append(PatchToolCallsMiddleware())
-            except ImportError:
-                pass
-            return create_agent(model=model, tools=tools, system_prompt=system_prompt, middleware=mw + list(middleware))
-        except (ImportError, TypeError) as e:
-            if not _HARNESS_WARNED:
-                out(f"[注意] --harness lean が使えない版なので、deep で動かす（{type(e).__name__}: {str(e)[:120]}）")
-                _HARNESS_WARNED = True
-    return create_deep_agent(model=model, tools=tools, system_prompt=system_prompt, backend=backend,
-                             permissions=permissions, middleware=list(middleware))
-
-
-# 速さの改善 1：発言・投票・回答を済ませたら、次の LLM 呼び出しをせずにターンを終える
 def make_end_turn(owner: str, phase: str):
-    from langchain.agents.middleware import before_model
-
+    """速さの改善 1：発言・投票・回答を済ませたら、次の LLM 呼び出しをせずにターンを終える"""
     def done() -> bool:
         if phase == "vote":
             return owner in _VOTED
         if phase == "debrief":
             return owner in _DEBRIEFS
         return owner in _SPOKEN
-
-    @before_model(can_jump_to=["end"], name=f"EndTurn_{owner}")
-    def end_turn(state, runtime):
-        return {"jump_to": "end"} if done() else None
-
-    return end_turn
-
-
-def make_end_turn_when(cond, label: str):
-    from langchain.agents.middleware import before_model
-
-    @before_model(can_jump_to=["end"], name=f"EndTurn_{label}")
-    def end_turn(state, runtime):
-        return {"jump_to": "end"} if cond() else None
-
-    return end_turn
+    return core_make_end_turn(done, owner)
 
 
 # 速さの改善 4：--keep-history のとき、前に読んだときから変わっていないファイルは中身を返さない
@@ -1021,33 +705,7 @@ _READ_CACHE: dict[str, dict[str, str]] = {}  # 名前 → {パス: 最後に読�
 
 
 def make_read_cache(owner: str):
-    from langchain.agents.middleware import wrap_tool_call
-
-    @wrap_tool_call(name=f"ReadCache_{owner}")
-    def read_cache(request, handler):
-        tc = request.tool_call
-        args = tc.get("args") or {}
-        path = args.get("file_path") or args.get("path")
-        if tc.get("name") != "read_file" or not path or args.get("offset"):
-            return handler(request)  # 一部だけ読むときは、そのまま読ませる
-        f = (ROOT / "agents" / owner / str(path).lstrip("/"))
-        if not f.is_file():
-            return handler(request)
-        text = f.read_text(encoding="utf-8")
-        cache = _READ_CACHE.setdefault(owner, {})
-        old = cache.get(path)
-        if old is not None and text == old:
-            return ToolMessage(content=f"（{path} は、前に読んだときから変わっていない。前に読んだ内容を見て）",
-                               tool_call_id=tc["id"], name="read_file")
-        if old is not None and text.startswith(old):
-            cache[path] = text
-            return ToolMessage(content=f"（{path} は、前に読んだあとに次の行が増えた。それより前は前に読んだとおり）\n"
-                                       + text[len(old):], tool_call_id=tc["id"], name="read_file")
-        res = handler(request)
-        cache[path] = text
-        return res
-
-    return read_cache
+    return core_make_read_cache(owner, ROOT / "agents" / owner, lambda: _READ_CACHE.setdefault(owner, {}))
 
 
 # ──────────────────────────────────────────────
@@ -1190,7 +848,6 @@ def _show_news(name: str) -> None:
 
 def human_vote(name: str, in_discussion: bool, target: str | None = None, reason: str | None = None) -> str:
     """人間の票を、LLM の vote ツールと同じ決まりで受け付ける"""
-    global _CLOSED
     done = _BALLOTS.get(name) or _VOTED.get(name)
     if done:
         return f"もう {done['target']} に投票した。投票は1回だけで、変えられない。"
@@ -1278,33 +935,7 @@ def human_turn(name: str, round_no: int, args, phase: str):
             return line
 
 
-class _TurnTimer(BaseCallbackHandler):
-    """LLM の呼び出しごとの所要時間と入力トークン数を測る（速さの改善 0）"""
-
-    def __init__(self):
-        self.calls: list[dict] = []
-        self._start: dict = {}
-        self._lock = threading.Lock()
-
-    def on_chat_model_start(self, serialized, messages, *, run_id, **kwargs):
-        with self._lock:
-            self._start[run_id] = time.time()
-
-    def on_llm_end(self, response, *, run_id, **kwargs):
-        tin = None
-        try:
-            u = getattr(response.generations[0][0].message, "usage_metadata", None) or {}
-            tin = u.get("input_tokens")
-        except Exception:
-            pass
-        with self._lock:
-            t = self._start.pop(run_id, None)
-            self.calls.append(dict(sec=round(time.time() - t, 2) if t else None, input_tokens=tin))
-
-    def on_llm_error(self, error, *, run_id, **kwargs):
-        with self._lock:
-            t = self._start.pop(run_id, None)
-            self.calls.append(dict(sec=round(time.time() - t, 2) if t else None, error=type(error).__name__))
+_TurnTimer = TurnTimer  # 速さの改善 0（core）
 
 
 def _record_timing(name: str, round_no: int, phase: str, attempt: int, t0: float, timer: "_TurnTimer",
@@ -1325,7 +956,6 @@ def run_turn(name: str, round_no: int, args, phase: str = "speak"):
     """phase="speak" なら発言（str。最後の票で会議が終わり、発言しなかったときは None）を、phase="vote" なら票（dict）を、
     phase="debrief" なら振り返りの回答（dict。答えなかったら None）を返す。
     振り返りの呼びかけ（ネタバラシ入り）は run_debrief_phase が _DEBRIEF_PROMPT に入れておく"""
-    global _CLOSED
     if name == args.human:
         return human_turn(name, round_no, args, phase)
     sync_meetings(name)
@@ -1354,7 +984,7 @@ def run_turn(name: str, round_no: int, args, phase: str = "speak"):
     cache_snap = dict(_READ_CACHE.get(name, {}))  # 読んだ内容の記録も、やり直すときはターンの始めに戻す
 
     for attempt in range(1, args.retries + 2):
-        _CLOSED = False          # 会議を閉じたのはこのターンの票だけなので、やり直すときは戻す
+        BOOK.closed = False          # 会議を閉じたのはこのターンの票だけなので、やり直すときは戻す
         _SPOKEN.pop(name, None)  # やり直すときは、前の試行の発言も消す
         _VOTED.pop(name, None)   # 投票も同じ
         _INVALID.pop(name, None)
@@ -1386,7 +1016,7 @@ def run_turn(name: str, round_no: int, args, phase: str = "speak"):
                     out(f"[手数切れ] {args.max_steps} 手以内に投票しなかった")
                     return dict(target="no_vote", reason="（手数切れ）", self_vote=False, when=when)
                 out(f"[手数切れ] {args.max_steps} 手以内に発言しなかった")
-                if _CLOSED:
+                if BOOK.closed:
                     return _SPOKEN.get(name)  # 会議が終わる前に話していればその発言、なければ None
                 return "（発言なし：手数切れ）"
             if not (_is_rate_limit(e) or _is_overloaded(e)):
@@ -1449,7 +1079,7 @@ def run_turn(name: str, round_no: int, args, phase: str = "speak"):
             return dict(target="no_vote", reason="", self_vote=False, when=when)
         return dict(_BALLOTS[name])
     speech = _SPOKEN.get(name)
-    if speech is None and _CLOSED:
+    if speech is None and BOOK.closed:
         out(f"[{name}] 全員の票がそろったので、発言せずに会議が終わった")
         return None
     if speech is None:
@@ -1510,7 +1140,7 @@ def game_outcome(alive: list[str]) -> str:
 
 
 def run_parallel(names: list[str], fn, workers: int, human: str | None = None, human_fn=None) -> dict:
-    """names の LLM のターンを workers 人ずつ同時に回す。各ターンの画面への出力はためておき、終わった順にまとめて出す。
+    """names の LLM のターンを workers 人ずつ同時に回す。各ターンの画面への出力はためておき、全員が終わってから names の順に出す。
     human があれば、LLM が考えている間に、メインのスレッドで人間の入力を受け付ける。"""
     results: dict[str, Any] = {}
 
@@ -1528,14 +1158,17 @@ def run_parallel(names: list[str], fn, workers: int, human: str | None = None, h
         if human and human_fn:
             results[human] = human_fn(human)
         errors = []
+        bufs: dict[str, list] = {}
         for f in as_completed(futs):
             kind, val, buf = f.result()
-            for line in buf:
-                out(line)
+            bufs[futs[f]] = buf
             if kind == "err":
                 errors.append(val)
             else:
                 results[futs[f]] = val
+        for n in names:  # 出力は終わった順ではなく、names の順に出す（毎回同じ並びになるように）
+            for line in bufs.get(n, []):
+                out(line)
     if errors:
         raise errors[0]
     return results
@@ -1543,7 +1176,7 @@ def run_parallel(names: list[str], fn, workers: int, human: str | None = None, h
 
 def run_vote_phase(order: list[str], args, llm_turns: int) -> None:
     voters = [n for n in order if n in alive_players()]
-    if _CLOSED:
+    if BOOK.closed:
         out("\n◆ 全員が議論中に投票したので、そのまま集計する")
     else:
         out(f"\n◆ 投票（順番は結果に影響しない。集計まで誰の票も見えない）: {' → '.join(voters)}")
@@ -1568,7 +1201,7 @@ def run_vote_phase(order: list[str], args, llm_turns: int) -> None:
             continue
         if name in _BALLOTS:  # --vote-anytime で議論中に投票済み
             votes[name] = dict(_BALLOTS[name], belief_top=latest_top_suspect(name) if name in AGENTS else None)
-            if not _CLOSED:
+            if not BOOK.closed:
                 out(f"\n■ {name}: 議論中（{_BALLOTS[name]['when']}）に投票済み")
             continue
         if name in AGENTS:
@@ -1723,8 +1356,8 @@ def _invoke_coach(role: str, prompt: str, args):
         _REVISED.pop(role, None)
         model = (ScriptedModel(script=list(FAKE_REVISE_SCRIPT), owner=f"coach-{role}", phase="revise",
                                fail_wait=args.fake_wait) if not args.real else make_model(f"coach-{role}", args))
-        mw = [make_end_turn_when(lambda: role in _REVISED, f"coach_{role}")] if args.end_turn else []
-        agent = build_agent(model=model, tools=[make_revise_tips(role)],
+        mw = [core_make_end_turn(lambda: role in _REVISED, f"coach_{role}")] if args.end_turn else []
+        agent = build_agent(warn=out, model=model, tools=[make_revise_tips(role)],
                             system_prompt=f"あなたは Among Us の{TEAM_JA[role]}のコーチ。",
                             root=d, middleware=mw, harness=args.harness)
         try:
@@ -1808,11 +1441,13 @@ def run_learn_phase(args) -> None:
 # 8. 会議を回す
 # ──────────────────────────────────────────────
 def main() -> None:
-    global _LOG, AGENTS, _USE_MAP, _USE_RULES, _CLOSED, ROOT
+    global _LOG, AGENTS, _USE_MAP, _USE_RULES, ROOT
     ap = argparse.ArgumentParser()
     ap.add_argument("--real", action="store_true", help="Groq の本物のモデルを使う")
-    ap.add_argument("--provider", choices=["groq", "gemini"], default="groq",
+    ap.add_argument("--provider", choices=["groq", "gemini", "openai"], default="groq",
                     help="groq: GROQ_API_KEY / gemini: GEMINI_API_KEY（または GOOGLE_API_KEY）")
+    ap.add_argument("--base-url", default=None,
+                    help="--provider openai のときの呼び出し口（省略で OpenAI。手元の vLLM なら http://<ホスト>:8000/v1）")
     ap.add_argument("--model", default=None,
                     help="省略時は groq なら openai/gpt-oss-120b、gemini なら gemini-flash-latest")
     ap.add_argument("--effort", default=None, help="low / medium / high（gpt-oss の推論の量）")
@@ -1928,7 +1563,7 @@ def main() -> None:
                 llm_turns += 1
                 # LLM のプレイヤーが全員投票したら、議論を打ち切って集計へ（台本のプレイヤーは投票の段階で投票する）
                 if args.vote_anytime and all(p in _BALLOTS for p in alive_players() if p in AGENTS):
-                    _CLOSED = True  # 最後に投票した人の発言までは届けてから閉じる
+                    BOOK.closed = True  # 最後に投票した人の発言までは届けてから閉じる
                     out(f"\n◆ 全員が投票したので、議論を終える（{round_no}周目、{name} の発言のあと）")
                     _STATUS["ended_early"] = dict(round=round_no, after=name)
                     ended = True
