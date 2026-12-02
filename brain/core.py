@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -481,6 +482,49 @@ class TurnTimer(BaseCallbackHandler):
         with self._lock:
             t = self._start.pop(run_id, None)
             self.calls.append(dict(sec=round(time.time() - t, 2) if t else None, error=type(error).__name__))
+
+
+# ──────────────────────────────────────────────
+# API のエラーの見分け方（429・混雑・手数切れ）
+# ──────────────────────────────────────────────
+def is_rate_limit(e: Exception) -> bool:
+    if type(e).__name__ in ("RateLimitError", "GoogleRateLimitError"):
+        return True
+    s = str(e)[:500]
+    return getattr(e, "status_code", None) == 429 or "429" in s or "RESOURCE_EXHAUSTED" in s
+
+
+def is_overloaded(e: Exception) -> bool:
+    """サーバー側の一時的な不調（503 混雑、500/502/504 など）。待てば治ることが多い"""
+    if type(e).__name__ in ("GoogleAPIError", "InternalServerError", "APIConnectionError", "APITimeoutError"):
+        return True
+    s = str(e)[:300]
+    return any(k in s for k in ("503", "UNAVAILABLE", "overloaded", "500 ", "502", "504", "high demand"))
+
+
+def is_recursion(e: Exception) -> bool:
+    return type(e).__name__ == "GraphRecursionError"
+
+
+def wait_seconds(e: Exception) -> float | None:
+    """429 の待ち時間（秒）を、retry-after ヘッダか、メッセージの「try again in 1m23.4s」から読む"""
+    resp = getattr(e, "response", None)
+    if resp is not None:
+        ra = resp.headers.get("retry-after")
+        if ra:
+            try:
+                return float(ra)
+            except ValueError:
+                pass
+    g = re.search(r"retry in ([\d.]+)s", str(e)) or re.search(r"retryDelay['\"]?:\s*['\"]([\d.]+)s", str(e))
+    if g:
+        return float(g.group(1))
+    m = re.search(r"try again in ((?:\d+h)?(?:\d+m)?(?:[\d.]+s)?)", str(e))
+    if m and m.group(1):
+        units = {"h": 3600, "m": 60, "s": 1}
+        return sum(float(v) * units[u] for v, u in re.findall(r"([\d.]+)([hms])", m.group(1)))
+    return None
+
 
 
 # ──────────────────────────────────────────────

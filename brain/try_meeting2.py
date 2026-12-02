@@ -114,6 +114,10 @@ from core import make_speak as core_make_speak
 from core import make_update_belief as core_make_update_belief
 from core import make_vote as core_make_vote
 from core import save_tips as core_save_tips
+from core import is_overloaded as _is_overloaded
+from core import is_rate_limit as _is_rate_limit
+from core import is_recursion as _is_recursion
+from core import wait_seconds as _wait_seconds
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
@@ -722,45 +726,6 @@ def text_of(content) -> str:
 
 class RunAborted(Exception):
     """待っても回復しない上限（1日の上限など）に当たったので、この回を打ち切る"""
-
-
-def _is_rate_limit(e: Exception) -> bool:
-    if type(e).__name__ in ("RateLimitError", "GoogleRateLimitError"):
-        return True
-    s = str(e)[:500]
-    return getattr(e, "status_code", None) == 429 or "429" in s or "RESOURCE_EXHAUSTED" in s
-
-
-def _is_overloaded(e: Exception) -> bool:
-    """サーバー側の一時的な不調（503 混雑、500/502/504 など）。待てば治ることが多い"""
-    if type(e).__name__ in ("GoogleAPIError", "InternalServerError", "APIConnectionError", "APITimeoutError"):
-        return True
-    s = str(e)[:300]
-    return any(k in s for k in ("503", "UNAVAILABLE", "overloaded", "500 ", "502", "504", "high demand"))
-
-
-def _is_recursion(e: Exception) -> bool:
-    return type(e).__name__ == "GraphRecursionError"
-
-
-def _wait_seconds(e: Exception) -> float | None:
-    """429 の待ち時間（秒）を、retry-after ヘッダか、メッセージの「try again in 1m23.4s」から読む"""
-    resp = getattr(e, "response", None)
-    if resp is not None:
-        ra = resp.headers.get("retry-after")
-        if ra:
-            try:
-                return float(ra)
-            except ValueError:
-                pass
-    g = re.search(r"retry in ([\d.]+)s", str(e)) or re.search(r"retryDelay['\"]?:\s*['\"]([\d.]+)s", str(e))
-    if g:
-        return float(g.group(1))
-    m = re.search(r"try again in ((?:\d+h)?(?:\d+m)?(?:[\d.]+s)?)", str(e))
-    if m and m.group(1):
-        units = {"h": 3600, "m": 60, "s": 1}
-        return sum(float(v) * units[u] for v, u in re.findall(r"([\d.]+)([hms])", m.group(1)))
-    return None
 
 
 def _limit_kind(e: Exception) -> str:
