@@ -848,3 +848,22 @@ def test_ejected_player_dead_notice_is_not_death(hist):
     r.observe(state(30, CAFE, phase=1, events=[("player_died", {"player_name": "James"})]))
     r.close()
     assert "death_notice" not in kinds(hist, "Steve")
+
+
+def test_vote_listener_is_called(hist):
+    got = []
+    reveal = [{"type": "chat", "message": "James was an Imposter.", "tick": 300}]
+    frames = [(100, 0, False, []), (200, 1, False, []), (300, 1, False, reveal), (700, 0, False, [])]
+    names = ["Steve", "James", "Olivia"]
+    fr = []
+    for t, phase, ghost, ev in frames:
+        f = [state(t, CAFE, phase=phase), state(t, CAFE, phase=phase), state(t, CAFE, phase=phase)]
+        f[1].event = ev
+        fr.append(f)
+    renv = RecordingEnv(FakeEnv(fr), hist, names=names, config=RecorderConfig(start_wait_ticks=0, teleport_speed=1e9),
+                        adapter_factory=FakeAdapter)
+    renv.add_vote_listener(got.append)
+    renv.add_vote_listener(lambda v: 1 / 0)  # 知らせる先が失敗しても記録は止まらない
+    for _ in frames:
+        renv.step([None] * 3)
+    assert [(v["ejected"], v["role"], v["skipped"]) for v in got] == [("James", "imposter", False)]

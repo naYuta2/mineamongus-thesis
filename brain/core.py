@@ -532,7 +532,7 @@ def wait_seconds(e: Exception) -> float | None:
 # ──────────────────────────────────────────────
 def make_real_model(provider: str, model: Optional[str] = None, effort: Optional[str] = None,
                     base_url: Optional[str] = None, api_key: Optional[str] = None,
-                    temperature: Optional[float] = None):
+                    temperature: Optional[float] = None, extra_body: Optional[dict] = None):
     """本物のモデルを作る。
 
     provider:
@@ -566,6 +566,8 @@ def make_real_model(provider: str, model: Optional[str] = None, effort: Optional
             kw["temperature"] = temperature
         if effort:
             kw["reasoning_effort"] = effort
+        if extra_body:  # 例：手元の Qwen で考える処理を切る {"chat_template_kwargs": {"enable_thinking": False}}
+            kw["extra_body"] = extra_body
         return ChatOpenAI(**kw)
 
     from langchain_groq import ChatGroq

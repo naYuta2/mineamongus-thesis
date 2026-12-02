@@ -66,6 +66,7 @@ class ModelSpec(BaseModel):
     base_url: Optional[str] = None
     temperature: Optional[float] = None
     effort: Optional[str] = None
+    extra_body: Optional[dict] = None   # Aria の ChatOpenAI の extra_body（手元の Qwen の考える処理の切り替えなど）
 
 
 class GameOptions(BaseModel):
@@ -226,10 +227,17 @@ class Game:
         return "\n\n".join(parts) + "\n"
 
     def sync_meetings(self, name: str) -> None:
+        """本人の meetings.md を最新にする（ターンの初めに呼ぶ）"""
         with self.lock:
             text = self.render_meetings()
         (self.agent_dir(name) / "meetings.md").write_text(text, encoding="utf-8")
-        (self.root / "system" / "brain" / "meetings_master.md").write_text(text, encoding="utf-8")
+        self.sync_master()
+
+    def sync_master(self) -> None:
+        """会議の記録の正本（system/brain/meetings_master.md）を最新にする"""
+        with self.lock:
+            text = self.render_meetings()
+            (self.root / "system" / "brain" / "meetings_master.md").write_text(text, encoding="utf-8")
 
     def log_turn(self, name: str, rec: dict) -> None:
         with self.lock:
@@ -276,7 +284,7 @@ def make_model(g: Game, name: str, st: MeetingState, phase: str):
         return FakeBrainModel(owner=name, phase=phase, others=[p for p in (st.alive or g.players) if p != name])
     spec = st.model or g.model
     return core.make_real_model(spec.provider, spec.name, spec.effort, base_url=spec.base_url,
-                                temperature=spec.temperature)
+                                temperature=spec.temperature, extra_body=spec.extra_body)
 
 
 def run_turn(g: Game, name: str, st: MeetingState, phase: str) -> dict:
@@ -366,6 +374,7 @@ def run_turn(g: Game, name: str, st: MeetingState, phase: str) -> dict:
         if speech:
             with g.lock:
                 m.chat.append((name, " ".join(speech.split())))
+            g.sync_master()
         with g.lock:
             g.last_seen[(name, m.no)] = len(m.chat)
         elapsed = time.time() - t0

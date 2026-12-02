@@ -109,6 +109,7 @@ class RecordingEnv:
         self._pending: List[dict] = []                                     # 犯人がまだ決まらないキル
         self._vote_pending: Optional[dict] = None   # スクリプトが数えた仮の投票の結果（正式な結果を待っている）
         self._vote_auth_tick: Optional[int] = None  # 最後にサーバーの正式な投票の結果が届いた tick
+        self._vote_listeners: List[Callable[[dict], None]] = []  # 投票の結果を知らせる先（会議サーバーなど）
         for i, n in enumerate(self.names):
             self._hook_memory(i, n)
             self._hook_state_builder(i, n)
@@ -257,9 +258,18 @@ class RecordingEnv:
             self._vote_pending = None
             self._deliver_vote(p)
 
+    def add_vote_listener(self, fn: Callable[[dict], None]) -> None:
+        """投票の結果が決まったら fn({"tick", "ejected", "role", "skipped", "source"}) を呼ぶ（会議サーバーへの連絡など）"""
+        self._vote_listeners.append(fn)
+
     def _deliver_vote(self, v: dict) -> None:
         for r in self.recorders.values():
             r.record_vote_result(v["tick"], v["ejected"], v["role"], v["skipped"], v["source"])
+        for fn in self._vote_listeners:
+            try:
+                fn(dict(v))
+            except Exception:
+                self._warn("vote_listener")
         self.history.write_system(v["tick"], "vote_result",
                                   "投票の結果、誰も追放されなかった" if v["skipped"]
                                   else f"投票の結果、{v['ejected']} が追放された（{v['role']}）", v)
