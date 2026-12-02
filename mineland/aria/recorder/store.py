@@ -119,35 +119,77 @@ class RunHistory:
         return sorted(self.read_jsonl(self.system_dir() / "truth.jsonl"), key=lambda r: r["tick"])
 
     # ── 試合の終わり ──────────────────────────────────────────
-    def finalize(self, witness_window_ticks: int = 10) -> Path:
-        """truth.md を作る。キルごとに、そのとき犯人か被害者を視界に入れていた人（目撃者）を track から数える。"""
+    def finalize(self, witness_window_ticks: int = 10, cooldown_ticks: int = 3600, cooldown_tol_ticks: int = 200) -> Path:
+        """truth.md を作る。
+
+        キルは被害者ごとに1行にまとめる（その場で決めた犯人・2人で襲った・あとでキルの待ち時間から確定した、を合わせる）。
+        「CT」の列は、キルのあと cooldown_ticks 以内に atk_ready が 1→0 になったインポスター（track から）。
+        その場で決めた犯人と CT が合っているかで、判定の答え合わせができる。
+        目撃者は、そのとき犯人か被害者を視界に入れていた人（track から）。
+        """
         with self._lock:
             recs = self.truth_records()
             names = sorted({*self.roles, *(p.name for p in self.system_dir().iterdir() if p.is_dir())})
             tracks = {n: self.read_jsonl(self.system_dir(n) / "track.jsonl") for n in names}
-            kills = [r for r in recs if r["kind"] in ("kill", "kill_unresolved")]
             deaths = [r for r in recs if r["kind"] == "self_dead"]
+            drops = {n: _atk_drops(tracks.get(n, [])) for n in names if self.roles.get(n) == "imposter"}
+
+            kills: Dict[str, Dict[str, Any]] = {}  # 被害者 → まとめた記録
+            order: List[str] = []
+
+            def entry(victim: str, tick: int) -> Dict[str, Any]:
+                if victim not in kills:
+                    kills[victim] = {"tick": tick, "killer": None, "attackers": [], "place": "", "evidence": None,
+                                     "late": None}
+                    order.append(victim)
+                return kills[victim]
+
+            for r in recs:
+                d = r.get("data", {}) or {}
+                if r["kind"] == "kill":
+                    victim = d.get("victim")
+                    if not victim:
+                        # 犯人から被害者が見えていなかったときは、同じころにゴーストになった人を被害者とする
+                        near = [x for x in deaths if abs(x["tick"] - r["tick"]) <= witness_window_ticks]
+                        victim = near[0]["observer"] + "（死亡の記録から）" if len(near) == 1 else f"不明@{r['tick']}"
+                    e = entry(victim, r["tick"])
+                    e.update(killer=r["observer"], place=d.get("place", ""), evidence=d.get("evidence"))
+                elif r["kind"] == "kill_shared":
+                    e = entry(d.get("victim") or f"不明@{r['tick']}", r["tick"])
+                    e["attackers"].append(r["observer"])
+                    e["place"] = e["place"] or d.get("place", "")
+                    e["evidence"] = e["evidence"] or "shared"
+                elif r["kind"] == "kill_unresolved":
+                    e = entry(d.get("victim") or f"不明@{r['tick']}", r["tick"])
+                    e["place"] = e["place"] or d.get("place") or ""
+                    e["evidence"] = e["evidence"] or d.get("evidence") or "unresolved"
+                elif r["kind"] == "kill_resolved":
+                    e = entry(d.get("victim") or f"不明@{r['tick']}", d.get("kill_tick", r["tick"]))
+                    e["killer"], e["late"] = d.get("killer"), d.get("evidence")
+
             lines = ["# 正解の時系列（エージェントには見せない）", ""]
             lines.append("役職: " + "、".join(f"{n}（{_ROLE_JA.get(r, r)}）" for n, r in self.roles.items()))
             lines.append("")
             if kills:
-                lines += ["## キル", "", "| tick | 犯人 | 被害者 | 場所 | 決め手 | 目撃者（track から） |",
-                          "|---|---|---|---|---|---|"]
-                for k in kills:
-                    d = k.get("data", {})
-                    victim = d.get("victim")
-                    if not victim:
-                        # 犯人から被害者が見えていなかったときは、同じころにゴーストになった人を被害者とする
-                        near = [r for r in deaths if abs(r["tick"] - k["tick"]) <= witness_window_ticks]
-                        if len(near) == 1:
-                            victim = near[0]["observer"] + "（死亡の記録から）"
-                    killer = k["observer"] if k["kind"] == "kill" else "不明"
-                    seers = witnesses(tracks, killer, (victim or "").split("（")[0] or None,
-                                      k["tick"], witness_window_ticks)
-                    victim = victim or "不明"
-                    lines.append(f"| {k['tick']} | {killer} | {victim} | {d.get('place', '')} | "
-                                 f"{_EVIDENCE_JA.get(d.get('evidence'), d.get('evidence') or '')} | "
-                                 f"{'、'.join(seers) if seers else 'なし'} |")
+                lines += ["## キル", "",
+                          "| tick | 犯人 | 被害者 | 場所 | 決め手 | CT（キル後に atk_ready が 1→0） | 目撃者（track から） |",
+                          "|---|---|---|---|---|---|---|"]
+                for victim in order:
+                    e = kills[victim]
+                    t = e["tick"]
+                    if e["killer"]:
+                        killer = e["killer"]
+                    elif e["attackers"]:
+                        killer = " と ".join(sorted(e["attackers"])) + "（とどめ不明）"
+                    else:
+                        killer = "不明"
+                    how = _EVIDENCE_JA.get(e["evidence"], e["evidence"] or "")
+                    if e["late"]:
+                        how += f" → {_EVIDENCE_JA.get(e['late'], e['late'])}で確定"
+                    ct = [n for n, ds in drops.items() if any(t - 40 <= x <= t + cooldown_ticks + cooldown_tol_ticks for x in ds)]
+                    seers = witnesses(tracks, e["killer"] or "不明", victim.split("（")[0], t, witness_window_ticks)
+                    lines.append(f"| {t} | {killer} | {victim} | {e['place']} | {how} | "
+                                 f"{'、'.join(ct) if ct else '-'} | {'、'.join(seers) if seers else 'なし'} |")
                 lines.append("")
             lines += ["## 全員の記録（tick 順）", "", "| tick | 記録した人 | 種類 | 内容 |", "|---|---|---|---|"]
             for r in recs:
@@ -157,6 +199,19 @@ class RunHistory:
         return out
 
 
+def _atk_drops(track: List[Dict[str, Any]]) -> List[int]:
+    """track.jsonl から、attack_ready が True → False になった tick を集める。"""
+    out, prev = [], None
+    for r in track:
+        a = r.get("attack_ready")
+        if a is None:
+            continue
+        if prev is True and a is False:
+            out.append(r["tick"])
+        prev = a
+    return out
+
+
 _ROLE_JA = {"crewmate": "クルー", "imposter": "インポスター"}
 _EVIDENCE_JA = {
     "kill_decision": "キルの実行を決めていた",
@@ -164,6 +219,9 @@ _EVIDENCE_JA = {
     "plan_target": "プランナーが被害者を狙っていた",
     "nearest": "被害者のすぐ近くにいた唯一のインポスター",
     "unresolved": "決め手なし",
+    "shared": "2人とも襲った",
+    "cooldown_drop": "キルの待ち時間が始まった（atk_ready 1→0）",
+    "cooldown_up": "キルのちょうど 3600 tick 後に待ち時間が明けた",
 }
 
 

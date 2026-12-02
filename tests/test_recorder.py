@@ -623,6 +623,8 @@ def test_both_imposters_aiming_close_together_is_unresolved(hist):
     run_game(hist, ["Michael", "Olivia", "James"],
              admin_frames(5203, olivia_pos=(107.0, 65.0, 63.5), james_pos=(105.0, 65.0, 64.0)), steps)
     assert "kill" not in kinds(hist, "Olivia") and "kill" not in kinds(hist, "James")
+    # 2人とも狙っていたので、2人とも「襲った（どちらのとどめか分からない）」
+    assert "kill_shared" in kinds(hist, "Olivia") and "kill_shared" in kinds(hist, "James")
     assert "kill_unresolved" in [r["kind"] for r in hist.truth_records()]
 
 
@@ -667,3 +669,96 @@ def test_old_kill_decision_is_ignored(hist):
     run_game(hist, ["Michael", "Olivia", "James"],
              admin_frames(5203, olivia_pos=(107.0, 65.0, 63.5), james_pos=(105.0, 65.0, 63.5)), steps)
     assert "kill" not in kinds(hist, "James")
+
+
+
+# ── キルの待ち時間（atk_ready）で後から確定する ───────────────────────
+MARTIN = (100.3, 65.0, 89.7)
+NEXT_TO_MARTIN = (100.3, 65.0, 90.8)
+
+
+def ct_frames(after, both_decided=True):
+    """Martin が tick 9652 に死ぬ。after = [(tick, James の atk_ready, Olivia の atk_ready, 観測のイベント)]"""
+    frames = []
+    for t, dead in ((9630, False), (9652, True)):
+        f = {"Martin": state(t, MARTIN, ghost=dead),
+             "James": state(t, NEXT_TO_MARTIN, corpses=[MARTIN] if dead else []),
+             "Olivia": state(t, NEXT_TO_MARTIN, corpses=[MARTIN] if dead else [])}
+        f["James"].attack_ready = f["Olivia"].attack_ready = True
+        frames.append(f)
+    for t, ja, oa, ev in after:
+        f = {"Martin": state(t, MARTIN, ghost=True),
+             "James": state(t, (90.0, 66.0, 75.0)), "Olivia": state(t, (91.0, 66.0, 76.0))}
+        f["James"].attack_ready, f["Olivia"].attack_ready = ja, oa
+        f["James"].event = ev
+        frames.append(f)
+    decision = lambda who: {"tick": 9630, "killable": True, "target": "Martin", "policy": "text"}
+    steps = [{"James": ("KILL", "Martin", None, decision("James")),
+              "Olivia": ("KILL", "Martin", None, decision("Olivia") if both_decided else None)}]
+    steps += [{"James": ("KILL", "Martin", None), "Olivia": ("KILL", "Martin", None)}] * (len(frames) - 1)
+    return frames, steps
+
+
+def test_shared_kill_is_confirmed_by_cooldown_drop(hist):
+    # 4試合目の Martin と同じ：2人とも実行を決めていた。約 2400 tick 後に Olivia だけ atk_ready が 0 になる
+    frames, steps = ct_frames([(10000, True, True, []), (12050, True, False, [])])
+    run_game(hist, ["Martin", "James", "Olivia"], frames, steps)
+    assert ("tick 9652: Hallway で Martin を襲った。Martin は死んだが、自分と James のどちらがとどめを刺したかは"
+            "分からない。周りに誰もいなかった") in lines(hist, "Olivia")
+    assert "tick 12050: 自分のキルの待ち時間が始まっていた。tick 9652 の Martin へのとどめは自分だった" in lines(hist, "Olivia")
+    assert ("tick 12050: 自分のキルの待ち時間は始まっていない。tick 9652 の Martin へのとどめは Olivia だった"
+            in lines(hist, "James"))
+    md = (hist.system_dir() / "truth.md").read_text(encoding="utf-8")
+    row = [line for line in md.splitlines() if line.startswith("| 9652 |")][0]
+    assert row.startswith("| 9652 | Olivia | Martin | Hallway | 2人とも襲った → キルの待ち時間が始まった")
+    assert "| Olivia |" in row  # CT の列
+
+
+def test_shared_kill_is_confirmed_by_atk_ready_up(hist):
+    up = [{"type": "atk_ready_up", "entity_name": "James", "message": "[Scoreboard] James atk_ready 0->1",
+           "tick": 9652 + 3600 - 15}]
+    frames, steps = ct_frames([(10000, True, True, []), (13240, True, True, up)])
+    run_game(hist, ["Martin", "James", "Olivia"], frames, steps)
+    assert any("とどめは自分だった" in line for line in lines(hist, "James"))
+    assert any("とどめは James だった" in line for line in lines(hist, "Olivia"))
+
+
+def test_both_cooldowns_started_stays_unresolved(hist):
+    frames, steps = ct_frames([(10000, True, True, []), (12050, False, False, [])])
+    run_game(hist, ["Martin", "James", "Olivia"], frames, steps)
+    assert not any("とどめは" in line for n in ("James", "Olivia") for line in lines(hist, n))
+    assert "kill_cooldown_unresolved" in [r["kind"] for r in hist.truth_records()]
+
+
+def test_drop_explained_by_another_kill_is_ignored(hist):
+    # James は tick 9000 に別の人を確実にキルしている → James の 1→0 はそのキルのもの。Olivia も 0 になったので Olivia
+    frames, steps = ct_frames([(10000, True, True, []), (11400, False, True, []), (12050, False, False, [])])
+    # 先に James の確実なキルを入れておく
+    names = ["Martin", "James", "Olivia"]
+    agents = [NS(_last_mode=None, kill_module=NS(_current_target=None), planner=NS(_history=[]),
+                 memory=NS(add_module_entry=lambda *a: None)) for _ in names]
+    env = FakeEnv([[f.get(n) for n in names] for f in frames])
+    renv = RecordingEnv(env, hist, names=names, agents=agents,
+                        config=RecorderConfig(start_wait_ticks=0, teleport_speed=1e9), adapter_factory=FakeAdapter)
+    renv._kills["James"].append(9000)
+    for k in range(len(frames)):
+        for a, n in zip(agents, names):
+            mode, target, plan, *rest = steps[k].get(n, (None, None, None))
+            a._last_mode, a.kill_module._current_target = mode, target
+            for entry in rest:
+                if entry:
+                    a.memory.add_module_entry("kill", entry)
+        renv.step([None] * 3)
+    renv.close()
+    assert any("とどめは自分だった" in line for line in lines(hist, "Olivia"))
+
+
+def test_unresolved_kill_without_attack_is_found_later(hist):
+    # 誰も狙っていない・実行を決めていない。距離も同じ。あとで Olivia だけ待ち時間が始まる
+    frames, steps = ct_frames([(10000, True, True, []), (12050, True, False, [])], both_decided=False)
+    steps = [{}] * len(frames)
+    run_game(hist, ["Martin", "James", "Olivia"], frames, steps)
+    assert "kill_shared" not in kinds(hist, "Olivia")
+    assert ("tick 12050: 自分のキルの待ち時間が始まっていた。tick 9652 に Cafeteria で Martin をキルしていた"
+            in lines(hist, "Olivia"))
+    assert not any("Martin" in line for line in lines(hist, "James"))

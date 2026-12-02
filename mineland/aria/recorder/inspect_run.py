@@ -49,11 +49,19 @@ def main(root: str, window: int = 100) -> None:
         vpos = next((r["pos"] for r in reversed(tr) if r["tick"] < t0 and r.get("pos")), dead.get("pos"))
         print(f"\n■ {victim}（{roles[victim]}）が tick {t0} にゴーストになった。直前の位置 {vpos}")
         for k in truth:
-            if k["kind"] in ("kill", "kill_unresolved") and k["data"].get("victim") == victim and abs(k["tick"] - t0) <= 5:
-                d = k["data"]
+            d = k["data"]
+            if d.get("victim") != victim:
+                continue
+            if k["kind"] in ("kill", "kill_unresolved") and abs(k["tick"] - t0) <= 5:
                 killer = k["observer"] if k["kind"] == "kill" else "決められなかった"
                 print(f"  記録係の判定: 犯人 {killer}  決め手 {d.get('evidence')}  距離 {d.get('dist')}  "
                       f"候補 {d.get('candidates', '')}")
+            elif k["kind"] == "kill_shared" and abs(k["tick"] - t0) <= 5:
+                print(f"  {k['observer']} の記録: 2人で襲った（とどめ不明）")
+            elif k["kind"] == "kill_resolved":
+                print(f"  tick {k['tick']} にキルの待ち時間から確定: 犯人 {d.get('killer')}（{d.get('evidence')}）")
+            elif k["kind"] == "kill_cooldown_unresolved":
+                print(f"  tick {k['tick']} にキルの待ち時間からも決められなかった（{d.get('hits')}）")
         for imp in imposters:
             print(f"  ── {imp}")
             for r in tracks[imp]:

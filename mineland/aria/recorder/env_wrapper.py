@@ -94,6 +94,13 @@ class RecordingEnv:
         self._errors = 0
         self._lock = threading.Lock()
         self._kill_decisions: Dict[str, List[dict]] = {n: [] for n in self.names}  # キルの実行を決めた記録
+        # キルの待ち時間（CT）の手がかり。atk_ready は1人ずつで、キルすると数分以内に 1→0 になり、
+        # キルのちょうど cooldown_ticks 後に 0→1（atk_ready_up）に戻る
+        self._atk_prev: Dict[str, Optional[bool]] = {}
+        self._drops: Dict[str, List[int]] = {n: [] for n in self.names}   # atk_ready が 1→0 になった tick
+        self._ups: Dict[str, set] = {n: set() for n in self.names}         # atk_ready_up の tick
+        self._kills: Dict[str, List[int]] = {n: [] for n in self.names}   # 犯人と決まったキルの tick
+        self._pending: List[dict] = []                                     # 犯人がまだ決まらないキル
         for i, n in enumerate(self.names):
             self._hook_memory(i, n)
 
@@ -113,6 +120,7 @@ class RecordingEnv:
                 continue
             try:
                 states[name] = self._adapters[name].parse_obs(obs_list[i])
+                self._last_tick = max(self._last_tick, int(getattr(states[name], "tick", 0) or 0))
             except Exception:
                 self._warn(name)
         plans = {}
@@ -122,9 +130,12 @@ class RecordingEnv:
             except Exception:
                 self._warn(name)
 
-        # 2. 探索中にゴーストになった人がいれば、犯人を決めて犯人の記録に書く
+        # 2. 探索中にゴーストになった人がいれば、犯人を決めて犯人の記録に書く。
+        #    決まらなかったキルは、キルの待ち時間（atk_ready）の変化から後で確定する
         try:
+            self._update_cooldowns(obs_list, states)
             self._resolve_kills(states, plans)
+            self._resolve_pending()
         except Exception:
             self._warn("kill")
 
@@ -193,6 +204,84 @@ class RecordingEnv:
                 return d
         return None
 
+    def _update_cooldowns(self, obs_list: Sequence[Any], states: Dict[str, Any]) -> None:
+        """インポスターの atk_ready の 1→0 と、atk_ready_up のイベントを集める。"""
+        for name, st in states.items():
+            if self.history.roles.get(name) != "imposter":
+                continue
+            atk = getattr(st, "attack_ready", None)
+            if atk is None:
+                continue
+            atk = bool(atk)
+            if self._atk_prev.get(name) is True and atk is False:
+                self._drops[name].append(int(getattr(st, "tick", 0) or 0))
+            self._atk_prev[name] = atk
+        for i, name in enumerate(self.names):
+            if i >= len(obs_list) or obs_list[i] is None:
+                continue
+            for e in _raw(obs_list[i], "event") or []:
+                ev = _plain(e)
+                if isinstance(ev, dict) and ev.get("type") == "atk_ready_up" and ev.get("entity_name") in self._ups:
+                    t = ev.get("tick")
+                    if not isinstance(t, (int, float)):
+                        t = getattr(states.get(name), "tick", 0) or 0
+                    self._ups[ev["entity_name"]].add(int(t))
+
+    def _resolve_pending(self) -> None:
+        """犯人の決まらなかったキルを、キルの待ち時間から確定する。
+
+        候補のうち1人だけが、キルのあと cooldown_ticks 以内に atk_ready が 1→0 になった
+        （ほかのキルで説明できるものは除く）、または、キルのちょうど cooldown_ticks 後に atk_ready_up が出たら、
+        その人がとどめを刺した。本人も自分の得点板（atk_ready）を見て気づける情報なので、本人の記録に書き足す。
+        cooldown_ticks を過ぎても決まらなければ、あきらめる（truth にだけ残る）。
+        """
+        cfg = self.config
+        now = self._last_tick
+        for p in list(self._pending):
+            end = p["tick"] + cfg.cooldown_ticks + cfg.cooldown_tol_ticks
+            hits = []
+            for c in p["cands"]:
+                if any(abs(t - (p["tick"] + cfg.cooldown_ticks)) <= cfg.cooldown_tol_ticks for t in self._ups[c]):
+                    hits.append((c, "cooldown_up"))
+                elif any(p["tick"] - 40 <= t <= end and not self._explained(c, t) for t in self._drops[c]):
+                    hits.append((c, "cooldown_drop"))
+            if len(hits) == 1:
+                self._pending.remove(p)
+                self._confirm(p, hits[0][0], hits[0][1])
+            elif len(hits) >= 2 or now > end:
+                self._pending.remove(p)
+                self.history.write_system(now, "kill_cooldown_unresolved",
+                                          f"{p['victim']} のキルの犯人は、キルの待ち時間からも決められなかった",
+                                          {"victim": p["victim"], "kill_tick": p["tick"],
+                                           "hits": [h[0] for h in hits]})
+
+    def _explained(self, imp: str, t: int) -> bool:
+        """imp の atk_ready の 1→0（tick t）が、すでに犯人と決まったほかのキルで説明できるか。"""
+        cfg = self.config
+        return any(k - 40 <= t <= k + cfg.cooldown_ticks + cfg.cooldown_tol_ticks for k in self._kills[imp])
+
+    def _confirm(self, p: dict, killer: str, evidence: str) -> None:
+        now = max(self._last_tick, p["tick"])
+        victim, k = p["victim"], p["tick"]
+        self._kills[killer].append(k)
+        how = "キルの待ち時間が始まっていた" if evidence == "cooldown_drop" else "キルの待ち時間が明けた（ちょうどキルの待ち時間の分だけ前にキルしていた）"
+        if p["wrote_shared"]:
+            self.recorders[killer].record_note(
+                now, "kill_confirmed", f"自分の{how}。tick {k} の {victim} へのとどめは自分だった",
+                victim=victim, kill_tick=k, evidence=evidence)
+            for o in p["cands"]:
+                if o != killer:
+                    self.recorders[o].record_note(
+                        now, "kill_confirmed_other",
+                        f"自分のキルの待ち時間は始まっていない。tick {k} の {victim} へのとどめは {killer} だった",
+                        victim=victim, kill_tick=k, killer=killer, evidence=evidence)
+        else:
+            self.recorders[killer].record_note(
+                now, "kill_late", f"自分の{how}。tick {k} に {p['place']} で {victim} をキルしていた",
+                victim=victim, kill_tick=k, place=p["place"], evidence=evidence)
+        self.history.write_system(now, "kill_resolved", f"{victim} のキルの犯人は {killer}（キルの待ち時間から）",
+                                  {"victim": victim, "killer": killer, "kill_tick": k, "evidence": evidence})
+
     def _resolve_kills(self, states: Dict[str, Any], plans: Dict[str, Optional[dict]]) -> None:
         """探索中に誰かがゴーストになったら、その人をキルしたインポスターを決める。
 
@@ -203,7 +292,11 @@ class RecordingEnv:
              （2人とも狙っていたら、kill_margin 以上の差で近い方）
           2. 狙いが分からないとき、被害者から kill_radius 以内にいたインポスターがはっきり1人
              （2人いたら、kill_margin 以上の差で近い方）
-        決まらなければ、誰の history.md にも書かず truth.jsonl にだけ「犯人不明」と残す。
+        決まらないとき:
+          - 2人以上がキルの実行を決めていた（または狙っていた）なら、その全員の記録に
+            「襲った。どちらのとどめか分からない」と書く（全員が実際に襲っているので事実）
+          - それ以外は誰の history.md にも書かず、truth.jsonl に「犯人不明」と残す
+          どちらも、あとでキルの待ち時間（_resolve_pending）から確定できれば書き足す。
         会議の間や会議の直後にゴーストになった人（追放）は数えない。
         """
         cfg = self.config
@@ -262,14 +355,29 @@ class RecordingEnv:
                     "candidates": [{"name": n, "dist": round(d, 1) if d is not None else None, "aimed": a,
                                     "decided": (dec or {}).get("policy") if dec else None}
                                    for n, d, a, dec in cands]}
+            place = room_of(vpos) if vpos else None
             if killer:
                 self.recorders[killer].record_kill(tick, victim, vpos, evidence,
                                                    round(dist, 1) if dist is not None else None,
                                                    candidates=info["candidates"])
+                self._kills[killer].append(tick)
+                continue
+            strong = decided if len(decided) >= 2 else (aimed if len(aimed) >= 2 else [])
+            names = [c[0] for c in strong]
+            if names:
+                for c in strong:
+                    self.recorders[c[0]].record_kill(tick, victim, vpos, "shared",
+                                                     round(c[1], 1) if c[1] is not None else None,
+                                                     candidates=info["candidates"],
+                                                     shared_with=[n for n in names if n != c[0]])
             else:
-                self.history.write_system(tick, "kill_unresolved", f"{victim} がキルされた（犯人を決められなかった）",
-                                          dict(info, evidence="unresolved",
-                                               place=room_of(vpos) if vpos else None))
+                names = [c[0] for c in cands if c[1] is not None and c[1] <= cfg.kill_target_reach]
+            self.history.write_system(tick, "kill_unresolved", f"{victim} がキルされた（犯人を決められなかった）",
+                                      dict(info, evidence="shared" if strong else "unresolved", place=place,
+                                           attackers=[c[0] for c in strong]))
+            if names:
+                self._pending.append({"victim": victim, "tick": tick, "cands": names, "place": place,
+                                      "wrote_shared": bool(strong)})
 
     def _record_server(self) -> None:
         """Minecraft サーバーの出力のうち、まだ書いていない行を server_log.jsonl に足す。"""

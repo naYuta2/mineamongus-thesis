@@ -65,6 +65,8 @@ class RecorderConfig:
     kill_target_reach: float = 10.0   # 被害者を狙っていたインポスターが、被害者からこの距離以内にいたら犯人とする
     kill_margin: float = 1.0          # 候補が2人のとき、近い方がこれ以上近くなければ犯人を決めない
     kill_exec_window_ticks: int = 600 # 死ぬ前のこの時間内に kill モジュールがキルの実行を決めていたら、それを決め手にする（JS の制限時間 30 秒）
+    cooldown_ticks: int = 3600        # キルの待ち時間。キルから この時間以内に atk_ready が 1→0 になった人が犯人
+    cooldown_tol_ticks: int = 200     # 待ち時間が明ける（atk_ready_up）tick の許容のずれ
     kill_window_ticks: int = 60       # 自分のキルの直後、この時間内に近くに見えた死体は自分のキルのものとみなす
     victim_window_ticks: int = 60     # 死体のそばで、この時間内まで見えていた人を被害者と推定する
     corpse_confirm_obs: int = 2       # 同じ場所にこの回数続けて見えたものだけを死体とみなす（動くものを除く）
@@ -447,23 +449,36 @@ class ActionRecorder:
 
     # ── 死体・キル ─────────────────────────────────────────────
     def record_kill(self, tick: int, victim: str, victim_pos: Optional[Pos], evidence: str,
-                    dist: Optional[float] = None, candidates: Optional[list] = None) -> None:
+                    dist: Optional[float] = None, candidates: Optional[list] = None,
+                    shared_with: Optional[List[str]] = None) -> None:
         """自分（インポスター）がキルしたと、RecordingEnv が全員の観測から決めたときに呼ばれる。
 
         キルの判定は1人の観測だけではできない（attack_ready はキルの直後に変わらず、
         2人のインポスターがそろって被害者のそばにいることもある）。そのため、誰かがゴーストになった瞬間に、
         RecordingEnv がインポスターの狙いと距離から犯人を決め、犯人の記録係にこれを呼ぶ。
+        shared_with が渡されたら、ほかのインポスターと一緒に襲って、どちらのとどめか分からないことを書く
+        （2人とも実際にキルを実行していたので、どちらの記録にとっても事実）。
         """
         visible = self._visible_now
-        others = sorted(n for n in visible if n != victim)
+        others = sorted(n for n in visible if n != victim and n not in (shared_with or []))
         place = self._place()
-        text = f"{place} で {victim} をキルした"
+        if shared_with:
+            kind = "kill_shared"
+            text = (f"{place} で {victim} を襲った。{victim} は死んだが、自分と {_names(shared_with)} の"
+                    f"どちらがとどめを刺したかは分からない")
+        else:
+            kind = "kill"
+            text = f"{place} で {victim} をキルした"
         text += f"。近くに {_names(others)} がいた" if others else "。周りに誰もいなかった"
-        self._emit(tick, "kill", text, victim=victim, place=place, witnesses_seen=others,
+        self._emit(tick, kind, text, victim=victim, place=place, witnesses_seen=others,
                    victim_pos=[round(v, 1) for v in victim_pos] if victim_pos else None,
-                   evidence=evidence, dist=dist, candidates=candidates or [])
+                   evidence=evidence, dist=dist, candidates=candidates or [], shared_with=shared_with or [])
         self._my_kill = (tick, victim_pos or self._last_pos)
         self._seen.pop(victim, None)
+
+    def record_note(self, tick: int, kind: str, text: str, **data: Any) -> None:
+        """RecordingEnv が後から分かったこと（キルの待ち時間から分かった犯人など）を、本人の記録に書き足す。"""
+        self._emit(tick, kind, text, **data)
 
     def _corpse_check(self, tick: int, pos: Pos, mode: Optional[str], visible: Dict[str, Any], state: Any) -> None:
         """死体（armor_stand）。同じ場所に corpse_confirm_obs 回続けて見えたものだけを死体とみなす
