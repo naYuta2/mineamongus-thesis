@@ -606,3 +606,21 @@ def test_crew_sees_victim_become_corpse(hist):
             in lines(hist, "Ethan"))
     md = (hist.system_dir() / "truth.md").read_text(encoding="utf-8")
     assert "Ethan" in [line for line in md.splitlines() if line.startswith("| 5203 | Olivia")][0]  # 目撃者
+
+
+
+def test_both_imposters_aiming_close_together_is_unresolved(hist):
+    # 2人とも Michael を狙っていて、距離の差が 1 ブロック未満
+    steps = [{"Olivia": ("KILL", "Michael", None), "James": ("KILL", "Michael", None)}] * 4
+    run_game(hist, ["Michael", "Olivia", "James"],
+             admin_frames(5203, olivia_pos=(107.0, 65.0, 63.5), james_pos=(105.0, 65.0, 64.0)), steps)
+    assert "kill" not in kinds(hist, "Olivia") and "kill" not in kinds(hist, "James")
+    assert "kill_unresolved" in [r["kind"] for r in hist.truth_records()]
+
+
+def test_both_imposters_aiming_one_clearly_closer(hist):
+    steps = [{"Olivia": ("KILL", "Michael", None), "James": ("KILL", "Michael", None)}] * 4
+    run_game(hist, ["Michael", "Olivia", "James"],
+             admin_frames(5203, olivia_pos=(107.0, 65.0, 63.0), james_pos=(103.0, 65.0, 67.0)), steps)
+    assert kinds(hist, "Olivia").count("kill") == 1
+    assert "kill" not in kinds(hist, "James")

@@ -88,8 +88,13 @@ tick 2600: Storage を出て Hallway を歩き、また Storage に戻った。N
 
 1. kill モジュールの狙い（`kill_module._current_target`）か、プランナーの狙い（`plans.jsonl` の kill の `target`）が
    被害者で、被害者から `kill_target_reach`（10 ブロック）以内にいたインポスター
+   （2人とも狙っていたら、`kill_margin`（1 ブロック）以上の差で近い方。公式の kill モジュールは一番近いクルーを
+   狙うので、2人が同じ人を狙うことはよくある）
 2. 狙いが分からないとき、被害者から `kill_radius`（4 ブロック）以内にいたインポスターがはっきり1人
-   （2人いるときは、1 ブロック以上の差で近い方）
+   （2人いるときは、`kill_margin` 以上の差で近い方）
+
+Minecraft の死亡メッセージ（「X was slain by Y」）は、3試合目の `main.log` には出ていなかった。
+キルは攻撃ではなく別の方法で行われているようで、サーバーの出力からは犯人が分からない。
 
 決まらなければ、誰の `history.md` にも書かず、`truth.jsonl` と `truth.md` にだけ「犯人不明」として残す。
 会議の間や会議の直後にゴーストになった人（追放）は数えない。
@@ -116,7 +121,7 @@ tick 2600: Storage を出て Hallway を歩き、また Storage に戻った。N
 | `lost_after_ticks` | 20 | この時間見えなければ「見えなくなった」。自分が部屋を移ったせいで見えなくなっただけの人は書かない |
 | `stay_radius` / `stay_ticks` | 2.0 / 200 | これしか動かず、これだけ見えていたら「とどまっていた」 |
 | `corpse_notice_radius` | 10 | 死体に気づく距離（公式の `CORPSE_SEARCH_RADIUS`） |
-| `kill_target_reach` / `kill_radius` | 10 / 4 | キルの判定の距離（上の「キルの判定」） |
+| `kill_target_reach` / `kill_radius` / `kill_margin` | 10 / 4 / 1 | キルの判定の距離（上の「キルの判定」） |
 | `kill_window_ticks` | 60 | 自分のキルの直後、この時間内に近くに見えた死体は自分のキルのものとみなし、「見つけた」と書かない |
 | `corpse_confirm_obs` | 2 | 同じ場所にこの回数続けて見えたものだけを死体とみなす |
 | `victim_window_ticks` | 60 | 死体のそばでこの時間内まで見えていた人を被害者と推定する（推定できなければ名前は書かない） |

@@ -149,7 +149,9 @@ class RecordingEnv:
 
         決め手（強い順）:
           1. kill モジュールかプランナーが被害者を狙っていて、被害者から kill_target_reach 以内にいた
+             （2人とも狙っていたら、kill_margin 以上の差で近い方）
           2. 狙いが分からないとき、被害者から kill_radius 以内にいたインポスターがはっきり1人
+             （2人いたら、kill_margin 以上の差で近い方）
         決まらなければ、誰の history.md にも書かず truth.jsonl にだけ「犯人不明」と残す。
         会議の間や会議の直後にゴーストになった人（追放）は数えない。
         """
@@ -185,10 +187,13 @@ class RecordingEnv:
             aimed = sorted((c for c in cands if c[2] and c[1] is not None and c[1] <= cfg.kill_target_reach),
                            key=lambda c: c[1])
             if aimed:
-                killer, dist, evidence = aimed[0]
+                # 2人とも被害者を狙っていたら、はっきり近い方だけを犯人にする（差が小さければ決めない）。
+                # 公式の kill モジュールは一番近いクルーを狙うので、2人が同じ人を狙うことはよくある。
+                if len(aimed) == 1 or aimed[1][1] - aimed[0][1] >= cfg.kill_margin:
+                    killer, dist, evidence = aimed[0]
             else:
                 near = sorted((c for c in cands if c[1] is not None and c[1] <= cfg.kill_radius), key=lambda c: c[1])
-                if len(near) == 1 or (len(near) >= 2 and near[1][1] - near[0][1] >= 1.0):
+                if len(near) == 1 or (len(near) >= 2 and near[1][1] - near[0][1] >= cfg.kill_margin):
                     killer, dist, evidence = near[0][0], near[0][1], "nearest"
             info = {"victim": victim, "victim_pos": [round(v, 1) for v in vpos] if vpos else None,
                     "candidates": [{"name": n, "dist": round(d, 1) if d is not None else None, "aimed": a}
