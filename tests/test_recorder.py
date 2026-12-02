@@ -510,17 +510,25 @@ def test_recording_env_keeps_raw_values_events_and_server_log(hist):
 
 # ── キルの判定（RecordingEnv が全員の観測から決める） ─────────────────
 def run_game(hist, names, frames, agent_steps):
-    """frames[k][名前] = state、agent_steps[k][名前] = (mode, kill_target, plan)"""
-    agents = [NS(_last_mode=None, kill_module=NS(_current_target=None), planner=NS(_history=[])) for _ in names]
+    """frames[k][名前] = state、agent_steps[k][名前] = (mode, kill_target, plan[, kill モジュールの記録])"""
+    def memory():
+        m = NS(entries=[])
+        m.add_module_entry = lambda module, entry: m.entries.append((module, entry))
+        return m
+    agents = [NS(_last_mode=None, kill_module=NS(_current_target=None), planner=NS(_history=[]), memory=memory())
+              for _ in names]
     env = FakeEnv([[f.get(n) for n in names] for f in frames])
     renv = RecordingEnv(env, hist, names=names, agents=agents,
                         config=RecorderConfig(start_wait_ticks=0, teleport_speed=1e9), adapter_factory=FakeAdapter)
     for k in range(len(frames)):
         for a, n in zip(agents, names):
-            mode, target, plan = agent_steps[k].get(n, (None, None, None))
+            mode, target, plan, *rest = agent_steps[k].get(n, (None, None, None))
             a._last_mode, a.kill_module._current_target = mode, target
             if plan:
                 a.planner._history.append(plan)
+            for entry in rest:
+                if entry:
+                    a.memory.add_module_entry("kill", entry)  # kill モジュールと同じ呼び方
         renv.step([None] * len(names))
     renv.close()
     return renv
@@ -623,4 +631,39 @@ def test_both_imposters_aiming_one_clearly_closer(hist):
     run_game(hist, ["Michael", "Olivia", "James"],
              admin_frames(5203, olivia_pos=(107.0, 65.0, 63.0), james_pos=(103.0, 65.0, 67.0)), steps)
     assert kinds(hist, "Olivia").count("kill") == 1
+    assert "kill" not in kinds(hist, "James")
+
+
+
+def test_kill_decision_breaks_the_tie(hist):
+    # 4試合目の Martin と同じ：2人とも Martin を狙い、2人とも 1.1 ブロック。James だけがキルの実行を決めていた
+    same = (100.3, 65.0, 90.8)
+    martin = (100.3, 65.0, 89.7)
+    frames = []
+    for t in (9630, 9652, 9672):
+        dead = t >= 9652
+        frames.append({"Martin": state(t, martin, ghost=dead),
+                       "James": state(t, same, corpses=[martin] if dead else []),
+                       "Olivia": state(t, same, corpses=[martin] if dead else [])})
+    decision = {"tick": 9630, "killable": True, "target": "Martin", "policy": "text",
+                "summary": "TEXT-KILL Martin (dist=1)"}
+    steps = [{"James": ("KILL", "Martin", None, decision), "Olivia": ("KILL", "Martin", None)},
+             {"James": ("KILL", "Martin", None), "Olivia": ("KILL", "Martin", None)},
+             {"James": ("KILL", "Martin", None), "Olivia": ("KILL", "Martin", None)}]
+    renv = run_game(hist, ["Martin", "James", "Olivia"], frames, steps)
+    assert kinds(hist, "James").count("kill") == 1
+    assert "kill" not in kinds(hist, "Olivia")
+    md = (hist.system_dir() / "truth.md").read_text(encoding="utf-8")
+    assert "| 9652 | James | Martin |" in md and "キルの実行を決めていた" in md
+    # kill モジュールの記録は modules.jsonl に写し取られ、元の記憶にも届いている
+    assert hist.read_jsonl(hist.system_dir("James") / "modules.jsonl")[0]["policy"] == "text"
+    assert renv.agents[1].memory.entries[0][0] == "kill"
+
+
+def test_old_kill_decision_is_ignored(hist):
+    # 30 秒より前の決定は決め手にしない（そのあと見送ったかもしれない）
+    old = {"tick": 8000, "killable": True, "target": "Michael", "policy": "text"}
+    steps = [{"James": ("EXPLORE", None, None, old)}] + [{}] * 3
+    run_game(hist, ["Michael", "Olivia", "James"],
+             admin_frames(5203, olivia_pos=(107.0, 65.0, 63.5), james_pos=(105.0, 65.0, 63.5)), steps)
     assert "kill" not in kinds(hist, "James")

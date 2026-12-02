@@ -39,6 +39,8 @@ mland = RecordingEnv(mland, history, names=agents_name, agents=agents)
                                  死体の座標と距離・attack_ready・タスク中か・ゴーストか・kill モジュールの狙い・
                                  観測の元の値（raw: atk_ready、ghost など）
   system/<名前>/events.jsonl     観測に入っていたイベントの元の文（手を加えずに残す）
+  system/<名前>/modules.jsonl    各モジュールの判断（memory.add_module_entry を写し取ったもの）。
+                                 kill モジュールのキルの実行（killable: true）や、目撃者がいたための見送り（defer_*）など
   system/server_log.jsonl        Minecraft サーバーの出力（通報・投票・勝利のメッセージ）
   system/truth.jsonl             全員の記録を1本にしたもの
   system/truth.md                キルの一覧（目撃者つき）と、全員の記録を tick 順に並べた表
@@ -86,6 +88,11 @@ tick 2600: Storage を出て Hallway を歩き、また Storage に戻った。N
 
 決め手（強い順）:
 
+0. kill モジュールが、死ぬ前の `kill_exec_window_ticks`（600 tick ＝ キルの JS の制限時間 30 秒）の間に
+   キルの実行を決めていた（`memory.add_module_entry("kill", {"killable": True, ...})` の記録がある）インポスター
+   （2人とも決めていたら、被害者を名指ししていた方。それでも決まらなければ `kill_margin` 以上の差で近い方）。
+   `RecordingEnv` がエージェントの `memory.add_module_entry` を横から写し取って見ている（元の処理はそのまま呼ぶ）。
+   記憶の方式が `none` でもこの呼び出しはあるので、どの設定でも使える
 1. kill モジュールの狙い（`kill_module._current_target`）か、プランナーの狙い（`plans.jsonl` の kill の `target`）が
    被害者で、被害者から `kill_target_reach`（10 ブロック）以内にいたインポスター
    （2人とも狙っていたら、`kill_margin`（1 ブロック）以上の差で近い方。公式の kill モジュールは一番近いクルーを
@@ -140,6 +147,9 @@ Minecraft の死亡メッセージ（「X was slain by Y」）は、3試合目�
 - **インポスター2人がそろって死体のそばにいることがある**。2試合目は2人とも KILL モードで、
   3試合目は Olivia（KILL、狙いは Michael、2.2 ブロック）と James（EXPLORE、3.0 ブロック）だった。
   距離だけで決めると間違えるので、狙いを一番の決め手にする（上の「キルの判定」）。
+- **4試合目には、2人が同じ tick に別々の場所でキルした**（James → Jason、Olivia → Noah）。狙いと距離で正しく分けられた。
+  一方、Martin のキルでは2人とも Martin を狙っていて、2人とも 1.1 ブロックの距離だった。
+  狙いと距離では決められないので、キルの実行の決定（上の決め手 0）を足した。
 - **`attack_ready` はキルの直後には変わらない**。3試合目では、キルのあとも犯人の `atk_ready` は 1 のままだった。
   キルの判定には使わない（`track.jsonl` には残す）。
 - **モード（`_last_mode`）に出てくる値**：KILL、EXPLORE、MISSION、REPORT、MEETING、VOTE、INTERRUPT、

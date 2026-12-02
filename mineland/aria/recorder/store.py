@@ -9,6 +9,7 @@
       system/<名前>/plans.jsonl      プランナーの判断ごとの記録（モード、狙う相手、理由、短期の計画、LLM か規則か）
       system/<名前>/track.jsonl      観測ごとの位置・部屋・見えている人・死体・attack_ready など（見せない）
       system/<名前>/events.jsonl     観測に入っていたイベントの元の文（手を加えずに残す。調査用）
+      system/<名前>/modules.jsonl    各モジュールの判断（memory.add_module_entry を写し取ったもの。キルの実行・見送りなど）
       system/server_log.jsonl        Minecraft サーバーの出力（通報・投票・勝利のメッセージの形を確かめるため）
       system/truth.jsonl             全員分の記録を1本にしたもの（神の視点）
       system/truth.md                truth.jsonl を tick 順に並べた表と、キルの一覧（finalize で作る）
@@ -79,6 +80,10 @@ class RunHistory:
     def write_plan(self, name: str, rec: Dict[str, Any]) -> None:
         with self._lock:
             self._append_json(self.system_dir(name) / "plans.jsonl", rec)
+
+    def write_module(self, name: str, module: str, entry: Dict[str, Any]) -> None:
+        with self._lock:
+            self._append_json(self.system_dir(name) / "modules.jsonl", {"module": module, **entry})
 
     def write_events(self, name: str, tick: int, events: List[Any]) -> None:
         with self._lock:
@@ -154,6 +159,7 @@ class RunHistory:
 
 _ROLE_JA = {"crewmate": "クルー", "imposter": "インポスター"}
 _EVIDENCE_JA = {
+    "kill_decision": "キルの実行を決めていた",
     "kill_target": "被害者を狙っていた",
     "plan_target": "プランナーが被害者を狙っていた",
     "nearest": "被害者のすぐ近くにいた唯一のインポスター",

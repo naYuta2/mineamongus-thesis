@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import sys
+import threading
 import traceback
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
@@ -91,6 +92,10 @@ class RecordingEnv:
         self.config = config or RecorderConfig()
         self._prev: Dict[str, dict] = {}               # 名前 → 前の観測の {ghost, phase, pos}
         self._errors = 0
+        self._lock = threading.Lock()
+        self._kill_decisions: Dict[str, List[dict]] = {n: [] for n in self.names}  # キルの実行を決めた記録
+        for i, n in enumerate(self.names):
+            self._hook_memory(i, n)
 
     def step(self, *args: Any, **kwargs: Any):
         result = self._env.step(*args, **kwargs)
@@ -144,10 +149,56 @@ class RecordingEnv:
         except Exception:
             self._warn("server")
 
+    def _hook_memory(self, i: int, name: str) -> None:
+        """エージェントの memory.add_module_entry を横から写し取る（元の処理はそのまま呼ぶ）。
+
+        公式の kill モジュールは、キルの実行を決めると memory.add_module_entry("kill", {"killable": True,
+        "target": ..., "tick": ...}) を書いてから、キルの JS を出す。これは記憶の方式が none でも呼ばれるので、
+        ここで写し取れば、どの設定でも「誰がキルを実行したか」が分かる。
+        ほかのモジュールの判断（キルの見送り、監視など）も modules.jsonl に残す。
+        """
+        if not self.agents or i >= len(self.agents):
+            return
+        mem = getattr(self.agents[i], "memory", None)
+        orig = getattr(mem, "add_module_entry", None)
+        if not callable(orig) or getattr(orig, "_recorder_hook", False):
+            return
+
+        def add_module_entry(module_name, entry, *args, **kwargs):
+            try:
+                rec = _plain(entry) if isinstance(entry, dict) else {"value": _plain(entry)}
+                self.history.write_module(name, str(module_name), rec)
+                if module_name == "kill" and isinstance(entry, dict) and entry.get("killable"):
+                    with self._lock:
+                        self._kill_decisions[name].append(rec)
+            except Exception:
+                self._warn(name)
+            return orig(module_name, entry, *args, **kwargs)
+
+        add_module_entry._recorder_hook = True
+        try:
+            setattr(mem, "add_module_entry", add_module_entry)
+        except Exception:
+            self._warn(name)
+
+    def _decided_kill(self, imp: str, victim: str, tick: int) -> Optional[dict]:
+        """imp が、tick までの kill_exec_window_ticks の間に、victim（か "nearest"）へのキルの実行を決めていたか。"""
+        with self._lock:
+            decs = list(self._kill_decisions.get(imp, []))
+        for d in reversed(decs):
+            t = d.get("tick")
+            if not isinstance(t, (int, float)) or not (tick - self.config.kill_exec_window_ticks <= t <= tick):
+                continue
+            if d.get("target") in (victim, "nearest", None, ""):
+                return d
+        return None
+
     def _resolve_kills(self, states: Dict[str, Any], plans: Dict[str, Optional[dict]]) -> None:
         """探索中に誰かがゴーストになったら、その人をキルしたインポスターを決める。
 
         決め手（強い順）:
+          0. kill モジュールが、死ぬ前の kill_exec_window_ticks の間にキルの実行を決めていた（killable=True）
+             （2人とも決めていたら、被害者を名指ししていた方。それでも決まらなければ距離の差）
           1. kill モジュールかプランナーが被害者を狙っていて、被害者から kill_target_reach 以内にいた
              （2人とも狙っていたら、kill_margin 以上の差で近い方）
           2. 狙いが分からないとき、被害者から kill_radius 以内にいたインポスターがはっきり1人
@@ -182,22 +233,35 @@ class RecordingEnv:
                     aimed = "kill_target"
                 elif str(plan.get("mode", "")).lower() == "kill" and plan.get("target") == victim:
                     aimed = "plan_target"
-                cands.append((imp, d, aimed))
+                dec = self._decided_kill(imp, victim, tick)
+                cands.append((imp, d, aimed, dec))
             killer, evidence, dist = None, "unresolved", None
+            decided = sorted((c for c in cands if c[3] and (c[1] is None or c[1] <= cfg.kill_target_reach)),
+                             key=lambda c: (c[1] is None, c[1] or 0))
+            named = [c for c in decided if c[3].get("target") == victim]
             aimed = sorted((c for c in cands if c[2] and c[1] is not None and c[1] <= cfg.kill_target_reach),
                            key=lambda c: c[1])
-            if aimed:
+            if len(decided) == 1:
+                killer, dist, evidence = decided[0][0], decided[0][1], "kill_decision"
+            elif len(named) == 1:
+                killer, dist, evidence = named[0][0], named[0][1], "kill_decision"
+            elif len(decided) >= 2:
+                if (decided[0][1] is not None and decided[1][1] is not None
+                        and decided[1][1] - decided[0][1] >= cfg.kill_margin):
+                    killer, dist, evidence = decided[0][0], decided[0][1], "kill_decision"
+            elif aimed:
                 # 2人とも被害者を狙っていたら、はっきり近い方だけを犯人にする（差が小さければ決めない）。
                 # 公式の kill モジュールは一番近いクルーを狙うので、2人が同じ人を狙うことはよくある。
                 if len(aimed) == 1 or aimed[1][1] - aimed[0][1] >= cfg.kill_margin:
-                    killer, dist, evidence = aimed[0]
+                    killer, dist, evidence = aimed[0][0], aimed[0][1], aimed[0][2]
             else:
                 near = sorted((c for c in cands if c[1] is not None and c[1] <= cfg.kill_radius), key=lambda c: c[1])
                 if len(near) == 1 or (len(near) >= 2 and near[1][1] - near[0][1] >= cfg.kill_margin):
                     killer, dist, evidence = near[0][0], near[0][1], "nearest"
             info = {"victim": victim, "victim_pos": [round(v, 1) for v in vpos] if vpos else None,
-                    "candidates": [{"name": n, "dist": round(d, 1) if d is not None else None, "aimed": a}
-                                   for n, d, a in cands]}
+                    "candidates": [{"name": n, "dist": round(d, 1) if d is not None else None, "aimed": a,
+                                    "decided": (dec or {}).get("policy") if dec else None}
+                                   for n, d, a, dec in cands]}
             if killer:
                 self.recorders[killer].record_kill(tick, victim, vpos, evidence,
                                                    round(dist, 1) if dist is not None else None,

@@ -64,6 +64,7 @@ class RecorderConfig:
     kill_radius: float = 4.0          # 狙いが分からないとき、被害者からこの距離以内にいたインポスターが1人だけなら犯人とする
     kill_target_reach: float = 10.0   # 被害者を狙っていたインポスターが、被害者からこの距離以内にいたら犯人とする
     kill_margin: float = 1.0          # 候補が2人のとき、近い方がこれ以上近くなければ犯人を決めない
+    kill_exec_window_ticks: int = 600 # 死ぬ前のこの時間内に kill モジュールがキルの実行を決めていたら、それを決め手にする（JS の制限時間 30 秒）
     kill_window_ticks: int = 60       # 自分のキルの直後、この時間内に近くに見えた死体は自分のキルのものとみなす
     victim_window_ticks: int = 60     # 死体のそばで、この時間内まで見えていた人を被害者と推定する
     corpse_confirm_obs: int = 2       # 同じ場所にこの回数続けて見えたものだけを死体とみなす（動くものを除く）
