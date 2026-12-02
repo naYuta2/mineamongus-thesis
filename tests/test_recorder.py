@@ -483,7 +483,7 @@ def test_recording_env_keeps_raw_values_events_and_server_log(hist):
     s1.event = []
     server = NS(outputs=["[12:00:00] <Server> Imposter Win!"])
     env = FakeEnv([[s0], [s1]])
-    env.sim = NS(server_manager=server)
+    env.server_manager = server  # 公式の MineLand と同じく、server_manager を直接持つ
     agents = [NS(_last_mode="KILL", kill_module=NS(_current_target="Noah"))]
     renv = RecordingEnv(env, hist, names=["Steve"], agents=agents,
                         config=RecorderConfig(start_wait_ticks=0, teleport_speed=1e9), adapter_factory=FakeAdapter)

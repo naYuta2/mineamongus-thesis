@@ -43,6 +43,16 @@ def _raw(obs: Any, key: str) -> Any:
     return getattr(obs, key, None)
 
 
+def _attr(o: Any, name: str) -> Any:
+    """getattr。途中の wrapper が例外を投げても None を返す。"""
+    if o is None:
+        return None
+    try:
+        return getattr(o, name, None)
+    except Exception:
+        return None
+
+
 def _plain(v: Any) -> Any:
     """JSON に書ける形にする（Event などのオブジェクトは辞書か文字列に）。"""
     if v is None or isinstance(v, (bool, int, float, str)):
@@ -194,7 +204,9 @@ class RecordingEnv:
 
     def _record_server(self) -> None:
         """Minecraft サーバーの出力のうち、まだ書いていない行を server_log.jsonl に足す。"""
-        sm = getattr(getattr(self._env, "sim", None), "server_manager", None)
+        # 公式の MineLand は server_manager を直接持つ（タスクの gym.Wrapper 経由で mland.server_manager として届く）。
+        # mland.sim.server_manager という書き方は公式スクリプトにもあるが、MineLand に sim はないので届かない。
+        sm = _attr(self._env, "server_manager") or _attr(_attr(self._env, "sim"), "server_manager")
         outputs = getattr(sm, "outputs", None)
         if not isinstance(outputs, list):
             return
