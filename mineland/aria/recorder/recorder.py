@@ -61,8 +61,9 @@ class RecorderConfig:
     stay_radius: float = 2.0          # この距離しか動いていなければ「とどまっていた」
     stay_ticks: int = 200             # とどまっていたと言うのに必要な時間（10秒）
     corpse_notice_radius: float = 10.0  # 死体に気づく距離（公式の CORPSE_SEARCH_RADIUS と同じ）
-    kill_radius: float = 4.0          # 自分のキルの直後、このくらい近くに出た死体は自分のキルのものとみなす
-    kill_window_ticks: int = 60       # キルの判定に使う時間の幅（下の「キルの判定」を参照）
+    kill_radius: float = 4.0          # 狙いが分からないとき、被害者からこの距離以内にいたインポスターが1人だけなら犯人とする
+    kill_target_reach: float = 10.0   # 被害者を狙っていたインポスターが、被害者からこの距離以内にいたら犯人とする
+    kill_window_ticks: int = 60       # 自分のキルの直後、この時間内に近くに見えた死体は自分のキルのものとみなす
     victim_window_ticks: int = 60     # 死体のそばで、この時間内まで見えていた人を被害者と推定する
     corpse_confirm_obs: int = 2       # 同じ場所にこの回数続けて見えたものだけを死体とみなす（動くものを除く）
     meeting_event_grace_obs: int = 3  # phase=1 なのに会議開始のイベントが来ないとき、何回待ってから書くか
@@ -138,7 +139,6 @@ class ActionRecorder:
         self._seen: Dict[str, _Sighting] = {}
         self._corpses: List[Pos] = []
         self._mode: Optional[str] = None
-        self._kill_mode_tick: Optional[int] = None
         self._doing = False
         self._fake = False
         self._task_place: Optional[str] = None  # タスク（またはふり）を始めた場所
@@ -155,9 +155,8 @@ class ActionRecorder:
         self._last_pos_tick = 0
         self._last_move_tick: Optional[int] = None  # 自分の部屋が最後に変わった tick
         self._hall_since = 0
-        self._atk: Optional[bool] = None            # attack_ready（インポスターのキルできる状態）の前の値
-        self._atk_known = False                     # attack_ready が一度でも True になったか
-        self._my_kill: Optional[tuple] = None       # (tick, pos) 自分の最後のキル
+        self._my_kill: Optional[tuple] = None       # (tick, 被害者の位置) 自分の最後のキル
+        self._visible_now: Dict[str, Any] = {}       # 最後の観測で見えていた人（record_kill で使う）
         self._corpse_cands: List[list] = []         # [pos, 最初に見えた tick, 続けて見えた回数, この観測で見えたか]
 
     # ── 入口 ────────────────────────────────────────────────
@@ -173,13 +172,8 @@ class ActionRecorder:
         self._plan = plan or {}
 
         self._track(tick, phase, pos, mode, visible, state, extra)
-        if mode != self._mode:
-            if mode:
-                self.store.write_intent(self.name, tick, mode)
-            if mode == "KILL":
-                self._kill_mode_tick = tick
-        if self._mode == "KILL" and mode != "KILL":
-            self._kill_mode_tick = tick  # KILL を抜けた直後に死体が出ることもある
+        if mode != self._mode and mode:
+            self.store.write_intent(self.name, tick, mode)
 
         if self._pending and tick >= self._pending.deadline:
             self._flush_pending()
@@ -210,11 +204,10 @@ class ActionRecorder:
             if teleported and self._phase == 0:
                 self._teleport(tick, pos)
             self._update_room(tick, pos)
-            self._kill_check(tick, phase, pos, visible, state)
             self._corpse_check(tick, pos, mode, visible, state)
             self._sightings(tick, visible)
             self._mission_check(tick, state, mode)
-        self._atk = _get(state, "attack_ready")
+        self._visible_now = visible
 
         self._events(tick, phase, state)
         if phase == 1 and not self._meeting_open:
@@ -429,7 +422,11 @@ class ActionRecorder:
         plain: Dict[str, List[str]] = {}  # 「見えなくなった」だけの人は、部屋ごとに1行にまとめる
         for n in sorted(n for n, s in self._seen.items()
                         if n not in visible and tick - s.last_tick >= self.cfg.lost_after_ticks):
-            s = self._seen.pop(n)
+            s = self._seen[n]
+            if (tick - s.last_tick <= self.cfg.victim_window_ticks
+                    and any(distance(k[0], s.last_pos) <= 3.0 for k in self._corpse_cands)):
+                continue  # すぐそばに死体らしきものがある。死体が確定するまで待つ（被害者かもしれない）
+            self._seen.pop(n)
             moved = distance(s.first_pos, s.last_pos)
             info = dict(player=n, first_room=s.first_room, last_room=s.last_room,
                         first_tick=s.first_tick, last_tick=s.last_tick, moved=round(moved, 1))
@@ -447,35 +444,24 @@ class ActionRecorder:
                        players=names, last_room=r)
 
     # ── 死体・キル ─────────────────────────────────────────────
-    def _kill_check(self, tick: int, phase: int, pos: Pos, visible: Dict[str, Any], state: Any) -> None:
-        """キルの判定（インポスターだけ）。
+    def record_kill(self, tick: int, victim: str, victim_pos: Optional[Pos], evidence: str,
+                    dist: Optional[float] = None, candidates: Optional[list] = None) -> None:
+        """自分（インポスター）がキルしたと、RecordingEnv が全員の観測から決めたときに呼ばれる。
 
-        キルすると待ち時間が始まり、attack_ready（キルできる状態）が True から False に変わる。
-        これが変わった本人だけを犯人とする（近くにいたもう1人のインポスターを犯人にしない）。
-        attack_ready が一度も True にならない環境では、_corpse_check の KILL モードによる推定にまかせる。
+        キルの判定は1人の観測だけではできない（attack_ready はキルの直後に変わらず、
+        2人のインポスターがそろって被害者のそばにいることもある）。そのため、誰かがゴーストになった瞬間に、
+        RecordingEnv がインポスターの狙いと距離から犯人を決め、犯人の記録係にこれを呼ぶ。
         """
-        atk = _get(state, "attack_ready")
-        if atk is None or self.role != "imposter":
-            return
-        atk = bool(atk)
-        if atk:
-            self._atk_known = True
-        if not (self._atk is True and atk is False and self._phase == 0 and phase == 0):
-            return
-        victim = self._guess_victim(tick, pos, visible, radius=self.cfg.kill_radius * 2)
-        victim_source = "seen" if victim else None
-        if not victim and str(self._plan.get("mode", "")).lower() == "kill" and self._plan.get("target"):
-            # 見えていなかったが、プランナーが狙っていた相手（本人は誰を狙ったか分かっている）
-            victim, victim_source = self._plan["target"], "plan_target"
+        visible = self._visible_now
         others = sorted(n for n in visible if n != victim)
         place = self._place()
-        text = f"{place} で {victim} をキルした" if victim else f"{place} でキルした"
+        text = f"{place} で {victim} をキルした"
         text += f"。近くに {_names(others)} がいた" if others else "。周りに誰もいなかった"
-        self._emit(tick, "kill", text, victim=victim, victim_source=victim_source, place=place,
-                   witnesses_seen=others, pos=[round(v, 1) for v in pos], source="attack_ready")
-        self._my_kill = (tick, pos)
-        if victim:
-            self._seen.pop(victim, None)
+        self._emit(tick, "kill", text, victim=victim, place=place, witnesses_seen=others,
+                   victim_pos=[round(v, 1) for v in victim_pos] if victim_pos else None,
+                   evidence=evidence, dist=dist, candidates=candidates or [])
+        self._my_kill = (tick, victim_pos or self._last_pos)
+        self._seen.pop(victim, None)
 
     def _corpse_check(self, tick: int, pos: Pos, mode: Optional[str], visible: Dict[str, Any], state: Any) -> None:
         """死体（armor_stand）。同じ場所に corpse_confirm_obs 回続けて見えたものだけを死体とみなす
@@ -509,29 +495,19 @@ class ActionRecorder:
             cp, first_tick = cand[0], cand[1]
             self._corpse_cands.remove(cand)
             self._corpses.append(cp)
-            if self._my_kill and tick - self._my_kill[0] <= self.cfg.kill_window_ticks + 40 \
+            if self._my_kill and self._my_kill[1] and tick - self._my_kill[0] <= self.cfg.kill_window_ticks + 40 \
                     and distance(cp, self._my_kill[1]) <= self.cfg.kill_radius * 2:
                 continue  # 自分がキルした死体。「見つけた」とは書かない
             victim = self._guess_victim(tick, cp, visible)
             others = sorted(n for n in visible if n != victim)
             place = self._place()
-            recent_kill = (mode == "KILL" or (self._kill_mode_tick is not None
-                                              and tick - self._kill_mode_tick <= self.cfg.kill_window_ticks))
-            if (self.role == "imposter" and not self._atk_known and recent_kill
-                    and d <= self.cfg.kill_radius):
-                # attack_ready が取れない環境のときだけ、KILL モードとの近さでキルを推定する
-                text = f"{place} で {victim} をキルした" if victim else f"{place} でキルした"
-                text += f"。近くに {_names(others)} がいた" if others else "。周りに誰もいなかった"
-                self._emit(first_tick, "kill", text, victim=victim, place=place, witnesses_seen=others,
-                           pos=[round(v, 1) for v in cp], source="kill_mode")
+            if victim:
+                text = f"{place} で、さっきまで見えていた {victim} が死体になっているのを見つけた"
             else:
-                if victim:
-                    text = f"{place} で、さっきまで見えていた {victim} が死体になっているのを見つけた"
-                else:
-                    text = f"{place} で死体を見つけた"
-                text += f"。近くに {_names(others)} がいた" if others else "。近くに誰もいなかった"
-                self._emit(first_tick, "corpse", text, victim=victim, place=place, nearby=others,
-                           pos=[round(v, 1) for v in cp])
+                text = f"{place} で死体を見つけた"
+            text += f"。近くに {_names(others)} がいた" if others else "。近くに誰もいなかった"
+            self._emit(first_tick, "corpse", text, victim=victim, place=place, nearby=others,
+                       pos=[round(v, 1) for v in cp])
             if victim:
                 self._seen.pop(victim, None)
 

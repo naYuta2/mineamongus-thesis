@@ -36,6 +36,7 @@ def main(root: str, window: int = 100) -> None:
     roles: Dict[str, str] = meta["roles"]
     imposters = [n for n, r in roles.items() if r == "imposter"]
     tracks = {n: load(sysd / n / "track.jsonl") for n in roles}
+    truth = load(sysd / "truth.jsonl")
 
     print("=" * 70)
     print("1. キルされた瞬間（ゴーストになった最初の観測）の前後")
@@ -47,6 +48,12 @@ def main(root: str, window: int = 100) -> None:
         t0 = dead["tick"]
         vpos = next((r["pos"] for r in reversed(tr) if r["tick"] < t0 and r.get("pos")), dead.get("pos"))
         print(f"\n■ {victim}（{roles[victim]}）が tick {t0} にゴーストになった。直前の位置 {vpos}")
+        for k in truth:
+            if k["kind"] in ("kill", "kill_unresolved") and k["data"].get("victim") == victim and abs(k["tick"] - t0) <= 5:
+                d = k["data"]
+                killer = k["observer"] if k["kind"] == "kill" else "決められなかった"
+                print(f"  記録係の判定: 犯人 {killer}  決め手 {d.get('evidence')}  距離 {d.get('dist')}  "
+                      f"候補 {d.get('candidates', '')}")
         for imp in imposters:
             print(f"  ── {imp}")
             for r in tracks[imp]:
@@ -63,7 +70,6 @@ def main(root: str, window: int = 100) -> None:
     print("=" * 70)
     print("2. 「死体」を見つけた記録と、その時のゴーストの位置")
     print("=" * 70)
-    truth = load(sysd / "truth.jsonl")
     ghosts_at = {}
     for n, tr in tracks.items():
         for r in tr:

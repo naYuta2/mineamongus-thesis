@@ -64,6 +64,13 @@ class RunHistory:
             self._append_json(self.system_dir(name) / "history.jsonl", rec)
             self._append_json(self.system_dir() / "truth.jsonl", rec)
 
+    def write_system(self, tick: int, kind: str, text: str, data: Optional[Dict[str, Any]] = None) -> None:
+        """誰の history.md にも書かず、truth.jsonl にだけ残す記録（例：犯人の決まらなかったキル）。"""
+        rec = {"tick": int(tick), "observer": "(system)", "role": None, "kind": kind,
+               "text": " ".join(str(text).split()), "data": data or {}}
+        with self._lock:
+            self._append_json(self.system_dir() / "truth.jsonl", rec)
+
     def write_intent(self, name: str, tick: int, mode: str, detail: str = "") -> None:
         with self._lock:
             self._append_json(self.system_dir(name) / "intent.jsonl",
@@ -113,13 +120,14 @@ class RunHistory:
             recs = self.truth_records()
             names = sorted({*self.roles, *(p.name for p in self.system_dir().iterdir() if p.is_dir())})
             tracks = {n: self.read_jsonl(self.system_dir(n) / "track.jsonl") for n in names}
-            kills = [r for r in recs if r["kind"] == "kill"]
+            kills = [r for r in recs if r["kind"] in ("kill", "kill_unresolved")]
             deaths = [r for r in recs if r["kind"] == "self_dead"]
             lines = ["# 正解の時系列（エージェントには見せない）", ""]
             lines.append("役職: " + "、".join(f"{n}（{_ROLE_JA.get(r, r)}）" for n, r in self.roles.items()))
             lines.append("")
             if kills:
-                lines += ["## キル", "", "| tick | 犯人 | 被害者 | 場所 | 目撃者（track から） |", "|---|---|---|---|---|"]
+                lines += ["## キル", "", "| tick | 犯人 | 被害者 | 場所 | 決め手 | 目撃者（track から） |",
+                          "|---|---|---|---|---|---|"]
                 for k in kills:
                     d = k.get("data", {})
                     victim = d.get("victim")
@@ -128,10 +136,12 @@ class RunHistory:
                         near = [r for r in deaths if abs(r["tick"] - k["tick"]) <= witness_window_ticks]
                         if len(near) == 1:
                             victim = near[0]["observer"] + "（死亡の記録から）"
-                    seers = witnesses(tracks, k["observer"], (victim or "").split("（")[0] or None,
+                    killer = k["observer"] if k["kind"] == "kill" else "不明"
+                    seers = witnesses(tracks, killer, (victim or "").split("（")[0] or None,
                                       k["tick"], witness_window_ticks)
                     victim = victim or "不明"
-                    lines.append(f"| {k['tick']} | {k['observer']} | {victim} | {d.get('place', '')} | "
+                    lines.append(f"| {k['tick']} | {killer} | {victim} | {d.get('place', '')} | "
+                                 f"{_EVIDENCE_JA.get(d.get('evidence'), d.get('evidence') or '')} | "
                                  f"{'、'.join(seers) if seers else 'なし'} |")
                 lines.append("")
             lines += ["## 全員の記録（tick 順）", "", "| tick | 記録した人 | 種類 | 内容 |", "|---|---|---|---|"]
@@ -143,12 +153,18 @@ class RunHistory:
 
 
 _ROLE_JA = {"crewmate": "クルー", "imposter": "インポスター"}
+_EVIDENCE_JA = {
+    "kill_target": "被害者を狙っていた",
+    "plan_target": "プランナーが被害者を狙っていた",
+    "nearest": "被害者のすぐ近くにいた唯一のインポスター",
+    "unresolved": "決め手なし",
+}
 
 
 def witnesses(tracks: Dict[str, List[Dict[str, Any]]], killer: str, victim: Optional[str],
               tick: int, window: int) -> List[str]:
     """tick の前後 window の間に、犯人か被害者を in_sight で見ていた人（犯人と被害者は除く）。"""
-    targets = {killer} | ({victim} if victim else set())
+    targets = ({killer} if killer and killer != "不明" else set()) | ({victim} if victim else set())
     seen: List[str] = []
     for name, recs in tracks.items():
         if name in targets:

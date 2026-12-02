@@ -23,6 +23,7 @@ import traceback
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from .recorder import ActionRecorder, RecorderConfig
+from .rooms import distance, room_of
 from .store import RunHistory
 
 
@@ -77,6 +78,8 @@ class RecordingEnv:
         self._plan_seen = {n: 0 for n in self.names}  # planner._history のどこまで書き出したか
         self._server_seen = 0                          # server_manager.outputs のどこまで書き出したか
         self._last_tick = 0
+        self.config = config or RecorderConfig()
+        self._prev: Dict[str, dict] = {}               # 名前 → 前の観測の {ghost, phase, pos}
         self._errors = 0
 
     def step(self, *args: Any, **kwargs: Any):
@@ -88,12 +91,34 @@ class RecordingEnv:
         return result
 
     def record(self, obs_list: Sequence[Any]) -> None:
+        # 1. 全員の観測を先に読む（キルの判定には全員の位置と狙いが要る）
+        states: Dict[str, Any] = {}
         for i, name in enumerate(self.names):
             if i >= len(obs_list) or obs_list[i] is None:
                 continue
             try:
-                obs = obs_list[i]
-                state = self._adapters[name].parse_obs(obs)
+                states[name] = self._adapters[name].parse_obs(obs_list[i])
+            except Exception:
+                self._warn(name)
+        plans = {}
+        for i, name in enumerate(self.names):
+            try:
+                plans[name] = self._plan_of(i, name)
+            except Exception:
+                self._warn(name)
+
+        # 2. 探索中にゴーストになった人がいれば、犯人を決めて犯人の記録に書く
+        try:
+            self._resolve_kills(states, plans)
+        except Exception:
+            self._warn("kill")
+
+        # 3. 各自の記録係に観測を渡す
+        for i, name in enumerate(self.names):
+            if name not in states:
+                continue
+            try:
+                obs, state = obs_list[i], states[name]
                 tick = int(getattr(state, "tick", 0) or 0)
                 self._last_tick = max(self._last_tick, tick)
                 raw_events = _raw(obs, "event") or []
@@ -101,13 +126,71 @@ class RecordingEnv:
                     self.history.write_events(name, tick, [_plain(e) for e in raw_events])
                 extra = {"raw": {k: _plain(_raw(obs, k)) for k in _RAW_KEYS if _raw(obs, k) is not None},
                          "kill_target": self._kill_target_of(i)}
-                self.recorders[name].observe(state, self._mode_of(i), self._plan_of(i, name), extra)
+                self.recorders[name].observe(state, self._mode_of(i), plans.get(name), extra)
             except Exception:
                 self._warn(name)
         try:
             self._record_server()
         except Exception:
             self._warn("server")
+
+    def _resolve_kills(self, states: Dict[str, Any], plans: Dict[str, Optional[dict]]) -> None:
+        """探索中に誰かがゴーストになったら、その人をキルしたインポスターを決める。
+
+        決め手（強い順）:
+          1. kill モジュールかプランナーが被害者を狙っていて、被害者から kill_target_reach 以内にいた
+          2. 狙いが分からないとき、被害者から kill_radius 以内にいたインポスターがはっきり1人
+        決まらなければ、誰の history.md にも書かず truth.jsonl にだけ「犯人不明」と残す。
+        会議の間や会議の直後にゴーストになった人（追放）は数えない。
+        """
+        cfg = self.config
+        for name, st in states.items():
+            prev = self._prev.get(name)
+            ghost = bool(getattr(st, "is_ghost", False))
+            phase = int(getattr(st, "phase", 0) or 0)
+            pos = getattr(st, "own_position", None)
+            self._prev[name] = {"ghost": ghost, "phase": phase,
+                                "pos": pos if (pos is not None and not ghost) else (prev or {}).get("pos")}
+            if not (ghost and prev and not prev["ghost"] and phase == 0 and prev["phase"] == 0):
+                continue
+            victim, tick = name, int(getattr(st, "tick", 0) or 0)
+            vpos = prev.get("pos") or pos
+            cands = []
+            for i, imp in enumerate(self.names):
+                if imp == victim or self.history.roles.get(imp) != "imposter" or imp not in states:
+                    continue
+                ist = states[imp]
+                if getattr(ist, "is_ghost", False):
+                    continue
+                ipos = getattr(ist, "own_position", None)
+                d = distance(ipos, vpos) if (ipos is not None and vpos is not None) else None
+                plan = plans.get(imp) or {}
+                aimed = None
+                if self._kill_target_of(i) == victim:
+                    aimed = "kill_target"
+                elif str(plan.get("mode", "")).lower() == "kill" and plan.get("target") == victim:
+                    aimed = "plan_target"
+                cands.append((imp, d, aimed))
+            killer, evidence, dist = None, "unresolved", None
+            aimed = sorted((c for c in cands if c[2] and c[1] is not None and c[1] <= cfg.kill_target_reach),
+                           key=lambda c: c[1])
+            if aimed:
+                killer, dist, evidence = aimed[0]
+            else:
+                near = sorted((c for c in cands if c[1] is not None and c[1] <= cfg.kill_radius), key=lambda c: c[1])
+                if len(near) == 1 or (len(near) >= 2 and near[1][1] - near[0][1] >= 1.0):
+                    killer, dist, evidence = near[0][0], near[0][1], "nearest"
+            info = {"victim": victim, "victim_pos": [round(v, 1) for v in vpos] if vpos else None,
+                    "candidates": [{"name": n, "dist": round(d, 1) if d is not None else None, "aimed": a}
+                                   for n, d, a in cands]}
+            if killer:
+                self.recorders[killer].record_kill(tick, victim, vpos, evidence,
+                                                   round(dist, 1) if dist is not None else None,
+                                                   candidates=info["candidates"])
+            else:
+                self.history.write_system(tick, "kill_unresolved", f"{victim} がキルされた（犯人を決められなかった）",
+                                          dict(info, evidence="unresolved",
+                                               place=room_of(vpos) if vpos else None))
 
     def _record_server(self) -> None:
         """Minecraft サーバーの出力のうち、まだ書いていない行を server_log.jsonl に足す。"""

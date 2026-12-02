@@ -165,24 +165,6 @@ def test_imposter_fake_mission(hist):
     assert [i["mode"] for i in intents] == ["EXPLORE", "MISSION", "MOVE"]
 
 
-def test_imposter_kill_with_witness_and_crew_sees_body(hist):
-    killer = rec("James", "imposter", hist)
-    crew = rec("Ethan", "crewmate", hist)
-    noah = (118, 66, 95)
-    killer.observe(state(0, ELEC, [player("Noah", noah)]), mode="KILL")
-    crew.observe(state(0, ELEC, [player("Noah", noah), player("James", (119, 66, 96))]))
-    # 次の観測で Noah が消え、死体が出る（2回続けて見えたら死体とみなす）
-    killer.observe(state(5, ELEC, [player("Ethan", (120, 66, 97))], corpses=[noah]), mode="EXPLORE")
-    crew.observe(state(5, ELEC, [player("James", (119, 66, 96))], corpses=[noah]))
-    killer.observe(state(10, ELEC, [player("Ethan", (120, 66, 97))], corpses=[noah]), mode="EXPLORE")
-    crew.observe(state(10, ELEC, [player("James", (119, 66, 96))], corpses=[noah]))
-    killer.close(); crew.close()
-    assert "tick 5: Electrical で Noah をキルした。近くに Ethan がいた" in lines(hist, "James")
-    assert ("tick 5: Electrical で、さっきまで見えていた Noah が死体になっているのを見つけた。近くに James がいた"
-            in lines(hist, "Ethan"))
-    out = hist.finalize()
-    md = out.read_text(encoding="utf-8")
-    assert "| 5 | James | Noah | Electrical | Ethan |" in md   # Ethan の track に James が入っている
 
 
 def test_unknown_body_is_not_named(hist):
@@ -437,32 +419,8 @@ def atk_state(tick, pos, atk, **kw):
     return st
 
 
-def test_only_the_imposter_whose_attack_ready_drops_is_the_killer(hist):
-    james = rec("James", "imposter", hist)
-    olivia = rec("Olivia", "imposter", hist)
-    o2 = (95.0, 66.0, 57.0)
-    michael = (96.0, 66.0, 58.0)
-    for r in (james, olivia):
-        r.observe(atk_state(4900, o2, True, players=[player("Michael", michael)]), mode="KILL")
-    # James だけ attack_ready が消える（キルした）。2人とも KILL モードで、死体のすぐそばにいる
-    james.observe(atk_state(4959, o2, False, corpses=[michael]), mode="EXPLORE")
-    olivia.observe(atk_state(4959, o2, True, corpses=[michael]), mode="KILL")
-    james.observe(atk_state(4964, o2, False, corpses=[michael]), mode="EXPLORE")
-    olivia.observe(atk_state(4964, o2, True, corpses=[michael]), mode="KILL")
-    james.close(); olivia.close()
-    assert kinds(hist, "James").count("kill") == 1
-    assert "tick 4959: O2 で Michael をキルした。周りに誰もいなかった" in lines(hist, "James")
-    assert "corpse" not in kinds(hist, "James")  # 自分のキルの死体は「見つけた」と書かない
-    assert "kill" not in kinds(hist, "Olivia")
-    assert "corpse" in kinds(hist, "Olivia")    # 相方のキルの死体は見つけたことになる
 
 
-def test_attack_ready_reset_at_meeting_is_not_a_kill(hist):
-    r = rec("James", "imposter", hist)
-    r.observe(atk_state(100, CAFE, True))
-    r.observe(atk_state(105, CAFE, False, phase=1))  # 会議でキルの待ち時間が戻っただけ
-    r.close()
-    assert "kill" not in kinds(hist, "James")
 
 
 def test_ghost_records_nothing_while_exploring(hist):
@@ -494,18 +452,6 @@ def test_shared_mission_flags_do_not_make_everyone_finish(hist):
     assert kinds(hist, "Jason") == ["start"]
 
 
-def test_truth_fills_victim_from_death_record(hist):
-    james = rec("James", "imposter", hist)
-    michael = rec("Michael", "crewmate", hist)
-    o2 = (95.0, 66.0, 57.0)
-    james.observe(atk_state(4900, o2, True), mode="KILL")
-    michael.observe(state(4900, o2))
-    james.observe(atk_state(4959, o2, False), mode="EXPLORE")  # 被害者は見えていなかった
-    michael.observe(state(4959, o2, ghost=True))
-    james.close(); michael.close()
-    assert "tick 4959: O2 でキルした。周りに誰もいなかった" in lines(hist, "James")
-    md = hist.finalize().read_text(encoding="utf-8")
-    assert "| 4959 | James | Michael（死亡の記録から） | O2 |" in md
 
 
 def test_unknown_name_is_still_written(tmp_path):
@@ -517,16 +463,6 @@ def test_unknown_name_is_still_written(tmp_path):
     h.finalize()
 
 
-def test_kill_victim_from_planner_target(hist):
-    james = rec("James", "imposter", hist)
-    o2 = (95.0, 66.0, 57.0)
-    plan = {"mode": "kill", "target": "Michael", "source": "llm"}
-    james.observe(atk_state(4900, o2, True), mode="KILL", plan=plan)
-    james.observe(atk_state(4959, o2, False), mode="EXPLORE", plan=plan)  # 被害者は見えていなかった
-    james.close()
-    assert "tick 4959: O2 で Michael をキルした。周りに誰もいなかった" in lines(hist, "James")
-    rec_ = [r for r in hist.read_jsonl(hist.system_dir("James") / "history.jsonl") if r["kind"] == "kill"][0]
-    assert rec_["data"]["victim_source"] == "plan_target"
 
 
 # ── 調査用の記録（track・events・server_log） ──────────────────────
@@ -569,3 +505,104 @@ def test_recording_env_keeps_raw_values_events_and_server_log(hist):
     log = hist.read_jsonl(hist.system_dir() / "server_log.jsonl")
     assert [r["line"] for r in log] == ["[12:00:00] <Server> Imposter Win!", "[12:00:01] <Server> Crew Win!"]
     assert [r["tick"] for r in log] == [0, 5]
+
+
+
+# ── キルの判定（RecordingEnv が全員の観測から決める） ─────────────────
+def run_game(hist, names, frames, agent_steps):
+    """frames[k][名前] = state、agent_steps[k][名前] = (mode, kill_target, plan)"""
+    agents = [NS(_last_mode=None, kill_module=NS(_current_target=None), planner=NS(_history=[])) for _ in names]
+    env = FakeEnv([[f.get(n) for n in names] for f in frames])
+    renv = RecordingEnv(env, hist, names=names, agents=agents,
+                        config=RecorderConfig(start_wait_ticks=0, teleport_speed=1e9), adapter_factory=FakeAdapter)
+    for k in range(len(frames)):
+        for a, n in zip(agents, names):
+            mode, target, plan = agent_steps[k].get(n, (None, None, None))
+            a._last_mode, a.kill_module._current_target = mode, target
+            if plan:
+                a.planner._history.append(plan)
+        renv.step([None] * len(names))
+    renv.close()
+    return renv
+
+
+ADMIN_HALL = (106.5, 65.0, 61.5)  # 3試合目で Michael が死んだ場所
+
+
+def admin_frames(michael_dead_at, olivia_pos=(107.0, 65.0, 63.5), james_pos=(105.0, 65.0, 64.0)):
+    frames = []
+    for t in (5162, 5183, 5203, 5224):
+        dead = t >= michael_dead_at
+        body = [ADMIN_HALL] if dead else []
+        frames.append({
+            "Michael": state(t, ADMIN_HALL, ghost=dead),
+            "Olivia": state(t, olivia_pos, [] if dead else [player("Michael", ADMIN_HALL)], corpses=body),
+            "James": state(t, james_pos, [player("Olivia", olivia_pos)], corpses=body),
+        })
+    return frames
+
+
+def test_killer_is_the_imposter_aiming_at_the_victim(hist):
+    # 3試合目と同じ：Olivia は KILL で Michael を狙い 2.2 ブロック、James は EXPLORE で 3.0 ブロック
+    steps = [{"Olivia": ("KILL", "Michael", None), "James": ("EXPLORE", None, None)}] * 4
+    run_game(hist, ["Michael", "Olivia", "James"], admin_frames(5203), steps)
+    assert kinds(hist, "Olivia").count("kill") == 1
+    assert "tick 5203: Hallway で Michael をキルした。周りに誰もいなかった" in lines(hist, "Olivia")
+    assert "corpse" not in kinds(hist, "Olivia")          # 自分のキルの死体は「見つけた」と書かない
+    assert "kill" not in kinds(hist, "James")
+    assert "corpse" in kinds(hist, "James")               # James は死体を見つけたことになる
+    md = (hist.system_dir() / "truth.md").read_text(encoding="utf-8")
+    assert "| 5203 | Olivia | Michael | Hallway | 被害者を狙っていた |" in md
+
+
+def test_killer_from_planner_target(hist):
+    plan = {"tick": 5162, "mode": "kill", "target": "Michael", "source": "llm"}
+    steps = [{"Olivia": ("KILL", None, plan)}] + [{"Olivia": ("KILL", None, None)}] * 3
+    run_game(hist, ["Michael", "Olivia", "James"], admin_frames(5203), steps)
+    row = [r for r in hist.read_jsonl(hist.system_dir("Olivia") / "history.jsonl") if r["kind"] == "kill"][0]
+    assert row["data"]["evidence"] == "plan_target"
+
+
+def test_killer_by_distance_when_nobody_aimed(hist):
+    steps = [{}] * 4  # 誰も狙いを持っていない
+    run_game(hist, ["Michael", "Olivia", "James"],
+             admin_frames(5203, olivia_pos=(107.0, 65.0, 63.0), james_pos=(115.0, 65.0, 75.0)), steps)
+    row = [r for r in hist.read_jsonl(hist.system_dir("Olivia") / "history.jsonl") if r["kind"] == "kill"][0]
+    assert row["data"]["evidence"] == "nearest"
+    assert "kill" not in kinds(hist, "James")
+
+
+def test_unresolved_kill_is_only_in_truth(hist):
+    steps = [{}] * 4  # 狙いなし、2人とも同じくらい近い
+    run_game(hist, ["Michael", "Olivia", "James"],
+             admin_frames(5203, olivia_pos=(107.0, 65.0, 63.5), james_pos=(105.0, 65.0, 63.5)), steps)
+    assert "kill" not in kinds(hist, "Olivia") and "kill" not in kinds(hist, "James")
+    md = (hist.system_dir() / "truth.md").read_text(encoding="utf-8")
+    assert "| 5203 | 不明 | Michael | Hallway | 決め手なし |" in md
+
+
+def test_ejection_is_not_a_kill(hist):
+    frames = []
+    for t, phase, ghost in ((100, 0, False), (200, 1, False), (300, 1, True), (400, 0, True)):
+        frames.append({"Michael": state(t, CAFE, phase=phase, ghost=ghost),
+                       "Olivia": state(t, (91.0, 66.0, 76.0), phase=phase)})
+    steps = [{"Olivia": ("KILL", "Michael", None)}] * 4
+    run_game(hist, ["Michael", "Olivia"], frames, steps)
+    assert "kill" not in kinds(hist, "Olivia")
+    assert "kill_unresolved" not in [r["kind"] for r in hist.truth_records()]
+
+
+def test_crew_sees_victim_become_corpse(hist):
+    steps = [{"Olivia": ("KILL", "Michael", None)}] * 4
+    frames = admin_frames(5203)
+    for f in frames:  # Ethan が少し離れて見ている
+        t = f["Michael"].tick
+        dead = t >= 5203
+        f["Ethan"] = state(t, (104.0, 65.0, 60.0),
+                           [player("Olivia", (107.0, 65.0, 63.5))] + ([] if dead else [player("Michael", ADMIN_HALL)]),
+                           corpses=[ADMIN_HALL] if dead else [])
+    run_game(hist, ["Michael", "Olivia", "James", "Ethan"], frames, steps)
+    assert ("tick 5203: Hallway で、さっきまで見えていた Michael が死体になっているのを見つけた。近くに Olivia がいた"
+            in lines(hist, "Ethan"))
+    md = (hist.system_dir() / "truth.md").read_text(encoding="utf-8")
+    assert "Ethan" in [line for line in md.splitlines() if line.startswith("| 5203 | Olivia")][0]  # 目撃者
