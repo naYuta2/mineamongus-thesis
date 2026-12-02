@@ -383,6 +383,10 @@ def run_turn(g: Game, name: str, st: MeetingState, phase: str) -> dict:
             steps=[_step(x) for x in msgs[len(prev):]], speech=speech, ballot=ballot, thought=thought,
             elapsed_sec=round(elapsed, 2), calls=timer.calls, error=error,
         ))
+        what = (f"票 → {ballot['target']}" if ballot else "票なし") if phase == "vote" else (speech or "（発言なし）")
+        print(f"[会議{m.no}] {name}（{g.roles[name]}）{'投票' if phase == 'vote' else f'{turn_no}回目'}："
+              f"{what}  ／ {elapsed:.1f} 秒・LLM {len(timer.calls)} 回" + (f"・エラー {error}" if error else ""),
+              flush=True)
         return dict(speech=speech, ballot=ballot, thought=thought, elapsed=elapsed, calls=len(timer.calls), error=error)
 
 
@@ -415,6 +419,8 @@ def game_start(req: StartRequest) -> dict:
     g = Game(req)
     with _GAMES_LOCK:
         GAMES[req.run_id] = g
+    print(f"[試合開始] {req.run_id}：{', '.join(f'{p.name}（{p.role}）' for p in req.players)} ／ "
+          f"モデル {'偽物' if FAKE else (g.model.name or '指定なし')} ／ 記録 {g.root}", flush=True)
     return {"ok": True, "run_id": req.run_id, "players": g.players}
 
 
@@ -503,6 +509,8 @@ def main() -> None:
         from dotenv import load_dotenv
         load_dotenv(args.env_file)
     FAKE = FAKE or args.fake
+    print(f"会議サーバーを起動します（http://{args.host}:{args.port}、モデル：{'偽物（--fake）' if FAKE else '試合側から渡されたもの'}）。"
+          "読み込みに少し時間がかかることがあります", flush=True)
     import uvicorn
     uvicorn.run(app, host=args.host, port=args.port)
 
