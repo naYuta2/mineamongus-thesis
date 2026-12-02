@@ -26,6 +26,36 @@ from .recorder import ActionRecorder, RecorderConfig
 from .store import RunHistory
 
 
+# track.jsonl の "raw" に残す、観測の元の値（公式の env_adapter が読む得点板の値）
+_RAW_KEYS = ("tick", "phase", "ghost", "atk_ready", "attack_ready", "doing_mission", "talk", "meeting_1min")
+
+
+def _raw(obs: Any, key: str) -> Any:
+    if isinstance(obs, dict):
+        return obs.get(key)
+    getter = getattr(obs, "get", None)
+    if callable(getter):
+        try:
+            return getter(key)
+        except Exception:
+            pass
+    return getattr(obs, key, None)
+
+
+def _plain(v: Any) -> Any:
+    """JSON に書ける形にする（Event などのオブジェクトは辞書か文字列に）。"""
+    if v is None or isinstance(v, (bool, int, float, str)):
+        return v
+    if isinstance(v, dict):
+        return {str(k): _plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    d = getattr(v, "__dict__", None)
+    if isinstance(d, dict):
+        return {k: _plain(x) for k, x in d.items() if not k.startswith("_")}
+    return str(v)
+
+
 def _default_adapter_factory(name: str):
     from mineland.aria.env_adapter import AmongUsEnvAdapter  # 公式実装（Docker の中）にある
     return AmongUsEnvAdapter(name)
@@ -45,6 +75,8 @@ class RecordingEnv:
         }
         self._adapters = {n: adapter_factory(n) for n in self.names}
         self._plan_seen = {n: 0 for n in self.names}  # planner._history のどこまで書き出したか
+        self._server_seen = 0                          # server_manager.outputs のどこまで書き出したか
+        self._last_tick = 0
         self._errors = 0
 
     def step(self, *args: Any, **kwargs: Any):
@@ -60,10 +92,40 @@ class RecordingEnv:
             if i >= len(obs_list) or obs_list[i] is None:
                 continue
             try:
-                state = self._adapters[name].parse_obs(obs_list[i])
-                self.recorders[name].observe(state, self._mode_of(i), self._plan_of(i, name))
+                obs = obs_list[i]
+                state = self._adapters[name].parse_obs(obs)
+                tick = int(getattr(state, "tick", 0) or 0)
+                self._last_tick = max(self._last_tick, tick)
+                raw_events = _raw(obs, "event") or []
+                if raw_events:
+                    self.history.write_events(name, tick, [_plain(e) for e in raw_events])
+                extra = {"raw": {k: _plain(_raw(obs, k)) for k in _RAW_KEYS if _raw(obs, k) is not None},
+                         "kill_target": self._kill_target_of(i)}
+                self.recorders[name].observe(state, self._mode_of(i), self._plan_of(i, name), extra)
             except Exception:
                 self._warn(name)
+        try:
+            self._record_server()
+        except Exception:
+            self._warn("server")
+
+    def _record_server(self) -> None:
+        """Minecraft サーバーの出力のうち、まだ書いていない行を server_log.jsonl に足す。"""
+        sm = getattr(getattr(self._env, "sim", None), "server_manager", None)
+        outputs = getattr(sm, "outputs", None)
+        if not isinstance(outputs, list):
+            return
+        if len(outputs) < self._server_seen:  # 誰かが get(clear=True) で消した
+            self._server_seen = 0
+        new = outputs[self._server_seen:]
+        self._server_seen += len(new)
+        if new:
+            self.history.write_server(self._last_tick, new)
+
+    def _kill_target_of(self, i: int) -> Optional[str]:
+        if not self.agents or i >= len(self.agents):
+            return None
+        return getattr(getattr(self.agents[i], "kill_module", None), "_current_target", None) or None
 
     def _mode_of(self, i: int) -> Optional[str]:
         if not self.agents or i >= len(self.agents):

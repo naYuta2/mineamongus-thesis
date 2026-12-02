@@ -35,7 +35,11 @@ mland = RecordingEnv(mland, history, names=agents_name, agents=agents)
   system/<名前>/intent.jsonl     モード（_last_mode）の移り変わり
   system/<名前>/plans.jsonl      プランナーの判断ごとの記録（公式の planner._history をそのまま。mode、target、reasoning、
                                  short_term_plan、source＝llm か rule か。階層型なら long_term_plan なども）
-  system/<名前>/track.jsonl      観測ごとの位置・部屋・見えている人・タスク中か
+  system/<名前>/track.jsonl      観測ごとの位置・部屋・見えている人（in_sight）・観測に入っていた全員の座標・
+                                 死体の座標と距離・attack_ready・タスク中か・ゴーストか・kill モジュールの狙い・
+                                 観測の元の値（raw: atk_ready、ghost など）
+  system/<名前>/events.jsonl     観測に入っていたイベントの元の文（手を加えずに残す）
+  system/server_log.jsonl        Minecraft サーバーの出力（通報・投票・勝利のメッセージ）
   system/truth.jsonl             全員の記録を1本にしたもの
   system/truth.md                キルの一覧（目撃者つき）と、全員の記録を tick 順に並べた表
   system/meta.json               役職
@@ -132,6 +136,21 @@ tick 2600: Storage を出て Hallway を歩き、また Storage に戻った。N
 - 会議の開始のイベント（`meeting_start`）が届くか。1試合目では届かず、通報者が書けなかった
 - `[DEAD]:` のサーバーメッセージ（`player_died`）がいつ届くか
 - ゴーストが armor_stand として見えているのか（`track.jsonl` の死体の数と、ゴーストの位置を突き合わせれば分かる）
+
+## 調査用スクリプト
+
+キルや死体の判定がおかしいときは、次で元の値を抜き出せる（コンテナの中で、`/root/MineLand` から）。
+
+```bash
+python -m mineland.aria.recorder.inspect_run <log_base_dir>/history
+```
+
+表示するもの:
+
+1. 誰かがゴーストになった瞬間の前後 100 tick の、インポスターの attack_ready・モード・kill モジュールの狙い・被害者との距離
+2. 「死体」を見つけた記録と、その時に近くにいたゴースト
+3. 観測に入っていたイベントのうち、通報・会議・投票・死亡に関係しそうな文
+4. サーバーの出力のうち、同じく関係しそうな行
 
 ## テスト
 

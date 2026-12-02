@@ -161,7 +161,9 @@ class ActionRecorder:
         self._corpse_cands: List[list] = []         # [pos, 最初に見えた tick, 続けて見えた回数, この観測で見えたか]
 
     # ── 入口 ────────────────────────────────────────────────
-    def observe(self, state: Any, mode: Optional[str] = None, plan: Optional[Dict[str, Any]] = None) -> None:
+    def observe(self, state: Any, mode: Optional[str] = None, plan: Optional[Dict[str, Any]] = None,
+                extra: Optional[Dict[str, Any]] = None) -> None:
+        """extra は track.jsonl にそのまま足す値（観測の元の値、kill モジュールの狙いなど。調査用）。"""
         tick = int(_get(state, "tick", 0) or 0)
         phase = int(_get(state, "phase", 0) or 0)
         pos = _pos(_get(state, "own_position"))
@@ -170,7 +172,7 @@ class ActionRecorder:
         mode = (mode or "").upper() or None
         self._plan = plan or {}
 
-        self._track(tick, phase, pos, mode, visible, state)
+        self._track(tick, phase, pos, mode, visible, state, extra)
         if mode != self._mode:
             if mode:
                 self.store.write_intent(self.name, tick, mode)
@@ -260,16 +262,37 @@ class ActionRecorder:
             return f"{self._hall_from} の外の Hallway" if self._hall_from else "Hallway"
         return self._room
 
-    def _track(self, tick, phase, pos, mode, visible, state) -> None:
-        self.store.write_track(self.name, {
+    def _track(self, tick, phase, pos, mode, visible, state, extra=None) -> None:
+        """観測ごとの記録（system/<名前>/track.jsonl）。キルや死体の判定がおかしいときに、元の値をたどれるように残す。"""
+        def r(p):
+            return [round(v, 1) for v in p] if p else None
+
+        players = {}
+        for p in _get(state, "visible_players") or []:
+            n = _get(p, "name")
+            if n and n != self.name:
+                players[n] = {"pos": r(_pos(_get(p, "position"))), "in_sight": bool(_get(p, "in_sight", True))}
+        corpses = []
+        for c in _get(state, "visible_corpses") or []:
+            cp = _pos(_get(c, "position"))
+            d = _get(c, "distance")
+            corpses.append({"pos": r(cp), "dist": round(float(d), 1) if d is not None
+                            else (round(distance(cp, pos), 1) if cp and pos else None)})
+        rec = {
             "tick": tick, "phase": phase,
-            "pos": [round(v, 1) for v in pos] if pos else None,
+            "pos": r(pos),
             "room": room_of(pos), "mode": mode,
-            "visible": sorted(visible),
-            "corpses": len(_get(state, "visible_corpses") or []),
+            "visible": sorted(visible),         # in_sight の人だけ（目撃の判定に使う）
+            "players": players,                  # 観測に入っていた全員（壁の向こうの人も）
+            "corpses": corpses,
+            "attack_ready": _get(state, "attack_ready"),
             "doing_mission": bool(_get(state, "doing_mission", False)),
             "ghost": bool(_get(state, "is_ghost", False)),
-        })
+            "events": [_get(e, "type") for e in (_get(state, "events") or []) if _get(e, "type") != "chat"],
+        }
+        if extra:
+            rec.update(extra)
+        self.store.write_track(self.name, rec)
 
     # ── スタート・部屋 ─────────────────────────────────────────
     def _start(self, tick: int, pos: Pos, visible: Dict[str, Any], after_teleport: bool = False) -> None:

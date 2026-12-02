@@ -527,3 +527,45 @@ def test_kill_victim_from_planner_target(hist):
     assert "tick 4959: O2 で Michael をキルした。周りに誰もいなかった" in lines(hist, "James")
     rec_ = [r for r in hist.read_jsonl(hist.system_dir("James") / "history.jsonl") if r["kind"] == "kill"][0]
     assert rec_["data"]["victim_source"] == "plan_target"
+
+
+# ── 調査用の記録（track・events・server_log） ──────────────────────
+class FakeEvent:
+    """公式の Event と同じく、値を属性で持つ"""
+    def __init__(self, type, message, tick):
+        self.type, self.message, self.tick = type, message, tick
+
+
+def test_recording_env_keeps_raw_values_events_and_server_log(hist):
+    s0 = state(0, CAFE, [player("James", (91, 66, 76), in_sight=False)], corpses=[(95, 66, 70)])
+    s0.attack_ready = True
+    s0.atk_ready = 1
+    s0.event = [FakeEvent("chat", "(SERVER) Steve reported Noah's body!", 0)]
+    s1 = state(5, CAFE)
+    s1.attack_ready = False
+    s1.atk_ready = 0
+    s1.event = []
+    server = NS(outputs=["[12:00:00] <Server> Imposter Win!"])
+    env = FakeEnv([[s0], [s1]])
+    env.sim = NS(server_manager=server)
+    agents = [NS(_last_mode="KILL", kill_module=NS(_current_target="Noah"))]
+    renv = RecordingEnv(env, hist, names=["Steve"], agents=agents,
+                        config=RecorderConfig(start_wait_ticks=0, teleport_speed=1e9), adapter_factory=FakeAdapter)
+    renv.step([None])
+    server.outputs.append("[12:00:01] <Server> Crew Win!")
+    renv.step([None])
+
+    track = hist.read_jsonl(hist.system_dir("Steve") / "track.jsonl")
+    assert track[0]["attack_ready"] is True and track[1]["attack_ready"] is False
+    assert track[0]["raw"]["atk_ready"] == 1
+    assert track[0]["kill_target"] == "Noah"
+    assert track[0]["players"]["James"] == {"pos": [91, 66, 76], "in_sight": False}
+    assert track[0]["visible"] == []  # 壁の向こうの人は目撃に数えない
+    assert track[0]["corpses"][0]["pos"] == [95, 66, 70]
+
+    events = hist.read_jsonl(hist.system_dir("Steve") / "events.jsonl")
+    assert events == [{"tick": 0, "event": {"type": "chat", "message": "(SERVER) Steve reported Noah's body!", "tick": 0}}]
+
+    log = hist.read_jsonl(hist.system_dir() / "server_log.jsonl")
+    assert [r["line"] for r in log] == ["[12:00:00] <Server> Imposter Win!", "[12:00:01] <Server> Crew Win!"]
+    assert [r["tick"] for r in log] == [0, 5]
