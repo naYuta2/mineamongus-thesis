@@ -51,32 +51,41 @@ mland = RecordingEnv(mland, history, names=agents_name, agents=agents)
 
 ### history.md の例
 
+`history.md` は「tick ｜ 場所 ｜ 種類 ｜ 内容」の4列の表（Markdown の表）。
+「場所」は、キル・死体・タスクならその出来事の場所、会議中は「会議」、ほかは自分のいた場所。
+「種類」は決まった日本語の言葉なので、`grep "| キル |"` や `grep "| 目撃 |"` で絞り込める。
+内容の文の中の `|` は全角の `｜` に置き換える。
+
 ```
-tick 521: ゲームが始まった。Cafeteria にいた。Jason と Steve がいた
-tick 900: Cafeteria でタスクを始めた
-tick 1900: Cafeteria で mission1 を完了した
-tick 2050: Cafeteria から Hallway を通って Storage に入った。入ったときには誰も見えなかった
-tick 2080: Storage で James を見た
-tick 2200: Cafeteria の外の Hallway にいる Michael を見た
-tick 2400: James が Storage から Storage の外の Hallway の方へ移動していった
-tick 2600: Storage を出て Hallway を歩き、また Storage に戻った。Noah がいた
+| tick | 場所 | 種類 | 内容 |
+|---|---|---|---|
+| 521 | Cafeteria | スタート | ゲームが始まった。Cafeteria にいた。Jason と Steve がいた |
+| 900 | Cafeteria | タスク開始 | Cafeteria でタスクを始めた |
+| 2050 | Storage | 移動 | Cafeteria から Hallway を通って Storage に入った。入ったときには誰も見えなかった |
+| 2080 | Storage | 目撃 | Storage で James を見た |
+| 2200 | Cafeteria の外の Hallway | 目撃 | Cafeteria の外の Hallway にいる Michael を見た |
+| 2400 | Storage | 見失った | James が Storage から Storage の外の Hallway の方へ移動していった |
+| 5744 | 会議 | 会議開始 | 会議1が始まった（Steve が Michael の死体を通報） |
+| 5969 | Communications | キル | tick 5430 ごろ、Communications で Noah をキルした |
 ```
+
+テストや分析では、`system/<名前>/history.jsonl` に同じ内容（`kind` は英語、`place` つき）がある。
 
 ### 記録する行（`kind`）
 
-| kind | 内容 |
-|---|---|
-| `start` | スタートした部屋と、そこにいた人（待機場所からのテレポートを待ってから書く） |
-| `teleport` | 試合中にテレポートで移された |
-| `move` | 部屋に入った（どこから・Hallway を通ったか・中にいた人） |
-| `seen` / `lost` | 人が見えた／見えなくなった（どこからどこへ行ったか、とどまっていたか） |
-| `mission_start` / `mission_done` / `mission_stop` | タスクの開始・完了・中断（クルー。`doing_mission` の変化で判定。タスクの番号は文に書かない） |
-| `fake_mission_start` / `fake_mission_end` | タスクをするふり（インポスター。`MISSION` モードか `doing_mission`） |
-| `kill` | キルした（インポスター。下の「キルの判定」で犯人と決まった本人だけ。そのとき見えていた人も書く） |
-| `corpse` | 死体を見つけた（同じ場所に2回続けて見えたもの。直前まで見えていた人が死体になったなら、その名前も） |
-| `report` / `meeting_start` / `vote_result` / `meeting_end` | 通報、会議の開始・投票の結果・探索の再開（下の「投票の結果」） |
-| `vote_result_fix` | あとから違う投票の結果が届いたときの訂正 |
-| `death_notice` / `self_dead` / `self_ejected` | 他人の死亡が知らされた／自分がキルされた／自分が投票で追放された |
+| kind | 種類（history.md） | 内容 |
+|---|---|---|
+| `start` | スタート | スタートした部屋と、そこにいた人（待機場所からのテレポートを待ってから書く） |
+| `teleport` | テレポート | 試合中にテレポートで移された |
+| `move` | 移動 | 部屋に入った（どこから・Hallway を通ったか・中にいた人） |
+| `seen` / `lost` | 目撃 / 見失った | 人が見えた／見えなくなった（どこからどこへ行ったか、とどまっていたか） |
+| `mission_start` / `mission_done` / `mission_stop` | タスク開始 / タスク完了 / タスク中断 | タスクの開始・完了・中断（クルー。`doing_mission` の変化で判定。タスクの番号は文に書かない） |
+| `fake_mission_start` / `fake_mission_end` | タスクのふり / タスクのふり終了 | タスクをするふり（インポスター。`MISSION` モードか `doing_mission`） |
+| `kill` / `kill_shared` | キル / キル（共同） | キルした（インポスター。下の「キルの判定」で犯人と決まった本人だけ。そのとき見えていた人も書く） |
+| `corpse` | 死体 | 死体を見つけた（同じ場所に2回続けて見えたもの。直前まで見えていた人が死体になったなら、その名前も） |
+| `report` / `meeting_start` / `vote_result` / `meeting_end` | 通報 / 会議開始 / 投票の結果 / 会議終了 | 通報、会議の開始・投票の結果・探索の再開（下の「投票の結果」） |
+| `vote_result_fix` | 投票の結果（訂正） | あとから違う投票の結果が届いたときの訂正 |
+| `death_notice` / `self_dead` / `self_ejected` | 死亡の知らせ / 死亡 / 追放 | 他人の死亡が知らされた／自分がキルされた／自分が投票で追放された |
 
 人が見えたかどうかは `in_sight`（視線が通り、画面に入っている）だけで判断する。
 壁の向こうの人は数えない。

@@ -14,7 +14,7 @@ mode はプランナーが選んだモード（公式の AriaAgent._last_mode。
 plan はプランナーの最新の判断（公式の planner._history の最後の要素。"mode"、"target" など）。
 LLM を使わないエージェントでは、どちらも None でよい。
 
-書く行（本人の history.md。"tick N: …" の形）:
+書く行（本人の history.md。「tick | 場所 | 種類 | 内容」の表の1行）:
     自分の行動 : スタート、部屋の移動、タスクの開始・完了・中断（インポスターは「ふり」）、
                 キル、通報、死亡、会議の開始・終了、投票の結果
     目撃       : 人が見えた・見えなくなった（どこからどこへ行ったか）、
@@ -247,7 +247,15 @@ class ActionRecorder:
                 self._pending.queue.append((tick, kind, text, data))  # 入った行のあとに書く
                 return
             self._flush_pending(early=tick < self._pending.deadline)
-        self.store.write_line(self.name, tick, kind, text, data)
+        self.store.write_line(self.name, tick, kind, text, data, place=self._row_place(data))
+
+    def _row_place(self, data: Dict[str, Any]) -> str:
+        """表の「場所」の列。出来事の場所（キル・死体・タスク）があればそれ、会議中は「会議」、ほかは自分のいる場所。"""
+        if data.get("place"):
+            return str(data["place"])
+        if self._meeting_open:
+            return "会議"
+        return self._place()
 
     def _flush_pending(self, early: bool = False) -> None:
         p, self._pending = self._pending, None
@@ -259,9 +267,10 @@ class ActionRecorder:
             text = f"{p.text}。入ったときには誰も見えなかった"
         else:
             text = p.text  # 入ってすぐ別の出来事が起きた。中に誰がいるかはまだ確かめきれていない
-        self.store.write_line(self.name, p.tick, p.kind, text, {"room": p.room, "present": list(p.names)})
+        self.store.write_line(self.name, p.tick, p.kind, text, {"room": p.room, "present": list(p.names)},
+                              place=p.room)
         for tick, kind, qtext, data in p.queue:
-            self.store.write_line(self.name, tick, kind, qtext, data)
+            self.store.write_line(self.name, tick, kind, qtext, data, place=self._row_place(data))
 
     def _place(self) -> str:
         if self._room == HALLWAY or self._room is None:
@@ -379,7 +388,7 @@ class ActionRecorder:
             self._pending = None
             self._room, self._hall_from = new, p.prev_hall_from
             for q in p.queue:
-                self.store.write_line(self.name, q[0], q[1], q[2], q[3])
+                self.store.write_line(self.name, q[0], q[1], q[2], q[3], place=self._row_place(q[3]))
             return
         if p:
             self._flush_pending(early=at < p.deadline)

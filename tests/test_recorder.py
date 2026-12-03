@@ -55,8 +55,17 @@ def rec(name, role, hist, cfg=None, teleport=False):
     return ActionRecorder(name, role, hist, cfg)
 
 
+def rows(hist, name):
+    """history.md の表の行を (tick, 場所, 種類, 内容) で返す（見出しの2行は除く）。"""
+    out = []
+    for ln in (hist.agent_dir(name) / "history.md").read_text(encoding="utf-8").splitlines()[2:]:
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        out.append((int(cells[0]), cells[1], cells[2], cells[3]))
+    return out
+
+
 def lines(hist, name):
-    return (hist.agent_dir(name) / "history.md").read_text(encoding="utf-8").splitlines()
+    return [f"tick {t}: {text}" for t, _, _, text in rows(hist, name)]
 
 
 def kinds(hist, name):
@@ -928,3 +937,21 @@ def test_ejected_player_late_ghost_is_not_a_kill(hist):
     assert "kill" not in kinds(hist, "Olivia")
     assert "self_dead" not in kinds(hist, "Jason")
     assert "kill_unresolved" not in [r["kind"] for r in hist.truth_records()]
+
+
+def test_history_md_is_a_table_with_place_and_kind(hist):
+    decision = {"tick": 5430, "killable": True, "target": "Noah", "policy": "text"}
+    frames, steps = [], []
+    for t, jpos, phase, noah_ghost in ((5400, (121.0, 66.0, 64.0), 0, False), (5430, (122.0, 66.0, 64.5), 0, False),
+                                       (5600, CAFE, 0, False), (5950, CAFE, 0, False),
+                                       (5969, CAFE, 1, True), (6000, CAFE, 1, True)):
+        frames.append({"Noah": state(t, COMMS, phase=phase, ghost=noah_ghost),
+                       "James": state(t, jpos, phase=phase), "Steve": state(t, ADMIN, phase=phase)})
+        steps.append({"James": ("KILL", "Noah", None, decision if t == 5430 else None)})
+    run_game(hist, ["Noah", "James", "Steve"], frames, steps)
+    text = (hist.agent_dir("James") / "history.md").read_text(encoding="utf-8")
+    assert text.startswith("| tick | 場所 | 種類 | 内容 |\n|---|---|---|---|\n")
+    r = rows(hist, "James")
+    assert (5969, "Communications", "キル", "tick 5430 ごろ、Communications で Noah をキルした") in r
+    assert all(len(row) == 4 and row[1] and row[2] for row in r)
+    assert (5969, "Communications", "死亡", "会議の前に死亡していた（ゴーストになった）") in rows(hist, "Noah")
