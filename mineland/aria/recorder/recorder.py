@@ -68,6 +68,9 @@ class RecorderConfig:
     cooldown_ticks: int = 3600        # キルの待ち時間。キルから この時間以内に atk_ready が 1→0 になった人が犯人
     cooldown_tol_ticks: int = 200     # 待ち時間が明ける（atk_ready_up）tick の許容のずれ
     vote_wait_ticks: int = 200        # スクリプトが数えた仮の投票の結果は、サーバーの正式な結果をこの時間待ってから使う
+    meeting_kill_window_ticks: int = 600   # 会議が始まってこの時間内にゴーストになった人は、追放ではなく会議の前にキルされた
+                                           # （ゴーストの知らせは遅れて、会議の始まりにずれ込むことがある）
+    late_kill_window_ticks: int = 1500     # 会議の前のキルの犯人を探すとき、被害者が最後に探索していた時点からさかのぼる時間
     kill_window_ticks: int = 60       # 自分のキルの直後、この時間内に近くに見えた死体は自分のキルのものとみなす
     victim_window_ticks: int = 60     # 死体のそばで、この時間内まで見えていた人を被害者と推定する
     corpse_confirm_obs: int = 2       # 同じ場所にこの回数続けて見えたものだけを死体とみなす（動くものを除く）
@@ -151,6 +154,8 @@ class ActionRecorder:
         self._recent_flip: Optional[tuple] = None  # (tick, [完了になったタスク]) 直前にタスクが完了になった印
         self._vote_written: Dict[int, tuple] = {}  # 会議の番号 → 書いた投票の結果
         self._ejected_self = False                 # 自分が投票で追放された
+        self._meeting_open_tick: Optional[int] = None
+        self._ejection_expected = False            # 投票の結果（仮の集計を含む）で、自分が追放されると分かった
         self._dead_known: set = set()
         self._meeting_no = 0
         self._meeting_open = False
@@ -206,8 +211,9 @@ class ActionRecorder:
 
         self._ghost_check(tick, state, phase)
 
-        if phase == 0 and pos is not None and self._started and not self._ghost:
-            # 死んだあと（ゴースト）は、移動・目撃・死体・タスクを記録しない
+        if phase == 0 and pos is not None and self._started and not self._ghost and not self._ejected_self:
+            # 死んだあと（ゴースト）と追放されたあとは、移動・目撃・死体・タスクを記録しない
+            # （追放された人のゴーストの知らせが試合の終わりまで来ないことがある）
             if teleported and self._phase == 0:
                 self._teleport(tick, pos)
             self._update_room(tick, pos)
@@ -453,29 +459,38 @@ class ActionRecorder:
     # ── 死体・キル ─────────────────────────────────────────────
     def record_kill(self, tick: int, victim: str, victim_pos: Optional[Pos], evidence: str,
                     dist: Optional[float] = None, candidates: Optional[list] = None,
-                    shared_with: Optional[List[str]] = None) -> None:
+                    shared_with: Optional[List[str]] = None, kill_tick: Optional[int] = None,
+                    place: Optional[str] = None) -> None:
         """自分（インポスター）がキルしたと、RecordingEnv が全員の観測から決めたときに呼ばれる。
 
         キルの判定は1人の観測だけではできない（attack_ready はキルの直後に変わらず、
         2人のインポスターがそろって被害者のそばにいることもある）。そのため、誰かがゴーストになった瞬間に、
         RecordingEnv がインポスターの狙いと距離から犯人を決め、犯人の記録係にこれを呼ぶ。
+
         shared_with が渡されたら、ほかのインポスターと一緒に襲って、どちらのとどめか分からないことを書く
         （2人とも実際にキルを実行していたので、どちらの記録にとっても事実）。
+
+        kill_tick と place が渡されたら、会議の前のキル（ゴーストの知らせが会議の始まりにずれ込んだ）。
+        今の時点ではなく、キルしたころの時刻と場所で書き、そのときに見えていた人は書かない（分からないため）。
         """
-        visible = self._visible_now
+        late = kill_tick is not None
+        visible = {} if late else self._visible_now
         others = sorted(n for n in visible if n != victim and n not in (shared_with or []))
-        place = self._place()
+        place = place or self._place()
+        when = f"tick {kill_tick} ごろ、" if late else ""
         if shared_with:
             kind = "kill_shared"
-            text = (f"{place} で {victim} を襲った。{victim} は死んだが、自分と {_names(shared_with)} の"
+            text = (f"{when}{place} で {victim} を襲った。{victim} は死んだが、自分と {_names(shared_with)} の"
                     f"どちらがとどめを刺したかは分からない")
         else:
             kind = "kill"
-            text = f"{place} で {victim} をキルした"
-        text += f"。近くに {_names(others)} がいた" if others else "。周りに誰もいなかった"
+            text = f"{when}{place} で {victim} をキルした"
+        if not late:
+            text += f"。近くに {_names(others)} がいた" if others else "。周りに誰もいなかった"
         self._emit(tick, kind, text, victim=victim, place=place, witnesses_seen=others,
                    victim_pos=[round(v, 1) for v in victim_pos] if victim_pos else None,
-                   evidence=evidence, dist=dist, candidates=candidates or [], shared_with=shared_with or [])
+                   evidence=evidence, dist=dist, candidates=candidates or [], shared_with=shared_with or [],
+                   kill_tick=kill_tick if late else tick)
         self._my_kill = (tick, victim_pos or self._last_pos)
         self._seen.pop(victim, None)
 
@@ -583,15 +598,35 @@ class ActionRecorder:
     # ── 死亡・会議・投票 ────────────────────────────────────────
     def _ghost_check(self, tick: int, state: Any, phase: int = 0) -> None:
         ghost = bool(_get(state, "is_ghost", False))
-        if ghost and not self._ghost:
-            if phase == 1 or self._phase == 1 or self._ejected_self:
-                # 会議の間にゴーストになった＝投票で追放された（キルではない）
-                if not self._ejected_self:
-                    self._emit(tick, "self_ejected", "会議の投票で追放された（ゴーストになった）")
+        if ghost and not self._ghost and not self._ejected_self:
+            if (phase == 1 or self._phase == 1) and self._is_ejection(tick):
+                # 会議の終わりのほうでゴーストになった＝投票で追放された（キルではない）
+                self._emit(tick, "self_ejected", "会議の投票で追放された（ゴーストになった）")
                 self._ejected_self = True
             else:
-                self._emit(tick, "self_dead", "自分が死亡した（ゴーストになった）", place=self._place())
+                # 探索中、または会議の始まりの直後（ゴーストの知らせは遅れて届くことがある）＝キルされた
+                late = phase == 1 or self._phase == 1
+                self._emit(tick, "self_dead",
+                           "会議の前に死亡していた（ゴーストになった）" if late else "自分が死亡した（ゴーストになった）",
+                           place=self._place())
         self._ghost = ghost
+
+    def _is_ejection(self, tick: int) -> bool:
+        """会議の間にゴーストになったのが、投票で追放されたためか。
+        投票の結果がもう届いている、または会議が始まってから meeting_kill_window_ticks より後なら追放。
+        会議がまだ始まっていない（開始の知らせより先にゴーストの知らせが来た）なら、会議の前のキル。"""
+        if self._ejection_expected:
+            return True
+        if not self._meeting_open or self._meeting_open_tick is None:
+            return False
+        if self._meeting_no in self._vote_written:
+            return True
+        return tick - self._meeting_open_tick > self.cfg.meeting_kill_window_ticks
+
+    def expect_ejection(self) -> None:
+        """投票の結果（まだ書いていない仮の集計を含む）で、自分が追放されると分かった。
+        このあとのゴーストは、キルではなく追放として扱う"""
+        self._ejection_expected = True
 
     def record_vote_result(self, tick: int, ejected: Optional[str], role: Optional[str], skipped: bool,
                            source: str = "") -> None:
@@ -648,6 +683,7 @@ class ActionRecorder:
 
     def _open_meeting(self, tick: int, trigger: Optional[str], who: Optional[tuple]) -> None:
         self._meeting_open = True
+        self._meeting_open_tick = tick
         self._meeting_wait = 0
         self._meeting_no += 1
         n = self._meeting_no

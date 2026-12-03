@@ -590,8 +590,9 @@ def test_unresolved_kill_is_only_in_truth(hist):
 
 
 def test_ejection_is_not_a_kill(hist):
+    # 投票の結果の知らせはないが、会議が始まってから meeting_kill_window_ticks より後にゴーストになった＝追放
     frames = []
-    for t, phase, ghost in ((100, 0, False), (200, 1, False), (300, 1, True), (400, 0, True)):
+    for t, phase, ghost in ((100, 0, False), (200, 1, False), (1000, 1, True), (1100, 0, True)):
         frames.append({"Michael": state(t, CAFE, phase=phase, ghost=ghost),
                        "Olivia": state(t, (91.0, 66.0, 76.0), phase=phase)})
     steps = [{"Olivia": ("KILL", "Michael", None)}] * 4
@@ -867,3 +868,63 @@ def test_vote_listener_is_called(hist):
     for _ in frames:
         renv.step([None] * 3)
     assert [(v["ejected"], v["role"], v["skipped"]) for v in got] == [("James", "imposter", False)]
+
+
+# ── 本物のモデルの試合（5試合目）で起きた場面 ──────────────────────────
+COMMS = (122.0, 66.0, 65.0)
+MEDBAY = (90.0, 66.0, 92.0)
+
+
+def test_kill_before_meeting_when_ghost_arrives_late(hist):
+    # James が Communications で Noah に近づいてキルの実行を決め、離れる。Noah のゴーストは会議の始まりに届く
+    decision = {"tick": 5430, "killable": True, "target": "Noah", "policy": "text"}
+    frames, steps = [], []
+    for t, jpos, phase, noah_ghost in ((5400, (121.0, 66.0, 64.0), 0, False), (5430, (122.0, 66.0, 64.5), 0, False),
+                                       (5600, CAFE, 0, False), (5950, CAFE, 0, False),
+                                       (5969, CAFE, 1, True), (6000, CAFE, 1, True)):
+        frames.append({"Noah": state(t, COMMS, phase=phase, ghost=noah_ghost),
+                       "James": state(t, jpos, phase=phase), "Olivia": state(t, (90.0, 66.0, 30.0), phase=phase),
+                       "Steve": state(t, ADMIN, phase=phase)})
+        steps.append({"James": ("KILL", "Noah", None, decision if t == 5430 else None)})
+    run_game(hist, ["Noah", "James", "Olivia", "Steve"], frames, steps)
+    assert "tick 5969: tick 5430 ごろ、Communications で Noah をキルした" in lines(hist, "James")
+    assert "self_ejected" not in kinds(hist, "Noah")
+    assert "tick 5969: 会議の前に死亡していた（ゴーストになった）" in lines(hist, "Noah")
+    md = (hist.system_dir() / "truth.md").read_text(encoding="utf-8")
+    assert "| 5430 | James | Noah | Communications | キルの実行を決めていた |" in md
+
+
+def test_kill_at_game_end_uses_positions_before_teleport(hist):
+    # 次の観測で全員が待機場所へテレポートされ、Ethan がゴーストになる（試合の終わり）
+    lobby = (90.0, 66.0, 30.0)
+    frames = [
+        {"Ethan": state(15450, MEDBAY), "Olivia": state(15450, (91.0, 66.0, 93.0)),
+         "James": state(15450, STORAGE), "Steve": state(15450, ADMIN)},
+        {"Ethan": state(15475, lobby, ghost=True), "Olivia": state(15475, lobby),
+         "James": state(15475, lobby), "Steve": state(15475, lobby)},
+    ]
+    steps = [{"Olivia": ("KILL", "Ethan", None), "James": ("EXPLORE", None, None)}] * 2
+    run_game(hist, ["Ethan", "Olivia", "James", "Steve"], frames, steps)
+    assert kinds(hist, "Olivia").count("kill") == 1
+    assert "tick 15475: Medbay で Ethan をキルした。周りに誰もいなかった" in lines(hist, "Olivia")
+    assert "kill_unresolved" not in [r["kind"] for r in hist.truth_records()]
+
+
+def test_ejected_player_late_ghost_is_not_a_kill(hist):
+    # 投票で Jason が追放された。Jason のゴーストの知らせは、試合の終わりになってやっと届く
+    names = ["Jason", "Olivia"]
+    frames = [[state(100, CAFE, phase=1), state(100, (91.0, 66.0, 76.0), phase=1)],
+              [state(200, CAFE), state(200, (91.0, 66.0, 76.0))],
+              [state(300, CAFE, ghost=True), state(300, (91.0, 66.0, 76.0))]]
+    agents = [NS(_last_mode=None, kill_module=NS(_current_target="Jason")), NS(_last_mode="KILL",
+              kill_module=NS(_current_target="Jason"))]
+    renv = RecordingEnv(FakeEnv(frames), hist, names=names, agents=agents,
+                        config=RecorderConfig(start_wait_ticks=0, teleport_speed=1e9), adapter_factory=FakeAdapter)
+    renv.step([None, None])
+    renv._on_vote({"ejected": "Jason", "ejected_role": "crewmate", "skipped": False}, authoritative=True)
+    renv.step([None, None])
+    renv.step([None, None])
+    renv.close()
+    assert "kill" not in kinds(hist, "Olivia")
+    assert "self_dead" not in kinds(hist, "Jason")
+    assert "kill_unresolved" not in [r["kind"] for r in hist.truth_records()]

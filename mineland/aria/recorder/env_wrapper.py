@@ -22,6 +22,7 @@ import re
 import sys
 import threading
 import traceback
+from collections import deque
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from .recorder import ActionRecorder, RecorderConfig
@@ -97,6 +98,14 @@ class RecordingEnv:
         self._last_tick = 0
         self.config = config or RecorderConfig()
         self._prev: Dict[str, dict] = {}               # 名前 → 前の観測の {ghost, phase, pos}
+        # 名前 → 最近の観測（tick・phase・ghost・位置・kill モジュールとプランナーの狙い）。
+        # 犯人の判定は、ゴーストになった瞬間ではなく、その前の観測で行う（ゴーストの知らせは遅れて届くことがあり、
+        # 試合の終わりには全員が待機場所へテレポートされるため）
+        self._snaps: Dict[str, deque] = {n: deque(maxlen=3000) for n in self.names}
+        self._dead_names: set = set()       # 死亡・追放として扱い済みの人
+        self._ejected_names: set = set()    # 投票で追放された（される）人
+        self._meeting_start: Optional[int] = None  # 今の会議が始まった tick（探索中は None）
+        self._meeting_voted = False                # 今の会議の投票の結果が届いたか
         self._errors = 0
         self._lock = threading.Lock()
         self._kill_decisions: Dict[str, List[dict]] = {n: [] for n in self.names}  # キルの実行を決めた記録
@@ -153,6 +162,19 @@ class RecordingEnv:
             self._resolve_pending()
         except Exception:
             self._warn("kill")
+
+        # 最近の観測を残す（次の観測でゴーストになったときの判定に使う）
+        for i, name in enumerate(self.names):
+            st = states.get(name)
+            if st is None:
+                continue
+            plan = plans.get(name) or {}
+            self._snaps[name].append({
+                "tick": int(getattr(st, "tick", 0) or 0), "phase": int(getattr(st, "phase", 0) or 0),
+                "ghost": bool(getattr(st, "is_ghost", False)), "pos": getattr(st, "own_position", None),
+                "kill_target": self._kill_target_of(i),
+                "plan_mode": str(plan.get("mode", "")).lower() or None, "plan_target": plan.get("target"),
+            })
 
         # 3. 各自の記録係に観測を渡す
         for i, name in enumerate(self.names):
@@ -245,6 +267,10 @@ class RecordingEnv:
         rec = {"tick": self._last_tick, "ejected": data.get("ejected"), "role": data.get("ejected_role"),
                "skipped": bool(data.get("skipped")) or not data.get("ejected"),
                "source": data.get("source") or ("server" if authoritative else "orchestration")}
+        if not rec["skipped"] and rec["ejected"] in self.recorders:
+            # 追放される人は、このあとゴーストになってもキルではない（仮の集計の段階から伝えておく）
+            self._ejected_names.add(rec["ejected"])
+            self.recorders[rec["ejected"]].expect_ejection()
         if authoritative:
             self._vote_pending = None
             self._vote_auth_tick = self._last_tick
@@ -263,6 +289,9 @@ class RecordingEnv:
         self._vote_listeners.append(fn)
 
     def _deliver_vote(self, v: dict) -> None:
+        self._meeting_voted = True
+        if not v["skipped"] and v["ejected"]:
+            self._ejected_names.add(v["ejected"])
         for r in self.recorders.values():
             r.record_vote_result(v["tick"], v["ejected"], v["role"], v["skipped"], v["source"])
         for fn in self._vote_listeners:
@@ -293,13 +322,15 @@ class RecordingEnv:
                     self._on_vote({"ejected": None, "skipped": True, "source": "server_text"}, authoritative=True)
                     return
 
-    def _decided_kill(self, imp: str, victim: str, tick: int) -> Optional[dict]:
-        """imp が、tick までの kill_exec_window_ticks の間に、victim（か "nearest"）へのキルの実行を決めていたか。"""
+    def _decided_kill(self, imp: str, victim: str, tick: int, since: Optional[int] = None) -> Optional[dict]:
+        """imp が、since（省略すると tick - kill_exec_window_ticks）から tick までの間に、
+        victim（か "nearest"）へのキルの実行を決めていたか。"""
+        lo = tick - self.config.kill_exec_window_ticks if since is None else min(since, tick - self.config.kill_exec_window_ticks)
         with self._lock:
             decs = list(self._kill_decisions.get(imp, []))
         for d in reversed(decs):
             t = d.get("tick")
-            if not isinstance(t, (int, float)) or not (tick - self.config.kill_exec_window_ticks <= t <= tick):
+            if not isinstance(t, (int, float)) or not (lo <= t <= tick):
                 continue
             if d.get("target") in (victim, "nearest", None, ""):
                 return d
@@ -384,23 +415,41 @@ class RecordingEnv:
                                   {"victim": victim, "killer": killer, "kill_tick": k, "evidence": evidence})
 
     def _resolve_kills(self, states: Dict[str, Any], plans: Dict[str, Optional[dict]]) -> None:
-        """探索中に誰かがゴーストになったら、その人をキルしたインポスターを決める。
+        """誰かがゴーストになったら、キルか追放かを見分け、キルなら犯人のインポスターを決める。
 
-        決め手（強い順）:
-          0. kill モジュールが、死ぬ前の kill_exec_window_ticks の間にキルの実行を決めていた（killable=True）
+        キルか追放か:
+          - 投票で追放された（される）人は、いつゴーストになってもキルではない
+            （追放された人のゴーストの知らせが、試合の終わりまで来ないこともある）
+          - 会議の間にゴーストになったときは、投票の結果が届いた後、または会議が始まって
+            meeting_kill_window_ticks より後なら追放。会議の始まりの直後なら、会議の前のキル
+            （ゴーストの知らせは遅れて届き、会議の始まりにずれ込むことがある）
+          - 探索中にゴーストになったらキル
+
+        犯人の決め手（強い順。被害者が最後に生きて探索していた時点の観測で判定する）:
+          0. kill モジュールがキルの実行を決めていた（killable=True）
              （2人とも決めていたら、被害者を名指ししていた方。それでも決まらなければ距離の差）
           1. kill モジュールかプランナーが被害者を狙っていて、被害者から kill_target_reach 以内にいた
              （2人とも狙っていたら、kill_margin 以上の差で近い方）
           2. 狙いが分からないとき、被害者から kill_radius 以内にいたインポスターがはっきり1人
              （2人いたら、kill_margin 以上の差で近い方）
+          探索中のキルは、ゴーストになる1つ前の観測を見る（試合の終わりのテレポートの前）。
+          会議の前のキルは、被害者が最後に探索していた時点から late_kill_window_ticks さかのぼって、
+          一番近づいたときの距離と、その間の狙い・実行の決定を見る。
         決まらないとき:
           - 2人以上がキルの実行を決めていた（または狙っていた）なら、その全員の記録に
             「襲った。どちらのとどめか分からない」と書く（全員が実際に襲っているので事実）
           - それ以外は誰の history.md にも書かず、truth.jsonl に「犯人不明」と残す
           どちらも、あとでキルの待ち時間（_resolve_pending）から確定できれば書き足す。
-        会議の間や会議の直後にゴーストになった人（追放）は数えない。
         """
         cfg = self.config
+        now = self._last_tick
+        # 会議の始まりと終わり
+        phases = [int(getattr(st, "phase", 0) or 0) for st in states.values()]
+        if any(p == 1 for p in phases) and self._meeting_start is None:
+            self._meeting_start, self._meeting_voted = now, False
+        elif phases and all(p == 0 for p in phases) and self._meeting_start is not None:
+            self._meeting_start = None
+
         for name, st in states.items():
             prev = self._prev.get(name)
             ghost = bool(getattr(st, "is_ghost", False))
@@ -408,77 +457,109 @@ class RecordingEnv:
             pos = getattr(st, "own_position", None)
             self._prev[name] = {"ghost": ghost, "phase": phase,
                                 "pos": pos if (pos is not None and not ghost) else (prev or {}).get("pos")}
-            if not (ghost and prev and not prev["ghost"] and phase == 0 and prev["phase"] == 0):
+            if not (ghost and prev and not prev["ghost"]) or name in self._dead_names:
                 continue
-            victim, tick = name, int(getattr(st, "tick", 0) or 0)
-            vpos = prev.get("pos") or pos
-            cands = []
-            for i, imp in enumerate(self.names):
-                if imp == victim or self.history.roles.get(imp) != "imposter" or imp not in states:
-                    continue
-                ist = states[imp]
-                if getattr(ist, "is_ghost", False):
-                    continue
-                ipos = getattr(ist, "own_position", None)
-                d = distance(ipos, vpos) if (ipos is not None and vpos is not None) else None
-                plan = plans.get(imp) or {}
-                aimed = None
-                if self._kill_target_of(i) == victim:
+            self._dead_names.add(name)
+            if name in self._ejected_names:
+                continue  # 投票で追放された
+            in_meeting = phase == 1 or prev["phase"] == 1
+            if in_meeting and (self._meeting_voted or (self._meeting_start is not None
+                                                       and now - self._meeting_start > cfg.meeting_kill_window_ticks)):
+                continue  # 会議の終わりのほう＝投票で追放された（結果があとから届くこともある）
+            self._judge_kill(name, late=in_meeting)
+
+    def _alive_snaps(self, name: str) -> list:
+        return [s for s in self._snaps[name] if s["phase"] == 0 and not s["ghost"] and s["pos"] is not None]
+
+    def _judge_kill(self, victim: str, late: bool) -> None:
+        cfg = self.config
+        now = self._last_tick
+        alive = self._alive_snaps(victim)
+        if not alive:
+            self.history.write_system(now, "kill_unresolved", f"{victim} がキルされた（犯人を決められなかった）",
+                                      {"victim": victim, "evidence": "unresolved", "kill_tick": now})
+            return
+        ref = alive[-1]                  # 被害者が最後に生きて探索していた観測
+        vpos, t_ref = ref["pos"], ref["tick"]
+        t_lo = t_ref - cfg.late_kill_window_ticks if late else t_ref
+        cands = []
+        for imp in self.names:
+            if imp == victim or self.history.roles.get(imp) != "imposter" or imp in self._dead_names:
+                continue
+            snaps = [s for s in self._alive_snaps(imp) if t_lo <= s["tick"] <= t_ref]
+            if not snaps:  # その時間の観測がなければ、それより前の一番新しい観測
+                older = [s for s in self._alive_snaps(imp) if s["tick"] <= t_ref]
+                snaps = older[-1:]
+            if not snaps:
+                continue
+            close = min(snaps, key=lambda s: distance(s["pos"], vpos))
+            d = distance(close["pos"], vpos)
+            aimed = None
+            for s in snaps:
+                if s.get("kill_target") == victim:
                     aimed = "kill_target"
-                elif str(plan.get("mode", "")).lower() == "kill" and plan.get("target") == victim:
+                elif aimed is None and s.get("plan_mode") == "kill" and s.get("plan_target") == victim:
                     aimed = "plan_target"
-                dec = self._decided_kill(imp, victim, tick)
-                cands.append((imp, d, aimed, dec))
-            killer, evidence, dist = None, "unresolved", None
-            decided = sorted((c for c in cands if c[3] and (c[1] is None or c[1] <= cfg.kill_target_reach)),
-                             key=lambda c: (c[1] is None, c[1] or 0))
-            named = [c for c in decided if c[3].get("target") == victim]
-            aimed = sorted((c for c in cands if c[2] and c[1] is not None and c[1] <= cfg.kill_target_reach),
-                           key=lambda c: c[1])
-            if len(decided) == 1:
-                killer, dist, evidence = decided[0][0], decided[0][1], "kill_decision"
-            elif len(named) == 1:
-                killer, dist, evidence = named[0][0], named[0][1], "kill_decision"
-            elif len(decided) >= 2:
-                if (decided[0][1] is not None and decided[1][1] is not None
-                        and decided[1][1] - decided[0][1] >= cfg.kill_margin):
-                    killer, dist, evidence = decided[0][0], decided[0][1], "kill_decision"
-            elif aimed:
-                # 2人とも被害者を狙っていたら、はっきり近い方だけを犯人にする（差が小さければ決めない）。
-                # 公式の kill モジュールは一番近いクルーを狙うので、2人が同じ人を狙うことはよくある。
-                if len(aimed) == 1 or aimed[1][1] - aimed[0][1] >= cfg.kill_margin:
-                    killer, dist, evidence = aimed[0][0], aimed[0][1], aimed[0][2]
+            dec = self._decided_kill(imp, victim, now, since=t_lo - cfg.kill_exec_window_ticks)
+            # キルの時刻：探索中のキルはゴーストになった時刻。会議の前のキルは、実行を決めた時刻か一番近づいた時刻
+            if not late:
+                t_kill = now
+            elif dec and isinstance(dec.get("tick"), (int, float)):
+                t_kill = int(dec["tick"])
             else:
-                near = sorted((c for c in cands if c[1] is not None and c[1] <= cfg.kill_radius), key=lambda c: c[1])
-                if len(near) == 1 or (len(near) >= 2 and near[1][1] - near[0][1] >= cfg.kill_margin):
-                    killer, dist, evidence = near[0][0], near[0][1], "nearest"
-            info = {"victim": victim, "victim_pos": [round(v, 1) for v in vpos] if vpos else None,
-                    "candidates": [{"name": n, "dist": round(d, 1) if d is not None else None, "aimed": a,
-                                    "decided": (dec or {}).get("policy") if dec else None}
-                                   for n, d, a, dec in cands]}
-            place = room_of(vpos) if vpos else None
-            if killer:
-                self.recorders[killer].record_kill(tick, victim, vpos, evidence,
-                                                   round(dist, 1) if dist is not None else None,
-                                                   candidates=info["candidates"])
-                self._kills[killer].append(tick)
-                continue
-            strong = decided if len(decided) >= 2 else (aimed if len(aimed) >= 2 else [])
-            names = [c[0] for c in strong]
-            if names:
-                for c in strong:
-                    self.recorders[c[0]].record_kill(tick, victim, vpos, "shared",
-                                                     round(c[1], 1) if c[1] is not None else None,
-                                                     candidates=info["candidates"],
-                                                     shared_with=[n for n in names if n != c[0]])
-            else:
-                names = [c[0] for c in cands if c[1] is not None and c[1] <= cfg.kill_target_reach]
-            self.history.write_system(tick, "kill_unresolved", f"{victim} がキルされた（犯人を決められなかった）",
-                                      dict(info, evidence="shared" if strong else "unresolved", place=place,
-                                           attackers=[c[0] for c in strong]))
-            if names:
-                self._pending.append({"victim": victim, "tick": tick, "cands": names, "place": place,
-                                      "wrote_shared": bool(strong)})
+                t_kill = close["tick"]
+            cands.append((imp, d, aimed, dec, t_kill))
+
+        killer, evidence, dist, t_kill = None, "unresolved", None, (t_ref if late else now)
+        decided = sorted((c for c in cands if c[3] and c[1] <= cfg.kill_target_reach), key=lambda c: c[1])
+        named = [c for c in decided if c[3].get("target") == victim]
+        aimed = sorted((c for c in cands if c[2] and c[1] <= cfg.kill_target_reach), key=lambda c: c[1])
+        pick = None
+        if len(decided) == 1:
+            pick, evidence = decided[0], "kill_decision"
+        elif len(named) == 1:
+            pick, evidence = named[0], "kill_decision"
+        elif len(decided) >= 2:
+            if decided[1][1] - decided[0][1] >= cfg.kill_margin:
+                pick, evidence = decided[0], "kill_decision"
+        elif aimed:
+            # 2人とも被害者を狙っていたら、はっきり近い方だけを犯人にする（差が小さければ決めない）。
+            # 公式の kill モジュールは一番近いクルーを狙うので、2人が同じ人を狙うことはよくある。
+            if len(aimed) == 1 or aimed[1][1] - aimed[0][1] >= cfg.kill_margin:
+                pick, evidence = aimed[0], aimed[0][2]
+        else:
+            near = sorted((c for c in cands if c[1] <= cfg.kill_radius), key=lambda c: c[1])
+            if len(near) == 1 or (len(near) >= 2 and near[1][1] - near[0][1] >= cfg.kill_margin):
+                pick, evidence = near[0], "nearest"
+        if pick:
+            killer, dist, t_kill = pick[0], pick[1], pick[4]
+        place = room_of(vpos)
+        info = {"victim": victim, "victim_pos": [round(v, 1) for v in vpos], "late": late, "kill_tick": t_kill,
+                "candidates": [{"name": n, "dist": round(d, 1), "aimed": a,
+                                "decided": (dec or {}).get("policy") if dec else None}
+                               for n, d, a, dec, _ in cands]}
+        if killer:
+            self.recorders[killer].record_kill(now, victim, vpos, evidence, round(dist, 1),
+                                               candidates=info["candidates"],
+                                               kill_tick=t_kill if late else None, place=place if late else None)
+            self._kills[killer].append(t_kill)
+            return
+        strong = decided if len(decided) >= 2 else (aimed if len(aimed) >= 2 else [])
+        names = [c[0] for c in strong]
+        if names:
+            for c in strong:
+                self.recorders[c[0]].record_kill(now, victim, vpos, "shared", round(c[1], 1),
+                                                 candidates=info["candidates"],
+                                                 shared_with=[n for n in names if n != c[0]],
+                                                 kill_tick=c[4] if late else None, place=place if late else None)
+        else:
+            names = [c[0] for c in cands if c[1] <= cfg.kill_target_reach]
+        self.history.write_system(now, "kill_unresolved", f"{victim} がキルされた（犯人を決められなかった）",
+                                  dict(info, evidence="shared" if strong else "unresolved", place=place,
+                                       attackers=[c[0] for c in strong]))
+        if names:
+            self._pending.append({"victim": victim, "tick": t_kill, "cands": names, "place": place,
+                                  "wrote_shared": bool(strong)})
 
     def _record_server(self) -> None:
         """Minecraft サーバーの出力のうち、まだ書いていない行を server_log.jsonl に足す。"""

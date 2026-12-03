@@ -152,15 +152,15 @@ class RunHistory:
                         # 犯人から被害者が見えていなかったときは、同じころにゴーストになった人を被害者とする
                         near = [x for x in deaths if abs(x["tick"] - r["tick"]) <= witness_window_ticks]
                         victim = near[0]["observer"] + "（死亡の記録から）" if len(near) == 1 else f"不明@{r['tick']}"
-                    e = entry(victim, r["tick"])
+                    e = entry(victim, d.get("kill_tick") or r["tick"])
                     e.update(killer=r["observer"], place=d.get("place", ""), evidence=d.get("evidence"))
                 elif r["kind"] == "kill_shared":
-                    e = entry(d.get("victim") or f"不明@{r['tick']}", r["tick"])
+                    e = entry(d.get("victim") or f"不明@{r['tick']}", d.get("kill_tick") or r["tick"])
                     e["attackers"].append(r["observer"])
                     e["place"] = e["place"] or d.get("place", "")
                     e["evidence"] = e["evidence"] or "shared"
                 elif r["kind"] == "kill_unresolved":
-                    e = entry(d.get("victim") or f"不明@{r['tick']}", r["tick"])
+                    e = entry(d.get("victim") or f"不明@{r['tick']}", d.get("kill_tick") or r["tick"])
                     e["place"] = e["place"] or d.get("place") or ""
                     e["evidence"] = e["evidence"] or d.get("evidence") or "unresolved"
                 elif r["kind"] == "kill_resolved":
