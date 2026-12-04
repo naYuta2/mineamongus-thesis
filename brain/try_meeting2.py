@@ -100,8 +100,8 @@ from typing import Any, Literal, get_args, get_origin
 
 from core import (
     DEBRIEF_RULE, DEFAULT_TIPS, FACT_FILES_DENY, CrewDebrief, ImposterDebrief, MAP_MD, MAP_NOTE, N_TIPS, SPEAK_RULE, TIP_MAX_CHARS, TIPS_HEAD,
-    VOTE_ANYTIME_RULE, VOTE_RULE, TurnBook, TurnTimer, build_agent, load_tips_file, make_real_model, render_tips,
-    tips_path,
+    FLOOR_RULE, VOTE_ANYTIME_RULE, VOTE_RULE, FloorRules, TurnBook, TurnTimer, ask_bid, bid_messages, build_agent,
+    choose_speaker, load_tips_file, make_real_model, render_tips, tips_path,
 )
 from core import crew_prompt as core_crew_prompt
 from core import game_state_text as core_game_state_text
@@ -458,8 +458,11 @@ def all_voted() -> bool:
     return all(p in _BALLOTS or p in _VOTED for p in alive_players() if p in AGENTS)
 
 
+_FLOOR = False  # --floor bid（挙手制）のとき True。speak に指名（nominate）が足される
+
+
 def make_speak(owner: str):
-    return core_make_speak(owner, BOOK)
+    return core_make_speak(owner, BOOK, alive_players() if _FLOOR else None)
 
 
 def _belief_check(owner: str):
@@ -651,6 +654,12 @@ def make_model(name: str, args, phase: str = "speak"):
                 ("speak", {"text": f"{name} です。自分の記録を確かめた。（偽物のモデルの発言）"}),
                 "おわり",
             ]))
+            if _FLOOR:  # 挙手制では、偽物の発言にも指名をつける（生存者の中で自分の次の人）
+                others = [p for p in alive_players() if p != name]
+                if others:
+                    nxt = others[(sum(map(ord, name)) + len(_SPEECHES)) % len(others)]
+                    script = [("speak", dict(x[1], nominate=nxt)) if isinstance(x, tuple) and x[0] == "speak" else x
+                              for x in script]
             if name == "Steve" and args.fake_429:
                 script = [("update_belief", {"target": "Jason", "suspicion": 0.3, "stance": "neutral",
                                              "reason": "巻き戻しの確認用（1件だけ残っていれば正しい）"})] + script
@@ -672,6 +681,8 @@ def make_agent(name: str, args, phase: str = "speak"):
     else:
         tools = [make_speak(name), make_update_belief(name)]
         prompt = AGENTS[name]["prompt"]
+        if _FLOOR:  # 決まった発言順がない。指名もできる
+            prompt += FLOOR_RULE
         if args.vote_anytime:  # 議論の途中でも投票できる
             tools.append(make_vote(name, alive_players(), args.reason_first, in_discussion=True))
             prompt += VOTE_ANYTIME_RULE
@@ -831,12 +842,12 @@ def human_vote(name: str, in_discussion: bool, target: str | None = None, reason
     return f"{target} に投票した（投票先は集計まで公開されない）。"
 
 
-def human_turn(name: str, round_no: int, args, phase: str):
+def human_turn(name: str, round_no: int, args, phase: str, head: str | None = None):
     """run_turn の人間版。戻り値の形は run_turn と同じ"""
     global _HUMAN_SEEN_HISTORY
     sync_meetings(name)
     d = ROOT / "agents" / name
-    when = {"vote": "投票", "debrief": "振り返り"}.get(phase, f"{round_no}周目")
+    when = {"vote": "投票", "debrief": "振り返り"}.get(phase, f"{round_no}番目の発言" if head is not None else f"{round_no}周目")
     out(f"\n{'=' * 60}\n■ {name}（{ROLE_JA.get(AGENTS[name]['role'])}・あなた）の番 — {when}\n{'=' * 60}")
     if not _HUMAN_SEEN_HISTORY:
         _HUMAN_SEEN_HISTORY = True
@@ -853,6 +864,8 @@ def human_turn(name: str, round_no: int, args, phase: str):
         return dict(answers)
 
     _show_news(name)
+    if head and phase == "speak":
+        out(head)
     if phase == "vote":
         out(human_vote(name, in_discussion=False))
         _commit_vote(name, when)
@@ -897,6 +910,11 @@ def human_turn(name: str, round_no: int, args, phase: str):
             _SPOKEN[name] = line
             _commit_vote(name, when)
             out(f"[{name}の発言（公開）] {line}")
+            if _FLOOR:  # 挙手制では、次に話してほしい人を指名できる
+                others = [p for p in alive_players() if p != name]
+                nom = ask_choice("次に話してほしい人（指名しないなら なし）", others + ["なし"])
+                if nom != "なし":
+                    BOOK.nominated[name] = nom
             return line
 
 
@@ -917,17 +935,19 @@ def _record_timing(name: str, round_no: int, phase: str, attempt: int, t0: float
         + f" / LLM 呼び出し {len(timer.calls)} 回）")
 
 
-def run_turn(name: str, round_no: int, args, phase: str = "speak"):
+def run_turn(name: str, round_no: int, args, phase: str = "speak", head: str | None = None):
     """phase="speak" なら発言（str。最後の票で会議が終わり、発言しなかったときは None）を、phase="vote" なら票（dict）を、
     phase="debrief" なら振り返りの回答（dict。答えなかったら None）を返す。
     振り返りの呼びかけ（ネタバラシ入り）は run_debrief_phase が _DEBRIEF_PROMPT に入れておく"""
     if name == args.human:
-        return human_turn(name, round_no, args, phase)
+        return human_turn(name, round_no, args, phase, head)
     sync_meetings(name)
     if phase == "vote":
         prompt = f"会議{MEETING_NO}の議論が終わった。投票の時間です。あなた（{name}）の投票先を vote ツールで決めて。"
     elif phase == "debrief":
         prompt = _DEBRIEF_PROMPT
+    elif head is not None:  # 挙手制（--floor bid）の呼びかけ
+        prompt = head
     else:
         prompt = f"会議{MEETING_NO}・{round_no}周目。あなた（{name}）の番です。発言して。"
     if args.notify and phase != "debrief":  # 振り返りではネタバラシに投票結果が入っている
@@ -940,7 +960,7 @@ def run_turn(name: str, round_no: int, args, phase: str = "speak"):
                 f"・{who} {t}" if n == "-" else f"{n}. {who}：{t}" for n, who, t in new)
         else:
             prompt += "\n（あなたが前に話してから、新しい発言はない）"
-    when = {"vote": "投票", "debrief": "振り返り"}.get(phase, f"{round_no}周目")
+    when = {"vote": "投票", "debrief": "振り返り"}.get(phase, f"{round_no}番目の発言" if head is not None else f"{round_no}周目")
     out(f"\n{'=' * 60}\n■ {name}（{AGENTS[name]['role']}）の番 — {when}\n{'=' * 60}")
     if args.notify or args.keep_history:
         out(f"[{name}への呼びかけ] {prompt}".replace("\n", "\n              "))
@@ -1219,6 +1239,146 @@ DEBRIEF_INTRO = (
 _DEBRIEF_PROMPT = ""  # run_debrief_phase で、ネタバラシを入れて作る
 
 
+# ──────────────────────────────────────────────
+# 挙手制の会議（--floor bid）。決まった発言順のかわりに、話したい人が手を挙げる（core の FloorRules を参照）
+# ──────────────────────────────────────────────
+class _FakeBidModel:
+    """偽物のモデルの「話したい度」。名前と発言の数から決まる（同じシードなら同じ結果）"""
+
+    def __init__(self, name: str, seed: int):
+        self.name, self.seed = name, seed
+
+    def invoke(self, messages):
+        r = random.Random(f"{self.seed}:{self.name}:{len(_SPEECHES)}")
+        want = r.choice([0, 1, 2, 3, 5, 6, 7, 8, 9])
+        nominated = "指名して" in str(getattr(messages[-1], "content", ""))
+        return AIMessage(content=json.dumps({"want": want, "reason": "偽物" + ("（指名された）" if nominated else "")},
+                                            ensure_ascii=False))
+
+
+def _belief_notes(name: str, limit: int = 6) -> str:
+    """本人の beliefs.jsonl の、相手ごとの最新の評価（発言したい度を聞くときに添える）"""
+    p = ROOT / "agents" / name / "beliefs.jsonl"
+    if not p.exists():
+        return ""
+    latest: dict[str, dict] = {}
+    for line in p.read_text(encoding="utf-8").splitlines():
+        try:
+            r = json.loads(line)
+            latest[r["target"]] = r
+        except (json.JSONDecodeError, KeyError):
+            pass
+    return "\n".join(f"・{t}：疑い {r.get('suspicion')}（{r.get('stance')}）{str(r.get('reason', ''))[:40]}"
+                     for t, r in list(latest.items())[-limit:])
+
+
+def _chat_lines() -> list[str]:
+    return [f"{who}：{t}" if n != "-" else f"・{who} {t}" for n, who, t in _SPEECHES]
+
+
+def _human_bid(name: str, nominated_by: str | None) -> tuple[float | None, str, float]:
+    _show_news(name)
+    if nominated_by:
+        out(f"（{nominated_by} があなたを指名した）")
+    while True:
+        a = ask(f"{name}：今どれくらい話したい？ 0〜10 の数字（0 なら手を挙げない）")
+        try:
+            return max(0.0, min(10.0, float(a))), "（人間）", 0.0
+        except ValueError:
+            out("数字で入力してください")
+
+
+def run_floor(args, rng: random.Random, rules: FloorRules, seed: int) -> None:
+    """挙手制で議論する。最初の一巡（rules.first_round）のあと、誰かが話すたびに全員の話したい度を聞いて次の人を決める"""
+    alive = [p for p in alive_players() if p in AGENTS]
+    counts = {n: 0 for n in alive}
+    state = dict(total=0, last=None, nominee=None, nominated_by=None)
+    log_path = ROOT / "floor.jsonl"
+    _STATUS["floor"] = dict(rules=vars(rules), turns=[])
+
+    def speak_turn(name: str, head: str) -> bool:
+        """name が話す。--vote-anytime で議論が終わったら True"""
+        if args.real and state["total"] > 0 and name != args.human:
+            time.sleep(args.sleep)
+        speech = run_turn(name, state["total"] + 1, args, head=head)
+        if speech is not None:
+            append_speech(name, speech)
+        nom = BOOK.nominated.pop(name, None)
+        if nom:
+            append_event(name, f"が {nom} を指名した")
+            out(f"[指名] {name} → {nom}")
+        if name in _BALLOTS and name not in _ANNOUNCED:
+            _ANNOUNCED.add(name)
+            append_event(name, "が投票した（投票先は集計まで非公開）")
+        _LAST_SEEN[name] = len(_SPEECHES)
+        counts[name] = counts.get(name, 0) + 1
+        state.update(total=state["total"] + 1, last=name, nominee=nom, nominated_by=name if nom else None)
+        if args.vote_anytime and all(p in _BALLOTS for p in alive_players() if p in AGENTS):
+            BOOK.closed = True
+            out(f"\n◆ 全員が投票したので、議論を終える（{state['total']} 番目の発言、{name} のあと）")
+            _STATUS["ended_early"] = dict(after=name, speeches=state["total"])
+            return True
+        return False
+
+    if rules.first_round:
+        order = [n for n in make_order(1, args, rng) if n in counts]
+        _STATUS["orders"].append(dict(round=1, order=order, floor="first_round"))
+        out("\n◆ 最初の一巡: " + " → ".join(f"{n}{'(I)' if ROLES.get(n) == 'imposter' else ''}" for n in order))
+        for name in order:
+            if speak_turn(name, f"会議{MEETING_NO}。最初の一巡で、あなた（{name}）の番です。発言して。"):
+                return
+            if state["total"] >= rules.max_total:
+                break
+
+    bid_models = {n: (_FakeBidModel(n, seed) if not args.real
+                      else make_real_model(args.provider, args.model, args.effort, base_url=args.base_url))
+                  for n in counts if n != args.human}
+    while state["total"] < rules.max_total:
+        cands = [n for n in alive_players() if n in counts and counts[n] < rules.max_per_player]
+        if not cands:
+            out("\n◆ 全員が発言の上限に達したので、議論を終える")
+            break
+        lines = _chat_lines()
+        mates = {n: next((p for p in PLAYERS if p != n and ROLES.get(p) == "imposter"), "") for n in cands}
+
+        def bid(n):
+            nb = state["nominated_by"] if n == state["nominee"] else None
+            system, user = bid_messages(n, ROLES.get(n, "crewmate"), lines, counts[n], nb, mates[n], _belief_notes(n))
+            return ask_bid(bid_models[n], system, user)
+
+        t0 = time.time()
+        results: dict[str, tuple] = {}
+        llm_cands = [n for n in cands if n != args.human]
+        with ThreadPoolExecutor(max_workers=max(1, min(args.parallel, len(llm_cands) or 1))) as ex:
+            futs = {ex.submit(bid, n): n for n in llm_cands}
+            if args.human in cands:
+                results[args.human] = _human_bid(args.human, state["nominated_by"] if args.human == state["nominee"] else None)
+            for f in as_completed(futs):
+                results[futs[f]] = f.result()
+        bids = {n: results[n][0] for n in cands}
+        speaker, scores = choose_speaker(bids, counts, state["last"], state["nominee"], rules, rng)
+        rec = dict(no=state["total"] + 1, last=state["last"], nominee=state["nominee"], speaker=speaker,
+                   bids={n: dict(want=results[n][0], reason=results[n][1], sec=results[n][2]) for n in cands},
+                   scores=scores, sec=round(time.time() - t0, 2))
+        _STATUS["floor"]["turns"].append(rec)
+        with open(log_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        out("\n◆ 挙手: " + "、".join(
+            f"{n}{'(I)' if ROLES.get(n) == 'imposter' else ''} {bids[n] if bids[n] is not None else '×'}"
+            + ("（指名）" if n == state["nominee"] else "") for n in cands)
+            + f" → {speaker or '話したい人がいない'}（{rec['sec']} 秒）")
+        if speaker is None:
+            out("\n◆ 話したい人がいなくなったので、議論を終える")
+            break
+        head = f"会議{MEETING_NO}。手を挙げた人の中から、あなた（{speaker}）が次に話す人に選ばれた。"
+        if speaker == state["nominee"]:
+            head += f"{state['nominated_by']} があなたを指名していた。"
+        if speak_turn(speaker, head + "発言して。"):
+            return
+    else:
+        out(f"\n◆ 発言の数が上限（{rules.max_total}）に達したので、議論を終える")
+
+
 def kill_for_reveal() -> dict | None:
     """今回の会議の被害者（DEAD）の犯人。KILLS になければ TRUTH の「キルした」の行から探す"""
     for k in KILLS:
@@ -1406,7 +1566,7 @@ def run_learn_phase(args) -> None:
 # 8. 会議を回す
 # ──────────────────────────────────────────────
 def main() -> None:
-    global _LOG, AGENTS, _USE_MAP, _USE_RULES, ROOT
+    global _LOG, AGENTS, _USE_MAP, _USE_RULES, ROOT, _FLOOR
     ap = argparse.ArgumentParser()
     ap.add_argument("--real", action="store_true", help="Groq の本物のモデルを使う")
     ap.add_argument("--provider", choices=["groq", "gemini", "openai"], default="groq",
@@ -1471,12 +1631,24 @@ def main() -> None:
     ap.add_argument("--parallel", type=int, default=4, help="投票と振り返りを何人ずつ同時に行うか（1 なら順番に）")
     ap.add_argument("--no-dedupe-reads", dest="dedupe_reads", action="store_false",
                     help="--keep-history のとき、変わっていないファイルも毎回読み直させる（以前の動き）")
+    ap.add_argument("--floor", choices=["order", "bid"], default="order",
+                    help="発言の決め方。order：決まった発言順（以前の動き）、bid：挙手制（話したい度と指名で次の人を決める。--cast all が必要）")
+    ap.add_argument("--floor-max-total", type=int, default=16, help="挙手制：1回の会議の発言の数の上限（最初の一巡を含む）")
+    ap.add_argument("--floor-max-per-player", type=int, default=4, help="挙手制：1人が話せる回数の上限")
+    ap.add_argument("--floor-nominate-bonus", type=float, default=3.0, help="挙手制：指名された人に足す点")
+    ap.add_argument("--floor-repeat-penalty", type=float, default=3.0, help="挙手制：直前に話した人から引く点")
+    ap.add_argument("--floor-quiet", type=float, default=2.0, help="挙手制：一番高い点数がこれ以下なら議論を終える")
+    ap.add_argument("--no-first-round", dest="first_round", action="store_false",
+                    help="挙手制：最初に全員が一言ずつ話す一巡を入れない")
     ap.add_argument("--out", default=None, help="出力のフォルダ（初期設定は demo_meeting/）")
     args = ap.parse_args()
     if args.out:
         ROOT = Path(args.out).resolve()
 
     _USE_MAP = args.map
+    _FLOOR = args.floor == "bid"
+    if _FLOOR and args.cast != "all":
+        ap.error("--floor bid は --cast all のときだけ使える（台本のプレイヤーは手を挙げられないため）")
     _USE_RULES = args.rules
     if args.learn and not args.debrief:
         ap.error("--learn には --debrief が必要（振り返りを材料に書き直すため）")
@@ -1500,7 +1672,12 @@ def main() -> None:
     try:
         ended = False  # --vote-anytime で全員が投票し、議論が途中で終わったか
         meeting_order = make_order(1, args, rng)  # 会議の発言順は最初に1回だけ決め、全周で同じにする
-        for round_no in range(1, args.rounds + 1):
+        if _FLOOR:
+            run_floor(args, rng, FloorRules(
+                nominate_bonus=args.floor_nominate_bonus, repeat_penalty=args.floor_repeat_penalty,
+                max_per_player=args.floor_max_per_player, max_total=args.floor_max_total, quiet=args.floor_quiet,
+                first_round=args.first_round), seed)
+        for round_no in range(1, 0 if _FLOOR else args.rounds + 1):
             if args.reshuffle_each_round and round_no > 1:
                 meeting_order = make_order(round_no, args, rng)  # 周ごとに決め直す（以前の動き）
             order = list(meeting_order)

@@ -6,6 +6,7 @@
     ルールの文・tips・プロンプト   SPEAK_RULE など、crew_prompt / imposter_prompt、load_tips_file / save_tips
     ツール                       make_speak / make_update_belief / make_vote / make_debrief / make_revise_tips
     エージェントの作り方           build_agent（lean / deep）、make_end_turn、make_read_cache
+    挙手制の会議                  FloorRules、FLOOR_RULE、bid_messages / parse_bid / ask_bid、choose_speaker
     時間の計測                    TurnTimer
     モデル                        make_real_model（groq / gemini / openai。openai は OpenAI 互換の呼び出し口なら何でも）
 """
@@ -215,24 +216,46 @@ class TurnBook:
     debriefs: dict = field(default_factory=dict)  # 名前 → 振り返りの回答
     revised: dict = field(default_factory=dict)   # 役職 → tips の書き直し
     acted_at: dict = field(default_factory=dict)  # 名前 → 発言・投票・回答した時刻
+    nominated: dict = field(default_factory=dict) # 名前 → 発言のあとに指名した人（挙手制）
     closed: bool = False                          # 全員の票がそろって会議が終わったか
 
 
-def make_speak(owner: str, book: TurnBook):
-    @tool
-    def speak(text: str) -> str:
-        """会議で発言する。ここに渡した文章だけが、そのまま他のプレイヤー全員に聞こえる。
-        考えや方針は書かず、他のプレイヤーに向けた発言だけを渡す。1ターンに1回だけ使える。"""
+def make_speak(owner: str, book: TurnBook, nominees: Optional[list[str]] = None):
+    """nominees を渡すと挙手制：speak に「次に話してほしい人」（nominate）を足す。nominees はその候補（生存者）"""
+    def _speak(text: str, nominate: str = "") -> str:
         if book.closed:
             return "エラー：全員が投票したので、会議はもう終わった。発言は届かない。これ以上ツールを使わずに終えて。"
         if owner in book.spoken:
             return "エラー：このターンはもう発言した。"
         if not text.strip():
             return "エラー：発言が空。"
+        nominate = (nominate or "").strip()
+        if nominate and nominees is not None:
+            if nominate == owner:
+                return "エラー：自分は指名できない。指名しないなら nominate を空にして。"
+            if nominate not in nominees:
+                return f"エラー：{nominate} は指名できない。候補: {', '.join(n for n in nominees if n != owner)}（指名しないなら空）"
         book.spoken[owner] = text.strip()
         book.acted_at[owner] = time.time()
+        if nominate and nominees is not None:
+            book.nominated[owner] = nominate
+            return f"発言し、{nominate} を指名した。このターンはこれで終わり。"
         return "発言した。このターンはこれで終わり。"
 
+    if nominees is None:
+        @tool
+        def speak(text: str) -> str:
+            """会議で発言する。ここに渡した文章だけが、そのまま他のプレイヤー全員に聞こえる。
+            考えや方針は書かず、他のプレイヤーに向けた発言だけを渡す。1ターンに1回だけ使える。"""
+            return _speak(text)
+        return speak
+
+    @tool
+    def speak(text: str, nominate: str = "") -> str:  # noqa: F811
+        """会議で発言する。ここに渡した文章だけが、そのまま他のプレイヤー全員に聞こえる。
+        考えや方針は書かず、他のプレイヤーに向けた発言だけを渡す。1ターンに1回だけ使える。
+        nominate：次に話してほしい人の名前（任意。質問の答えを聞きたい相手など）。指名された人は次に選ばれやすくなる。"""
+        return _speak(text, nominate)
     return speak
 
 
@@ -373,6 +396,104 @@ def make_revise_tips(role: str, book: TurnBook, names: list[str]):
     )
     t.handle_validation_error = lambda e: f"エラー：形が正しくない（{str(e)[:150]}）。tips は文字列のリスト、changes は文字列。"
     return t
+
+
+# ──────────────────────────────────────────────
+# 挙手制の会議（決まった発言順のかわりに、話したい人が手を挙げる）
+#   1. 誰かが話すたびに、ほかの生存者が「今どれくらい話したいか」（0〜10）を出す（ツールなしの短い呼び出し）
+#   2. 点数 ＝ 話したい度 ＋ 指名されたら nominate_bonus − 直前に話した人は repeat_penalty。一番高い人が話す
+#   3. 話した人は、次に話してほしい人を指名できる（speak の nominate）
+#   4. 一番高い点数が quiet 以下になるか、発言の数が max_total に達したら議論を終える
+# ──────────────────────────────────────────────
+FLOOR_RULE = ("この会議には決まった発言順がない。話したい人が手を挙げ、話したい度合いの高い人から順に話す。"
+              "あなたの番が来たら speak で発言する。誰かに答えてほしいときは、speak の nominate にその人の名前を入れて指名できる"
+              "（指名された人は次に選ばれやすくなる）。")
+
+
+@dataclass
+class FloorRules:
+    nominate_bonus: float = 3.0   # 指名された人に足す点
+    repeat_penalty: float = 3.0   # 直前に話した人から引く点（同じ人が続けて話しにくくする）
+    max_per_player: int = 4       # 1人が1回の会議で話せる回数の上限（最初の一巡を含む）
+    max_total: int = 16           # 1回の会議の発言の数の上限（最初の一巡を含む）
+    quiet: float = 2.0            # 一番高い点数がこれ以下なら、話したい人がいないとみなして議論を終える
+    first_round: bool = True      # 最初に全員が一言ずつ話す一巡を入れるか
+
+
+_ROLE_JA = {"crewmate": "クルー", "imposter": "インポスター"}
+
+
+def bid_messages(name: str, role: str, chat_lines: list[str], spoke: int, nominated_by: Optional[str] = None,
+                 mate: str = "", notes: str = "") -> tuple[str, str]:
+    """発言したい度を聞く (system, user)。chat_lines はこの会議のここまでの発言（「名前：発言」）"""
+    who = f"Among Us の{_ROLE_JA.get(role, role)} {name}" + (f"（相方のインポスターは {mate}）" if role == "imposter" and mate else "")
+    system = (f"あなたは {who}。今は会議の議論の途中で、決まった発言順はなく、話したい人が手を挙げる。"
+              "ここまでの議論を見て、次に自分が話したい度合いを 0〜10 の整数で答える"
+              "（0：今は言うことがない、5：言いたいことがある、10：今すぐ反論や説明をしないとまずい）。"
+              '次の形の JSON だけを返す：{"want": 整数, "reason": "一言"}')
+    user = "ここまでの発言：\n" + ("\n".join(chat_lines[-30:]) if chat_lines else "（まだない）")
+    user += f"\n\nあなたはこの会議でここまでに {spoke} 回話した。"
+    if nominated_by:
+        user += f"\n{nominated_by} があなたを指名して、次に話してほしいと言っている。"
+    if notes:
+        user += "\n\nあなたのここまでの評価のメモ：\n" + notes
+    return system, user
+
+
+def parse_bid(text: str) -> tuple[Optional[float], str]:
+    """モデルの返事から (話したい度 0〜10, 理由) を取り出す。読めなければ (None, 元の文)"""
+    t = str(text or "")
+    m = re.search(r"\{.*\}", t, re.S)
+    if m:
+        try:
+            d = json.loads(m.group(0))
+            w = float(d.get("want"))
+            return max(0.0, min(10.0, w)), str(d.get("reason", "")).strip()
+        except (ValueError, TypeError, AttributeError):
+            pass
+    m = re.search(r"-?\d+(?:\.\d+)?", t)
+    if m:
+        return max(0.0, min(10.0, float(m.group(0)))), t.strip()[:100]
+    return None, t.strip()[:100]
+
+
+def ask_bid(model: Any, system: str, user: str) -> tuple[Optional[float], str, float]:
+    """ツールなしで1回呼んで、(話したい度, 理由, かかった秒) を返す。失敗したら話したい度は None"""
+    from langchain_core.messages import HumanMessage, SystemMessage
+    t0 = time.time()
+    try:
+        r = model.invoke([SystemMessage(content=system), HumanMessage(content=user)])
+        want, reason = parse_bid(_text_of_content(getattr(r, "content", r)))
+    except Exception as e:  # noqa: BLE001  1人の失敗で会議を止めない（その人は手を挙げなかったことにする）
+        want, reason = None, f"{type(e).__name__}: {str(e)[:100]}"
+    return want, reason, round(time.time() - t0, 2)
+
+
+def _text_of_content(content: Any) -> str:
+    if isinstance(content, list):
+        return "".join(c.get("text", "") if isinstance(c, dict) else str(c) for c in content)
+    return str(content or "")
+
+
+def choose_speaker(bids: dict[str, Optional[float]], counts: dict[str, int], last: Optional[str],
+                   nominee: Optional[str], rules: FloorRules, rng: Any) -> tuple[Optional[str], dict[str, float]]:
+    """次に話す人と、各人の点数を返す。話したい人がいなければ (None, 点数)"""
+    scores: dict[str, float] = {}
+    for n, w in bids.items():
+        if w is None or counts.get(n, 0) >= rules.max_per_player:
+            continue
+        sc = float(w)
+        if n == nominee:
+            sc += rules.nominate_bonus
+        if n == last:
+            sc -= rules.repeat_penalty
+        scores[n] = sc
+    if not scores:
+        return None, scores
+    top = max(scores.values())
+    if top <= rules.quiet:
+        return None, scores
+    return rng.choice(sorted(n for n, v in scores.items() if v == top)), scores
 
 
 # ──────────────────────────────────────────────
