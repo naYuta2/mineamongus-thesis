@@ -136,3 +136,33 @@ def test_unknown_game_and_auto_start(game, tmp_path):
                                                   players=[{"name": n, "role": r} for n, r in PLAYERS]))
     assert r.status_code == 200 and r.json()["message"]
     assert client.post("/meeting/speak", json=state("Nobody")).status_code == 400
+
+
+def test_meetings_md_has_only_player_speeches_once(game):
+    # 5試合目：チャットの知らせが2重に届き、サーバーの文が混ざり、長い発言が分けて流れていた
+    client, root = game
+    long = "".join(f"tick {4500 + i} に Security で Olivia と Steve を見た。" for i in range(12))
+    half = len(long) // 2
+    chat = [("Steve", "O2 で死体を見た"), ("Steve", "O2 で死体を見た"), ("SERVER", "[DEAD]: Noah"),
+            ("Server", "Set [meeting_timer] to 120"), ("James", long[:half]), ("James", long[:half]),
+            ("James", long[half:])]
+    client.post("/meeting/speak", json=state("Jason", chat=chat))
+    md = (root / "agents" / "Jason" / "meetings.md").read_text(encoding="utf-8")
+    assert md.count("O2 で死体を見た") == 1
+    assert "SERVER" not in md and "meeting_timer" not in md
+    assert f"会議1 | 2 | James | {long}" in md
+
+
+def test_long_speech_is_recorded_once_after_it_reaches_the_chat(game):
+    client, root = game
+    steve = client.post("/meeting/speak", json=state("Steve")).json()["message"]
+    # 試合側では、分けて流した発言が届く（区切りの空白は消えることがある）
+    parts = [steve[: len(steve) // 2].rstrip(), steve[len(steve) // 2:].lstrip()]
+    client.post("/meeting/speak", json=state("Jason", chat=[("Steve", p) for p in parts]))
+    md = (root / "agents" / "Jason" / "meetings.md").read_text(encoding="utf-8")
+    assert md.count("| Steve |") == 1
+
+
+def test_extremely_long_speech_is_cut():
+    assert meeting_server.cap_speech("あ" * 300) == "あ" * 300
+    assert len(meeting_server.cap_speech("あ" * 1000)) == meeting_server.SPEECH_HARD_MAX

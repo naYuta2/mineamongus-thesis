@@ -150,6 +150,40 @@ class ResultRequest(BaseModel):
 # ──────────────────────────────────────────────
 # 試合の状態
 # ──────────────────────────────────────────────
+SPEECH_HARD_MAX = 600  # 試合側の CHAT_HARD_MAX と同じ。これを超える極端に長い発言だけ切る（試合側も同じく切って流す）
+
+
+def cap_speech(text: str) -> str:
+    text = " ".join(str(text or "").replace("\\", " ").split())
+    return text if len(text) <= SPEECH_HARD_MAX else text[:SPEECH_HARD_MAX - 1] + "…"
+
+
+def _squash(text: str) -> str:
+    """発言どうしを比べるときの形（空白を除く。分けて流した発言をつなぎ直すと、区切りの空白が消えるため）"""
+    return "".join(text.split())
+
+
+def merge_chat(chat: list[tuple[str, str]], players: Optional[list[str]] = None) -> list[tuple[str, str]]:
+    """試合側から届いたチャットを、会議の記録に書く形にする（古い試合側から送られても崩れないように、ここでも行う）。
+
+    プレイヤーでない話し手（SERVER など）の行を除き、2重に届いた同じ発言は1つにし、
+    長い発言を数回に分けて流した分（同じ人の発言が続いたもの）は1つにつなぐ。
+    """
+    keep = set(players) if players else None
+    out: list[tuple[str, str]] = []
+    last = None
+    for who, msg in chat:
+        msg = " ".join(str(msg).split())
+        if not msg or (keep is not None and who not in keep) or (who, msg) == last:
+            continue
+        last = (who, msg)
+        if out and out[-1][0] == who and _squash(out[-1][1]) != _squash(msg):
+            out[-1] = (who, out[-1][1] + msg)
+        elif not (out and out[-1] == (who, msg)):
+            out.append((who, msg))
+    return out
+
+
 @dataclass
 class Meeting:
     no: int
@@ -212,8 +246,9 @@ class Game:
                 self.meetings.append(Meeting(no=n, header=head))
             m = self.meetings[no - 1]
             # 試合側のチャットを正とし、サーバーが返したのにまだチャットに届いていない発言は後ろに残す
-            incoming = [(c.speaker, " ".join(c.message.split())) for c in st.chat if c.message.strip()]
-            pending = [x for x in m.chat if x not in incoming]
+            incoming = merge_chat([(c.speaker, c.message) for c in st.chat], self.players)
+            seen = {(w, _squash(t)) for w, t in incoming}
+            pending = [x for x in m.chat if (x[0], _squash(x[1])) not in seen]
             if incoming:
                 m.chat = incoming + pending
             return m
@@ -374,7 +409,7 @@ def run_turn(g: Game, name: str, st: MeetingState, phase: str) -> dict:
         ballot = g.book.voted.pop(name, None) if phase == "vote" else None
         if speech:
             with g.lock:
-                m.chat.append((name, " ".join(speech.split())))
+                m.chat.append((name, cap_speech(speech)))
             g.sync_master()
         with g.lock:
             g.last_seen[(name, m.no)] = len(m.chat)

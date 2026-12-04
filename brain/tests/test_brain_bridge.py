@@ -160,7 +160,29 @@ def test_chat_helpers():
     assert bm.chat_from(NS(meeting_log=["(SERVER) x", "<Steve> やあ", "<James>   ", "Steve: own line"])) == \
         [{"speaker": "Steve", "message": "やあ"}]
     assert bm.clean_chat("あ\nい\\う") == "あ い う"
-    assert len(bm.clean_chat("あ" * 400)) == bm.CHAT_MAX_CHARS
+    assert bm.clean_chat("あ" * 400) == "あ" * 400                       # 切るのは極端に長いときだけ
+    assert len(bm.clean_chat("あ" * 1000)) == bm.CHAT_HARD_MAX
+
+
+def test_chat_from_drops_server_lines_and_doubled_notices():
+    # 5試合目の meetings.md：チャットの知らせが2重に届き、サーバーの文も混ざっていた
+    log = ["<Steve> O2 で死体を見た", "<Steve> O2 で死体を見た", "<SERVER> [DEAD]: Michael",
+           "<Server> Set [meeting_timer] to 120", "<James> Admin にいた", "<James> Admin にいた"]
+    assert bm.chat_from(NS(meeting_log=log), ["Steve", "James"]) == [
+        {"speaker": "Steve", "message": "O2 で死体を見た"}, {"speaker": "James", "message": "Admin にいた"}]
+
+
+def test_long_speech_is_split_and_joined_back():
+    text = "".join(f"tick {4500 + i} に Security で Olivia と Steve を見た。" for i in range(12))  # 約 500 文字
+    parts = bm.split_chat(text)
+    assert len(parts) >= 2 and all(len(p) <= bm.CHAT_MAX_CHARS for p in parts) and "".join(parts) == text
+    assert parts[0].endswith("。")
+    js = bm.chat_js(NS(build_chat_js=lambda t: "ONE"), text)
+    assert js.count("bot.chat(") == len(parts) and "waitForTicks" in js
+    assert bm.chat_js(NS(build_chat_js=lambda t: "ONE"), "短い") == "ONE"
+    # 分けて流した分は、チャットの記録では1つの発言に戻る（2重の知らせが混ざっても）
+    log = [f"<Jason> {parts[0]}", f"<Jason> {parts[0]}"] + [f"<Jason> {p}" for p in parts[1:]]
+    assert bm.chat_from(NS(meeting_log=log), ["Jason"]) == [{"speaker": "Jason", "message": text}]
 
 
 def test_fallback_when_server_turn_fails(game):

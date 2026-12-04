@@ -28,10 +28,11 @@ import re
 import time
 import urllib.error
 import urllib.request
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 MAX_TURNS_PER_MEETING = 5    # 公式の MeetingModule と同じ
-CHAT_MAX_CHARS = 250         # Minecraft のチャットは 256 文字まで
+CHAT_MAX_CHARS = 250         # Minecraft のチャットは1回 256 文字まで。長い発言は数回に分けて流す
+CHAT_HARD_MAX = 600          # これを超える極端に長い発言だけ切る（会議サーバーの SPEECH_HARD_MAX と同じ値）
 _CHAT_RE = re.compile(r"^<([A-Za-z0-9_]+)>\s*(.*)$")
 _ROLE_JA = {"crewmate": "クルー", "imposter": "インポスター"}
 
@@ -110,20 +111,64 @@ def model_spec_from(module: Any) -> Optional[dict]:
     return {k: v for k, v in spec.items() if v is not None}
 
 
-def chat_from(state_builder: Any) -> list[dict]:
-    """state_builder.meeting_log（この会議のチャット。"<名前> 発言" の形）から、プレイヤーの発言だけを取り出す"""
-    out = []
+def chat_from(state_builder: Any, players: Optional[Iterable[str]] = None) -> list[dict]:
+    """state_builder.meeting_log（この会議のチャット。"<名前> 発言" の形）から、プレイヤーの発言だけを取り出す。
+
+    - players を渡したら、その名前の発言だけを残す（"<Server>" などのサーバーの文を除く）
+    - チャットの知らせが2重に届いて、同じ人の同じ発言がすぐ続いたら1つにする
+    - 長い発言を数回に分けて流した分（同じ人の発言が続いたもの）は1つにつなぐ
+    """
+    keep = set(players) if players else None
+    out: list[dict] = []
+    last = None
     for line in list(getattr(state_builder, "meeting_log", []) or []):
         m = _CHAT_RE.match(str(line).strip())
-        if m and m.group(2).strip():
-            out.append({"speaker": m.group(1), "message": m.group(2).strip()})
+        if not m or not m.group(2).strip():
+            continue
+        who, msg = m.group(1), " ".join(m.group(2).split())
+        if keep is not None and who not in keep:
+            continue
+        if (who, msg) == last:
+            continue  # 同じ知らせが2重に届いた
+        last = (who, msg)
+        if out and out[-1]["speaker"] == who:
+            out[-1]["message"] += msg
+        else:
+            out.append({"speaker": who, "message": msg})
     return out
 
 
 def clean_chat(text: str) -> str:
-    """チャットに流せる1行にする（改行・バックスラッシュを除き、256 文字に収める）"""
+    """チャットに流せる形にする（改行・バックスラッシュを除く）。極端に長いときだけ CHAT_HARD_MAX で切る"""
     text = " ".join(str(text or "").replace("\\", " ").split())
-    return text if len(text) <= CHAT_MAX_CHARS else text[:CHAT_MAX_CHARS - 1] + "…"
+    return text if len(text) <= CHAT_HARD_MAX else text[:CHAT_HARD_MAX - 1] + "…"
+
+
+def split_chat(text: str, size: int = CHAT_MAX_CHARS) -> list[str]:
+    """1回のチャットに収まるように分ける。なるべく文の終わり（。！？ など）か空白で区切る"""
+    parts = []
+    while len(text) > size:
+        head = text[:size]
+        cut = max(head.rfind(c) for c in "。！？!?．") + 1
+        if cut <= size // 3:
+            cut = head.rfind(" ") + 1
+        if cut <= size // 3:
+            cut = size
+        parts.append(text[:cut])
+        text = text[cut:]
+    if text:
+        parts.append(text)
+    return parts
+
+
+def chat_js(adapter: Any, text: str) -> str:
+    """発言をチャットに流す JS。1回に収まれば公式と同じ形、長ければ少し間をあけて数回に分けて流す"""
+    parts = split_chat(text)
+    if len(parts) <= 1:
+        return adapter.build_chat_js(text)
+    body = "\n  await bot.waitForTicks(10);\n".join(
+        "  bot.chat('" + p.replace("'", "\\'") + "');" for p in parts)
+    return f"async function talkInMeeting(bot) {{\n{body}\n}}\nawait talkInMeeting(bot);"
 
 
 # ──────────────────────────────────────────────
@@ -180,7 +225,7 @@ class BrainMeetingModule:
             "tick": state_builder.get_tick(), "said": text, "blamed": "none", "source": "brain",
             "summary": f'said:"{text[:60]}" (brain)',
         })
-        return {"code": self.bridge.adapter.build_chat_js(text), "metadata": {"said": text, "brain": True}}
+        return {"code": chat_js(self.bridge.adapter, text), "metadata": {"said": text, "brain": True}}
 
 
 class BrainVoteModule:
@@ -243,9 +288,10 @@ class BrainVoteModule:
 # まとめ役
 # ──────────────────────────────────────────────
 class BrainBridge:
-    def __init__(self, client: BrainClient, adapter: Any = _Adapter):
+    def __init__(self, client: BrainClient, adapter: Any = _Adapter, players: Optional[Iterable[str]] = None):
         self.client = client
         self.adapter = adapter
+        self.players = list(players or [])  # 会議の記録に残すのは、この名前の発言だけ
         self.ejected: dict[str, str] = {}   # 追放された人 → 役職
         self.fallbacks = 0
 
@@ -263,7 +309,7 @@ class BrainBridge:
             "ejected": dict(self.ejected),
             "reporter": getattr(state_builder, "current_meeting_reporter", None),
             "body": getattr(state_builder, "current_meeting_victim", None),
-            "chat": chat_from(state_builder),
+            "chat": chat_from(state_builder, self.players or None),
         }
         if model:
             st["model"] = model
@@ -293,7 +339,7 @@ def install_brain(agents: list, url: str, run_id: str, history_root: str, record
     players = [{"name": a.bot_name, "role": a.role} for a in agents]
     model = model_spec_from(getattr(agents[0], "meeting_module", None)) if agents else None
     client.start(history_root, players, model, options)
-    bridge = BrainBridge(client, adapter)
+    bridge = BrainBridge(client, adapter, players=[p["name"] for p in players])
     for a in agents:
         a.meeting_module = BrainMeetingModule(a.meeting_module, bridge)
         a.vote_module = BrainVoteModule(a.vote_module, bridge)
