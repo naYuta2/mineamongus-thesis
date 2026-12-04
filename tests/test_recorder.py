@@ -1001,3 +1001,46 @@ def test_vote_result_correction_in_truth(hist):
              if r["observer"] == "(system)" and r["kind"].startswith("vote")]
     assert votes == [("vote_result", "投票の結果、James が追放された（imposter）"),
                      ("vote_result_fix", "（訂正）投票の結果、誰も追放されなかった")]
+
+
+# ── 探索のステップの長さ（step_stats） ─────────────────────────────
+class CodeEnv:
+    """step() が code_info も返す偽の環境。frames: [(観測のリスト, 各人のコードが動いているか)]"""
+
+    def __init__(self, frames):
+        self.frames = list(frames)
+
+    def step(self, action):
+        obs, running = self.frames.pop(0)
+        return obs, [{"is_running": r} for r in running], None, False, None
+
+
+def test_step_stats_finds_waiting_imposter(hist):
+    from mineland.aria.recorder import step_stats
+    from mineland.aria.recorder.env_wrapper import RecordingEnv as RE
+    Act = lambda t, c="": NS(type=t, code=c)  # noqa: E731  mineland.Action（RESUME=0, NEW=1）
+    names = ["Steve", "James"]
+    frames = []
+    # tick 100 に2人とも考える。James（インポスター）は Steve のいた所へ歩いて tick 200 で終わり、
+    # Steve（クルー）はタスクを続けて tick 1000 に終わる。次に2人が考えるのは tick 1000
+    for t in range(100, 1001, 100):
+        steve = (90.0 + t / 100, 66.0, 75.0)
+        james = (100.0, 66.0, 75.0) if t >= 200 else (110.0, 66.0, 75.0)
+        frames.append(([state(t, steve), state(t, james)], [t < 1000, t < 200]))
+    frames.append(([state(1010, (100.0, 66.0, 75.0)), state(1010, (100.0, 66.0, 75.0))], [True, True]))
+    agents = [NS(_last_mode=None), NS(_last_mode="KILL", planner=NS(_history=[]))]
+    renv = RE(CodeEnv(frames), hist, names=names, agents=agents,
+              config=RecorderConfig(start_wait_ticks=0, teleport_speed=1e9), adapter_factory=FakeAdapter)
+    for i, t in enumerate(list(range(100, 1001, 100)) + [1010]):
+        new = t in (100, 1000)
+        if t == 100:
+            agents[1].planner._history.append({"tick": 100, "mode": "KILL", "target": "Steve"})
+        renv.step([Act(1, "go()") if new else Act(0), Act(1, "go()") if new else Act(0)])
+    renv.close()
+    tr = [json.loads(x) for x in (hist.system_dir("James") / "track.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert tr[0]["action"] == "new" and tr[1]["action"] == "resume" and tr[1]["running"] is False
+    text = step_stats.analyze(hist.run_dir, show_steps=5)
+    assert "code_info.is_running（正確）" in text
+    assert "| imposter | 100 | 800 |" in text      # 100 tick で尾行を終え、800 tick 待たされた
+    assert "| crewmate | 900 | 0 |" in text
+    assert "待たされた時間（中央値）: 800 tick" in text

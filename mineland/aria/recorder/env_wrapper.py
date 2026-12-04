@@ -128,12 +128,15 @@ class RecordingEnv:
     def step(self, *args: Any, **kwargs: Any):
         result = self._env.step(*args, **kwargs)
         try:
-            self.record(result[0])
+            self.record(result[0], result[1] if len(result) > 1 else None, _actions_of(args, kwargs))
         except Exception:  # 記録のせいで試合を止めない
             self._warn()
         return result
 
-    def record(self, obs_list: Sequence[Any]) -> None:
+    def record(self, obs_list: Sequence[Any], code_info: Optional[Sequence[Any]] = None,
+               actions: Optional[Sequence[Any]] = None) -> None:
+        """code_info・actions は step() の結果と引数（各人のコードが動いているか、新しいコードを渡したか）。
+        track.jsonl に残し、探索の1ステップの長さや、行動を終えて待たされていた時間を調べるのに使う（step_stats.py）。"""
         # 1. 全員の観測を先に読む（キルの判定には全員の位置と狙いが要る）
         states: Dict[str, Any] = {}
         for i, name in enumerate(self.names):
@@ -191,6 +194,12 @@ class RecordingEnv:
                     self.history.write_events(name, tick, [_plain(e) for e in raw_events])
                 extra = {"raw": {k: _plain(_raw(obs, k)) for k in _RAW_KEYS if _raw(obs, k) is not None},
                          "kill_target": self._kill_target_of(i)}
+                running = _running_of(code_info, i)
+                if running is not None:
+                    extra["running"] = running
+                act = _action_type_of(actions, i)
+                if act is not None:
+                    extra["action"] = act
                 self.recorders[name].observe(state, self._mode_of(i), plans.get(name), extra)
             except Exception:
                 self._warn(name)
@@ -632,3 +641,29 @@ class RecordingEnv:
 
     def __getattr__(self, item: str) -> Any:
         return getattr(self._env, item)
+
+
+def _actions_of(args: tuple, kwargs: dict) -> Optional[Sequence[Any]]:
+    a = kwargs.get("action", kwargs.get("actions", args[0] if args else None))
+    return a if isinstance(a, (list, tuple)) else None
+
+
+def _running_of(code_info: Optional[Sequence[Any]], i: int) -> Optional[bool]:
+    """MineLand の code_info から、i 番目の人のコードがまだ動いているか"""
+    if not code_info or i >= len(code_info) or code_info[i] is None:
+        return None
+    ci = code_info[i]
+    v = ci.get("is_running") if isinstance(ci, dict) else getattr(ci, "is_running", None)
+    return None if v is None else bool(v)
+
+
+def _action_type_of(actions: Optional[Sequence[Any]], i: int) -> Optional[str]:
+    """i 番目の人に渡した行動の種類（"new"：新しいコード、"resume"：前のコードの続きか何もしない）。
+    mineland.Action の種類は RESUME = 0、NEW = 1"""
+    if not actions or i >= len(actions) or actions[i] is None:
+        return None
+    a = actions[i]
+    t = getattr(a, "type", None)
+    if t is None:
+        return None
+    return "new" if int(t) == 1 and str(getattr(a, "code", "") or "").strip() else "resume"
