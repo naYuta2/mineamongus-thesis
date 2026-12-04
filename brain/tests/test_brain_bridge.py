@@ -194,3 +194,42 @@ def test_fallback_when_server_turn_fails(game):
     gs = NS(alive_votable_players=["James", "Steve", "Jason"])
     assert agents[3].vote_module.run(gs, builder(), memory())["code"] == "ORIGINAL_VOTE:Olivia"
     assert bridge.fallbacks == 2
+
+
+# ── 挙手制（--floor bid） ──────────────────────────────────
+@pytest.fixture
+def floor_game(server, tmp_path):
+    meeting_server.GAMES.clear()
+    root = tmp_path / "history"
+    agents = [aria(n, r) for n, r in PLAYERS]
+    bridge = bm.install_brain(agents, server, "g3", str(root), adapter=Adapter,
+                              options={"floor": "bid", "floor_max_total": 6})
+    return agents, bridge, root
+
+
+def test_floor_picks_speaker_and_their_module_uses_the_speech(floor_game):
+    agents, bridge, root = floor_game
+    by_name = {a.bot_name: a for a in agents}
+    log, spoken = [], []
+    for _ in range(10):
+        r = bridge.floor_next(builder(log=log), "James")
+        assert r is not None
+        if r["done"]:
+            break
+        who = r["speaker"]
+        sb, mem = builder(log=log), memory()
+        res = by_name[who].meeting_module.run(sb, mem)   # 試合側：選ばれた人のボットにチャットさせる
+        assert res["code"] == "CHAT:" + r["message"]     # 会議サーバーが作った発言をそのまま使う（もう一度聞かない）
+        assert who not in bridge.prefetched
+        log.append(f"<{who}> {r['message']}")
+        spoken.append(who)
+    assert r["done"] and spoken[0] == "Steve" and len(spoken) <= 6
+    master = (root / "system" / "brain" / "meetings_master.md").read_text(encoding="utf-8")
+    assert master.count("| James | James です") == spoken.count("James")   # 発言は1回ずつ記録されている
+
+
+def test_floor_falls_back_when_server_is_gone(floor_game):
+    agents, bridge, root = floor_game
+    bridge.client.url = "http://127.0.0.1:9"
+    assert bridge.floor_next(builder(), "James") is None
+    assert bridge.fallbacks == 1

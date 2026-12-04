@@ -6,7 +6,7 @@
     ルールの文・tips・プロンプト   SPEAK_RULE など、crew_prompt / imposter_prompt、load_tips_file / save_tips
     ツール                       make_speak / make_update_belief / make_vote / make_debrief / make_revise_tips
     エージェントの作り方           build_agent（lean / deep）、make_end_turn、make_read_cache
-    挙手制の会議                  FloorRules、FLOOR_RULE、bid_messages / parse_bid / ask_bid、choose_speaker
+    挙手制の会議                  FloorRules、FLOOR_RULE、bid_messages / belief_notes / parse_bid / ask_bid、choose_speaker
     時間の計測                    TurnTimer
     モデル                        make_real_model（groq / gemini / openai。openai は OpenAI 互換の呼び出し口なら何でも）
 """
@@ -438,6 +438,21 @@ def bid_messages(name: str, role: str, chat_lines: list[str], spoke: int, nomina
     if notes:
         user += "\n\nあなたのここまでの評価のメモ：\n" + notes
     return system, user
+
+
+def belief_notes(path: Path, limit: int = 6) -> str:
+    """beliefs.jsonl の、相手ごとの最新の評価（話したい度を聞くときに添える）"""
+    if not Path(path).exists():
+        return ""
+    latest: dict[str, dict] = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        try:
+            r = json.loads(line)
+            latest[r["target"]] = r
+        except (json.JSONDecodeError, KeyError, TypeError):
+            pass
+    return "\n".join(f"・{t}：疑い {r.get('suspicion')}（{r.get('stance')}）{str(r.get('reason', ''))[:40]}"
+                     for t, r in list(latest.items())[-limit:])
 
 
 def parse_bid(text: str) -> tuple[Optional[float], str]:

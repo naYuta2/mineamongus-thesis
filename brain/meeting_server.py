@@ -16,6 +16,8 @@
     POST /game/start      試合の始めに1回。記録のフォルダ・プレイヤーと役職・モデル・条件を渡す
     POST /meeting/speak   発言の番。会議の状況（会議の番号・生存者・死亡者・通報者・ここまでのチャット）を渡すと、発言を返す
     POST /meeting/vote    投票の番。票を返す（全員から同時に来てもよい）
+    POST /meeting/floor   挙手制（options.floor = "bid"）の次の発言。全員の話したい度を聞いて話す人を選び、その人の発言を返す。
+                          話したい人がいなくなったら done を返す（試合側は投票に進む）
     POST /meeting/result  投票の結果などを会議の記録に書き足す
     GET  /health
 
@@ -34,8 +36,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import random
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Optional
@@ -85,6 +89,19 @@ class GameOptions(BaseModel):
     retries: int = 3              # 429・混雑のとき、ターンを最初からやり直す回数
     max_wait: float = 60.0        # 429 の待ち時間がこれ（秒）を超えたらあきらめる（会議は実際の時間で進むため）
     tips_dir: Optional[str] = None
+    # 挙手制（core.FloorRules）。floor = "order" なら試合側が決めた順番で話す（以前の動き）
+    floor: Literal["order", "bid"] = "order"
+    floor_nominate_bonus: float = 3.0
+    floor_repeat_penalty: float = 3.0
+    floor_max_per_player: int = 4
+    floor_max_total: int = 16
+    floor_quiet: float = 2.0
+    floor_first_round: bool = True
+
+    def floor_rules(self) -> "core.FloorRules":
+        return core.FloorRules(nominate_bonus=self.floor_nominate_bonus, repeat_penalty=self.floor_repeat_penalty,
+                               max_per_player=self.floor_max_per_player, max_total=self.floor_max_total,
+                               quiet=self.floor_quiet, first_round=self.floor_first_round)
 
 
 class StartRequest(BaseModel):
@@ -104,7 +121,7 @@ class ChatLine(BaseModel):
 class MeetingState(BaseModel):
     """試合側から送る、発言・投票の時点の状況"""
     run_id: str
-    agent: str                                    # 自分の名前
+    agent: str = ""                               # 自分の名前（/meeting/floor では空でよい。話す人はサーバーが選ぶ）
     meeting: Optional[int] = None                 # 何回目の会議か（1 から。省略すると今の会議）
     tick: int = 0
     alive: list[str] = Field(default_factory=list)   # 生存者（投票先の候補。自分も含む）
@@ -136,6 +153,19 @@ class VoteResponse(BaseModel):
     vote: str                   # 生存者の名前 か "skip"（投票しなかったら "skip"）
     reason: str = ""
     thought: str = ""
+    elapsed_sec: float = 0.0
+    calls: int = 0
+    error: Optional[str] = None
+
+
+class FloorResponse(BaseModel):
+    done: bool = False          # 話したい人がいない・発言の上限に達した → 投票に進む
+    speaker: str = ""           # 次に話した人（試合側はこの人のボットにチャットさせる）
+    message: str = ""           # その人の発言（空なら発言しなかった）
+    nominated: str = ""         # その人が指名した人
+    reason: str = ""            # 話す人の決め方（「最初の一巡」「挙手」）か、終わった理由
+    bids: dict = Field(default_factory=dict)    # 名前 → {"want", "reason", "sec"}
+    scores: dict = Field(default_factory=dict)  # 名前 → 点数
     elapsed_sec: float = 0.0
     calls: int = 0
     error: Optional[str] = None
@@ -190,6 +220,8 @@ class Meeting:
     header: str
     chat: list[tuple[str, str]] = field(default_factory=list)   # (話した人, 発言)
     results: list[str] = field(default_factory=list)
+    noms: dict = field(default_factory=dict)      # (話した人, 発言を詰めたもの) → 指名した人（挙手制）
+    floor: dict = field(default_factory=dict)     # 挙手制の進み具合（counts・last・nominee・queue・total）
 
 
 class Game:
@@ -207,6 +239,7 @@ class Game:
         self.turns: dict[tuple[str, int], int] = {}
         self.meetings: list[Meeting] = []
         self.lock = threading.Lock()
+        self.floor_lock = threading.Lock()   # 挙手制の次の発言は、1つずつ決める
         self.agent_locks = {n: threading.Lock() for n in self.players}
         tips_dir = Path(self.opts.tips_dir) if self.opts.tips_dir else Path(__file__).resolve().parent / "tips"
         tips, _ = core.load_tips_file(tips_dir, None)
@@ -257,7 +290,11 @@ class Game:
         parts = []
         for m in self.meetings:
             lines = [m.header]
-            lines += [f"会議{m.no} | {i} | {who} | {text}" for i, (who, text) in enumerate(m.chat, 1)]
+            for i, (who, text) in enumerate(m.chat, 1):
+                lines.append(f"会議{m.no} | {i} | {who} | {text}")
+                nom = m.noms.get((who, _squash(text)))
+                if nom:
+                    lines.append(f"会議{m.no} | - | {who} | が {nom} を指名した")
             lines += [f"会議{m.no} | 結果 | {r}" for r in m.results]
             parts.append("\n".join(lines))
         return "\n\n".join(parts) + "\n"
@@ -293,7 +330,7 @@ def get_game(st: MeetingState) -> Game:
                                                      players=st.players, model=st.model))
     if g is None:
         raise HTTPException(404, f"試合 {st.run_id} は /game/start されていない")
-    if st.agent not in g.roles:
+    if st.agent and st.agent not in g.roles:
         raise HTTPException(400, f"{st.agent} はこの試合のプレイヤーではない")
     return g
 
@@ -312,18 +349,21 @@ def system_prompt(g: Game, name: str, st: MeetingState, phase: str) -> str:
                                     g.opts.use_map, rules)
     else:
         text = core.crew_prompt(name, g.opts.crew_style, g.tips_text["crewmate"], g.opts.use_map, rules)
-    return text.replace(core.SPEAK_RULE, core.VOTE_RULE) if phase == "vote" else text
+    if phase == "vote":
+        return text.replace(core.SPEAK_RULE, core.VOTE_RULE)
+    return text + core.FLOOR_RULE if g.opts.floor == "bid" else text
 
 
 def make_model(g: Game, name: str, st: MeetingState, phase: str):
     if FAKE:
-        return FakeBrainModel(owner=name, phase=phase, others=[p for p in (st.alive or g.players) if p != name])
+        return FakeBrainModel(owner=name, phase=phase, others=[p for p in (st.alive or g.players) if p != name],
+                              floor=g.opts.floor == "bid")
     spec = st.model or g.model
     return core.make_real_model(spec.provider, spec.name, spec.effort, base_url=spec.base_url,
                                 temperature=spec.temperature, extra_body=spec.extra_body)
 
 
-def run_turn(g: Game, name: str, st: MeetingState, phase: str) -> dict:
+def run_turn(g: Game, name: str, st: MeetingState, phase: str, head: Optional[str] = None) -> dict:
     """phase="speak" なら発言、"vote" なら票を決める。会議の記録を書き、本人の deepagents を1ターン動かす"""
     with g.agent_locks[name]:
         m = g.meeting_for(st)
@@ -332,6 +372,8 @@ def run_turn(g: Game, name: str, st: MeetingState, phase: str) -> dict:
         g.turns[(name, m.no)] = turn_no
         if phase == "vote":
             prompt = f"会議{m.no}の議論が終わった。投票の時間です。あなた（{name}）の投票先を vote ツールで決めて。"
+        elif head:  # 挙手制の呼びかけ
+            prompt = head
         else:
             prompt = f"会議{m.no}・あなた（{name}）の{turn_no}回目の番です。発言して。"
         if g.opts.notify:
@@ -360,7 +402,8 @@ def run_turn(g: Game, name: str, st: MeetingState, phase: str) -> dict:
                      core.make_update_belief(name, belief_path, check)]
             done = lambda: name in g.book.voted  # noqa: E731
         else:
-            tools = [core.make_speak(name, g.book), core.make_update_belief(name, belief_path, check)]
+            tools = [core.make_speak(name, g.book, alive if g.opts.floor == "bid" else None),
+                     core.make_update_belief(name, belief_path, check)]
             done = lambda: name in g.book.spoken  # noqa: E731
         middleware = []
         if g.opts.end_turn:
@@ -375,6 +418,7 @@ def run_turn(g: Game, name: str, st: MeetingState, phase: str) -> dict:
         result, error, timer = None, None, core.TurnTimer()
         for attempt in range(1, g.opts.retries + 2):
             g.book.spoken.pop(name, None)
+            g.book.nominated.pop(name, None)
             g.book.voted.pop(name, None)
             g.book.acted_at.pop(name, None)
             g.read_cache[name] = dict(cache_snap)
@@ -407,23 +451,29 @@ def run_turn(g: Game, name: str, st: MeetingState, phase: str) -> dict:
                             if isinstance(x, AIMessage) and _text_of(x.content).strip())
         speech = g.book.spoken.pop(name, "") if phase != "vote" else ""
         ballot = g.book.voted.pop(name, None) if phase == "vote" else None
+        nominated = g.book.nominated.pop(name, "") if speech else ""
         if speech:
             with g.lock:
                 m.chat.append((name, cap_speech(speech)))
+                if nominated:
+                    m.noms[(name, _squash(cap_speech(speech)))] = nominated
             g.sync_master()
         with g.lock:
             g.last_seen[(name, m.no)] = len(m.chat)
         elapsed = time.time() - t0
         g.log_turn(name, dict(
             time=time.strftime("%H:%M:%S"), meeting=m.no, turn=turn_no, phase=phase, tick=st.tick, prompt=prompt,
-            steps=[_step(x) for x in msgs[len(prev):]], speech=speech, ballot=ballot, thought=thought,
+            steps=[_step(x) for x in msgs[len(prev):]], speech=speech, nominated=nominated, ballot=ballot, thought=thought,
             elapsed_sec=round(elapsed, 2), calls=timer.calls, error=error,
         ))
         what = (f"票 → {ballot['target']}" if ballot else "票なし") if phase == "vote" else (speech or "（発言なし）")
         print(f"[会議{m.no}] {name}（{g.roles[name]}）{'投票' if phase == 'vote' else f'{turn_no}回目'}："
               f"{what}  ／ {elapsed:.1f} 秒・LLM {len(timer.calls)} 回" + (f"・エラー {error}" if error else ""),
               flush=True)
-        return dict(speech=speech, ballot=ballot, thought=thought, elapsed=elapsed, calls=len(timer.calls), error=error)
+        if nominated:
+            print(f"[会議{m.no}] {name} → {nominated} を指名", flush=True)
+        return dict(speech=speech, ballot=ballot, thought=thought, elapsed=elapsed, calls=len(timer.calls), error=error,
+                    nominated=nominated)
 
 
 def _text_of(content) -> str:
@@ -463,6 +513,8 @@ def game_start(req: StartRequest) -> dict:
 @app.post("/meeting/speak", response_model=SpeakResponse)
 def speak(st: MeetingState) -> SpeakResponse:
     g = get_game(st)
+    if not st.agent:
+        raise HTTPException(400, "agent（話す人の名前）がない")
     r = run_turn(g, st.agent, st, "speak")
     return SpeakResponse(message=r["speech"], thought=r["thought"], elapsed_sec=round(r["elapsed"], 2),
                          calls=r["calls"], error=r["error"])
@@ -471,6 +523,8 @@ def speak(st: MeetingState) -> SpeakResponse:
 @app.post("/meeting/vote", response_model=VoteResponse)
 def vote(st: MeetingState) -> VoteResponse:
     g = get_game(st)
+    if not st.agent:
+        raise HTTPException(400, "agent（投票する人の名前）がない")
     r = run_turn(g, st.agent, st, "vote")
     b = r["ballot"] or {}
     target = b.get("target") or "skip"
@@ -480,6 +534,100 @@ def vote(st: MeetingState) -> VoteResponse:
     return VoteResponse(vote=target, reason=b.get("reason", ""), thought=r["thought"],
                         elapsed_sec=round(r["elapsed"], 2), calls=r["calls"],
                         error=r["error"] or (None if b else "投票しなかった"))
+
+
+class FakeBidModel:
+    """偽物のモデルの話したい度（API なし）。名前とこれまでの発言の数から決まる"""
+
+    def __init__(self, name: str, salt: str):
+        self.name, self.salt = name, salt
+
+    def invoke(self, messages):
+        n = str(getattr(messages[-1], "content", "")).count("\n")
+        r = random.Random(f"{self.salt}:{self.name}:{n}")
+        return AIMessage(content=json.dumps({"want": r.choice([0, 1, 3, 5, 6, 8, 9]), "reason": "偽物"},
+                                            ensure_ascii=False))
+
+
+def bid_model(g: Game, name: str, st: MeetingState):
+    if FAKE:
+        return FakeBidModel(name, f"{g.run_id}:{st.meeting}")
+    spec = st.model or g.model
+    return core.make_real_model(spec.provider, spec.name, spec.effort, base_url=spec.base_url,
+                                temperature=spec.temperature, extra_body=spec.extra_body)
+
+
+@app.post("/meeting/floor", response_model=FloorResponse)
+def floor(st: MeetingState) -> FloorResponse:
+    """挙手制の次の発言。最初の一巡のあとは、全員の話したい度を同時に聞いて話す人を選び、その人を1ターン動かす"""
+    g = get_game(st)
+    rules = g.opts.floor_rules()
+    t0 = time.time()
+    with g.floor_lock:
+        m = g.meeting_for(st)
+        alive = [p for p in (st.alive or [x for x in g.players if x not in st.dead and x not in st.ejected])
+                 if p in g.roles]
+        f = m.floor
+        if not f:  # この会議の最初の呼び出し。最初の一巡の順番を決める（通報者が先、あとは会議ごとに決まった乱数）
+            rest = sorted(p for p in alive if p != st.reporter)
+            random.Random(f"{g.run_id}:{m.no}").shuffle(rest)
+            order = ([st.reporter] if st.reporter in alive else []) + rest
+            f.update(counts={p: 0 for p in alive}, last=None, nominee=None, nominated_by=None, total=0,
+                     queue=order if rules.first_round else [])
+        bids, scores, why = {}, {}, ""
+        speaker = None
+        while f["queue"] and speaker is None:
+            cand = f["queue"].pop(0)
+            if cand in alive:
+                speaker, why = cand, "最初の一巡"
+        if speaker is None:
+            cands = [p for p in alive if f["counts"].get(p, 0) < rules.max_per_player]
+            if f["total"] >= rules.max_total or not cands:
+                return _floor_done(g, m, f"発言の数が上限（{rules.max_total}）に達した" if cands else "全員が発言の上限に達した", t0)
+            with g.lock:
+                lines = [f"{who}：{t}" for who, t in m.chat]
+
+            def ask(p):
+                nb = f["nominated_by"] if p == f["nominee"] else None
+                system, user = core.bid_messages(p, g.roles[p], lines, f["counts"].get(p, 0), nb, g.teammate(p),
+                                                 core.belief_notes(g.agent_dir(p) / "beliefs.jsonl"))
+                return p, core.ask_bid(bid_model(g, p, st), system, user)
+
+            with ThreadPoolExecutor(max_workers=max(1, len(cands))) as ex:
+                got = dict(ex.map(ask, cands))
+            bids = {p: dict(want=w, reason=r, sec=sec) for p, (w, r, sec) in got.items()}
+            speaker, scores = core.choose_speaker({p: got[p][0] for p in cands}, f["counts"], f["last"], f["nominee"],
+                                                  rules, random.Random(f"{g.run_id}:{m.no}:{f['total']}"))
+            rec = dict(time=time.strftime("%H:%M:%S"), meeting=m.no, no=f["total"] + 1, last=f["last"],
+                       nominee=f["nominee"], speaker=speaker, bids=bids, scores=scores,
+                       sec=round(time.time() - t0, 2))
+            with g.lock, open(g.root / "system" / "brain" / "floor.jsonl", "a", encoding="utf-8") as fp:
+                fp.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            print(f"[会議{m.no}] 挙手：" + "、".join(
+                f"{p} {'×' if got[p][0] is None else int(got[p][0])}" + ("（指名）" if p == f["nominee"] else "")
+                for p in cands) + f" → {speaker or '話したい人がいない'}（{rec['sec']} 秒）", flush=True)
+            if speaker is None:
+                return _floor_done(g, m, "話したい人がいなくなった", t0, bids, scores)
+            why = "挙手"
+
+        head = (f"会議{m.no}。最初の一巡で、あなた（{speaker}）の番です。発言して。" if why == "最初の一巡" else
+                f"会議{m.no}。手を挙げた人の中から、あなた（{speaker}）が次に話す人に選ばれた。"
+                + (f"{f['nominated_by']} があなたを指名していた。" if speaker == f["nominee"] else "") + "発言して。")
+        r = run_turn(g, speaker, st.model_copy(update={"agent": speaker}), "speak", head=head)
+        f["counts"][speaker] = f["counts"].get(speaker, 0) + 1
+        f["total"] += 1
+        f["last"] = speaker
+        nom = r.get("nominated") or ""
+        f["nominee"], f["nominated_by"] = (nom or None), (speaker if nom else None)
+    return FloorResponse(speaker=speaker, message=r["speech"], nominated=nom, reason=why, bids=bids, scores=scores,
+                         elapsed_sec=round(time.time() - t0, 2), calls=r["calls"], error=r["error"])
+
+
+def _floor_done(g: Game, m: Meeting, why: str, t0: float, bids: Optional[dict] = None,
+                scores: Optional[dict] = None) -> FloorResponse:
+    print(f"[会議{m.no}] 議論を終える：{why}", flush=True)
+    return FloorResponse(done=True, reason=why, bids=bids or {}, scores=scores or {},
+                         elapsed_sec=round(time.time() - t0, 2))
 
 
 @app.post("/meeting/result")
@@ -506,6 +654,7 @@ class FakeBrainModel(BaseChatModel):
     owner: str = ""
     phase: str = "speak"
     others: list = []
+    floor: bool = False   # 挙手制なら、発言に指名をつける
 
     @property
     def _llm_type(self) -> str:
@@ -525,7 +674,8 @@ class FakeBrainModel(BaseChatModel):
                       ("read_file", {"file_path": "/meetings.md"}),
                       ("write_file", {"file_path": "/history.md", "content": "書き換えてみる"}),
                       ("update_belief", {"target": target, "suspicion": 0.4, "stance": "neutral", "reason": "偽物"}),
-                      ("speak", {"text": f"{self.owner} です。記録を確かめた（偽物のモデルの発言）"})]
+                      ("speak", dict({"text": f"{self.owner} です。記録を確かめた（偽物のモデルの発言）"},
+                                     **({"nominate": target} if self.floor and target != self.owner else {})))]
         if k >= len(script):
             return ChatResult(generations=[ChatGeneration(message=AIMessage(content="おわり"))])
         name, args = script[k]

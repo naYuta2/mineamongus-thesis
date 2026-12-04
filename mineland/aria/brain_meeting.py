@@ -92,6 +92,10 @@ class BrainClient:
     def vote(self, state: dict) -> dict:
         return self._post("/meeting/vote", dict(state, run_id=self.run_id), self.timeout_vote)
 
+    def floor(self, state: dict) -> dict:
+        """挙手制：会議サーバーが全員の話したい度を聞いて話す人を選び、その人の発言を返す（話したい度を聞く分だけ長く待つ）"""
+        return self._post("/meeting/floor", dict(state, run_id=self.run_id, agent=""), self.timeout_speak + 60.0)
+
     def result(self, text: str, meeting: Optional[int] = None) -> dict:
         return self._post("/meeting/result", {"run_id": self.run_id, "meeting": meeting, "text": text}, 10.0)
 
@@ -193,11 +197,13 @@ class BrainMeetingModule:
         if cur != self._last_meeting_count:
             self._speech_count = 0
             self._last_meeting_count = cur
-        if self._speech_count >= MAX_TURNS_PER_MEETING:
+        r = self.bridge.prefetched.pop(self.bot_name, None)  # 挙手制：会議サーバーがもう発言を作ってある
+        if r is None and self._speech_count >= MAX_TURNS_PER_MEETING:
             return None
         st = self.bridge.state_for(self.bot_name, state_builder, model=self.model)
         try:
-            r = self.bridge.client.speak(st)
+            if r is None:
+                r = self.bridge.client.speak(st)
         except Exception as e:  # noqa: BLE001  つながらない・時間切れ → このターンだけ Aria の元のモジュール
             _log(f"{self.bot_name}: 会議サーバーに聞けなかったので、Aria の会議モジュールで発言する（{type(e).__name__}: {e}）")
             self.bridge.fallbacks += 1
@@ -292,6 +298,7 @@ class BrainBridge:
         self.client = client
         self.adapter = adapter
         self.players = list(players or [])  # 会議の記録に残すのは、この名前の発言だけ
+        self.prefetched: dict[str, dict] = {}  # 挙手制：会議サーバーが選んだ話し手 → その発言（BrainMeetingModule が使う）
         self.ejected: dict[str, str] = {}   # 追放された人 → 役職
         self.fallbacks = 0
 
@@ -314,6 +321,30 @@ class BrainBridge:
         if model:
             st["model"] = model
         return st
+
+    def floor_next(self, state_builder: Any, requester: str) -> Optional[dict]:
+        """挙手制の次の発言を会議サーバーに聞く。{"done", "speaker", "message", "nominated", ...}。
+        聞けなかったら None（試合側は、この会議を今までの順番どおりの形に戻す）"""
+        st = self.state_for(requester, state_builder)
+        try:
+            r = self.client.floor(st)
+        except Exception as e:  # noqa: BLE001
+            _log(f"挙手制の次の発言を会議サーバーに聞けなかった（{type(e).__name__}: {e}）。この会議は順番どおりに話す")
+            self.fallbacks += 1
+            return None
+        if r.get("done"):
+            _log(f"挙手制：議論を終える（{r.get('reason')}）")
+            return r
+        if r.get("speaker") not in self.players:
+            _log(f"挙手制：会議サーバーが知らない話し手を返した（{r.get('speaker')}）。この会議は順番どおりに話す")
+            return None
+        self.prefetched[r["speaker"]] = r
+        bids = r.get("bids") or {}
+        if bids:
+            _log("挙手：" + "、".join(f"{n} {b.get('want')}" for n, b in bids.items()) + f" → {r['speaker']}")
+        if r.get("nominated"):
+            _log(f"{r['speaker']} → {r['nominated']} を指名")
+        return r
 
     def on_vote(self, v: dict) -> None:
         """RecordingEnv から投票の結果を受け取り、会議サーバーの会議の記録に書き足す"""

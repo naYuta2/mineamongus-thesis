@@ -103,6 +103,7 @@ from core import (
     FLOOR_RULE, VOTE_ANYTIME_RULE, VOTE_RULE, FloorRules, TurnBook, TurnTimer, ask_bid, bid_messages, build_agent,
     choose_speaker, load_tips_file, make_real_model, render_tips, tips_path,
 )
+from core import belief_notes as core_belief_notes
 from core import crew_prompt as core_crew_prompt
 from core import game_state_text as core_game_state_text
 from core import imposter_prompt as core_imposter_prompt
@@ -1256,20 +1257,8 @@ class _FakeBidModel:
                                             ensure_ascii=False))
 
 
-def _belief_notes(name: str, limit: int = 6) -> str:
-    """本人の beliefs.jsonl の、相手ごとの最新の評価（発言したい度を聞くときに添える）"""
-    p = ROOT / "agents" / name / "beliefs.jsonl"
-    if not p.exists():
-        return ""
-    latest: dict[str, dict] = {}
-    for line in p.read_text(encoding="utf-8").splitlines():
-        try:
-            r = json.loads(line)
-            latest[r["target"]] = r
-        except (json.JSONDecodeError, KeyError):
-            pass
-    return "\n".join(f"・{t}：疑い {r.get('suspicion')}（{r.get('stance')}）{str(r.get('reason', ''))[:40]}"
-                     for t, r in list(latest.items())[-limit:])
+def _belief_notes(name: str) -> str:
+    return core_belief_notes(ROOT / "agents" / name / "beliefs.jsonl")
 
 
 def _chat_lines() -> list[str]:

@@ -165,6 +165,14 @@ def parse_arguments():
                         help="会議サーバーのインポスターのプロンプト（tips なら嘘のつき方を足す）")
     parser.add_argument("--max-meeting-speaks", type=int, default=3,
                         help="Per-agent speak turns in meeting (default 3 for 7 players)")
+    parser.add_argument("--floor", choices=["order", "bid"], default="order",
+                        help="会議の発言の決め方（--meeting brain のとき）。order：決まった順番（公式）、"
+                             "bid：挙手制（会議サーバーが全員の話したい度と指名で次の人を選ぶ）")
+    parser.add_argument("--floor-max-total", type=int, default=16, help="挙手制：1回の会議の発言の数の上限")
+    parser.add_argument("--floor-max-per-player", type=int, default=4, help="挙手制：1人が話せる回数の上限")
+    parser.add_argument("--floor-quiet", type=float, default=2.0, help="挙手制：一番高い点数がこれ以下なら議論を終える")
+    parser.add_argument("--no-floor-first-round", dest="floor_first_round", action="store_false",
+                        help="挙手制：最初に全員が一言ずつ話す一巡を入れない")
     parser.add_argument("--verbose", action="store_true", default=False)
     parser.add_argument("--instance-id", type=int, default=0,
                         help="Isolate concurrent games in one container: offsets ports "
@@ -498,8 +506,13 @@ if args.meeting == "brain" and not args.wander:
     brain_bridge = install_brain(
         agents[:active_agents], url=args.brain_url,
         run_id=os.path.basename(os.path.normpath(log_base_dir)), history_root=history_dir, recording_env=mland,
-        options={"crew_style": args.brain_crew_style, "imposter_style": args.brain_imposter_style},
+        options={"crew_style": args.brain_crew_style, "imposter_style": args.brain_imposter_style,
+                 "floor": args.floor, "floor_max_total": args.floor_max_total,
+                 "floor_max_per_player": args.floor_max_per_player, "floor_quiet": args.floor_quiet,
+                 "floor_first_round": args.floor_first_round},
     )
+if args.floor == "bid" and brain_bridge is None:
+    print("[Floor] 挙手制は --meeting brain で会議サーバーにつながったときだけ使える。この試合は決まった順番で話す")
 
 print("agents_count:", agents_count)
 print("agents_name:", agents_name)
@@ -534,6 +547,7 @@ agent_alive = {name: True for name in agents_name[:active_agents]}
 meeting_speaker_idx = 0
 MAX_MEETING_SPEAKS = args.max_meeting_speaks
 meeting_speak_counts = {name: 0 for name in agents_name[:active_agents]}
+floor_failed = False  # 挙手制で会議サーバーに聞けなかった会議は、決まった順番に戻す
 prev_phase = 0
 # Voting state: armed when all have spoken (timer set to 750), tally injected
 # once every alive agent's vote_module._has_voted is True. Reset on next
@@ -908,20 +922,41 @@ try:
             )
 
             if not args.parallel and _is_meeting_talk(obs) and not all_spoke_done:
-                attempts = 0
-                while attempts < active_agents:
-                    name_candidate = agents_name[meeting_speaker_idx % active_agents]
-                    alive = agent_alive.get(name_candidate, True)
-                    has_turns = meeting_speak_counts.get(name_candidate, 0) < MAX_MEETING_SPEAKS
-                    if alive and has_turns:
-                        break
-                    meeting_speaker_idx += 1
-                    attempts += 1
+                # 挙手制（--floor bid）：次に話す人を会議サーバーに聞く。議論が終わったら全員の発言の数を上限にして投票へ
+                floor_pick = None
+                if args.floor == "bid" and brain_bridge is not None and not floor_failed:
+                    _req = next((i for i in range(active_agents) if agent_alive.get(agents_name[i], True)), 0)
+                    _fr = brain_bridge.floor_next(agents[_req].state_builder, agents_name[_req])
+                    if _fr is None:
+                        floor_failed = True
+                    elif _fr.get("done"):
+                        for _n in meeting_speak_counts:
+                            meeting_speak_counts[_n] = MAX_MEETING_SPEAKS
+                        floor_pick = -1
+                    else:
+                        floor_pick = agents_name.index(_fr["speaker"])
 
-                idx = meeting_speaker_idx % active_agents
-                agent_name = agents_name[idx]
-                meeting_speak_counts[agent_name] += 1
-                print(f"[Meeting] step {step_i}, speaker={agent_name} (count={meeting_speak_counts[agent_name]}/{MAX_MEETING_SPEAKS})")
+                if floor_pick is None:
+                    attempts = 0
+                    while attempts < active_agents:
+                        name_candidate = agents_name[meeting_speaker_idx % active_agents]
+                        alive = agent_alive.get(name_candidate, True)
+                        has_turns = meeting_speak_counts.get(name_candidate, 0) < MAX_MEETING_SPEAKS
+                        if alive and has_turns:
+                            break
+                        meeting_speaker_idx += 1
+                        attempts += 1
+                    idx = meeting_speaker_idx % active_agents
+                    agent_name = agents_name[idx]
+                    meeting_speak_counts[agent_name] += 1
+                    print(f"[Meeting] step {step_i}, speaker={agent_name} (count={meeting_speak_counts[agent_name]}/{MAX_MEETING_SPEAKS})")
+                elif floor_pick >= 0:
+                    idx = floor_pick
+                    meeting_speaker_idx = idx
+                    agent_name = agents_name[idx]
+                    print(f"[Meeting] step {step_i}, speaker={agent_name}（挙手制）")
+                else:
+                    idx = None  # 挙手制で議論が終わった。誰も話さず、下で投票に進む
 
                 # Drain pending events into every non-speaker's state_builder
                 # before this step (mineflayer clears its event buffer on the
@@ -930,7 +965,7 @@ try:
                 # whichever agent happens to be speaking that step — others
                 # would never fire meeting_start.
                 for _i in range(active_agents):
-                    if _i == meeting_speaker_idx % active_agents:
+                    if idx is not None and _i == idx:
                         continue
                     _ag = agents[_i]
                     _sb = getattr(_ag, "state_builder", None)
@@ -943,12 +978,14 @@ try:
                         if args.verbose:
                             print(f"[Meeting] state_builder drain failed for {agents_name[_i]}: {_e}")
 
-                result = run_agent_reasoning(idx, step_i, obs, code_info, done, task_info)
-                action = result["action"] if result else None
-
                 actions = mineland.Action.no_op(agents_count)
-                if action is not None:
-                    actions[idx] = action
+                if idx is not None:
+                    result = run_agent_reasoning(idx, step_i, obs, code_info, done, task_info)
+                    action = result["action"] if result else None
+                    if action is not None:
+                        actions[idx] = action
+                    if brain_bridge is not None and brain_bridge.prefetched.pop(agent_name, None) is not None:
+                        print(f"[Floor] {agent_name} は会議サーバーの発言を使わなかった（会議の記録には残っている）")
                 obs, code_info, event, done, task_info = mland.step(actions)
 
                 all_spoke_now = all(
@@ -1094,6 +1131,7 @@ try:
 
                 meeting_speaker_idx = 0
                 meeting_speak_counts = {name: 0 for name in agents_name[:active_agents]}
+                floor_failed = False
                 vote_phase_armed = False
                 vote_result_injected = False
                 for agent in agents:

@@ -166,3 +166,65 @@ def test_long_speech_is_recorded_once_after_it_reaches_the_chat(game):
 def test_extremely_long_speech_is_cut():
     assert meeting_server.cap_speech("あ" * 300) == "あ" * 300
     assert len(meeting_server.cap_speech("あ" * 1000)) == meeting_server.SPEECH_HARD_MAX
+
+
+# ── 挙手制（/meeting/floor） ─────────────────────────────────
+@pytest.fixture
+def floor_game(game):
+    client, root = game
+    r = client.post("/game/start", json={
+        "run_id": "t1", "history_root": str(root),
+        "players": [{"name": n, "role": r} for n, r in PLAYERS],
+        "options": {"floor": "bid", "floor_max_total": 8, "floor_max_per_player": 3},
+    })
+    assert r.status_code == 200
+    return client, root
+
+
+def test_floor_first_round_then_bids_until_done(floor_game):
+    client, root = floor_game
+    alive = ["James", "Steve", "Jason", "Olivia"]
+    chat, speakers, rounds = [], [], []
+    for _ in range(20):
+        r = client.post("/meeting/floor", json=state("", chat=chat, alive=alive)).json()
+        if r["done"]:
+            break
+        speakers.append(r["speaker"])
+        rounds.append(r["reason"])
+        chat.append((r["speaker"], r["message"]))  # 試合側がチャットに流したつもり
+    assert r["done"] and r["reason"]
+    # 最初の一巡：通報者（Steve）が先、全員が1回ずつ
+    assert speakers[0] == "Steve" and sorted(speakers[:4]) == sorted(alive) and rounds[:4] == ["最初の一巡"] * 4
+    assert len(speakers) <= 8 and all(speakers.count(p) <= 3 for p in alive)
+    # 挙手の記録と、会議の記録の指名
+    floor = [json.loads(x) for x in (root / "system" / "brain" / "floor.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert floor and set(floor[0]["bids"]) <= set(alive)
+    md = (root / "system" / "brain" / "meetings_master.md").read_text(encoding="utf-8")
+    assert "を指名した" in md
+    t = turns(root, "Steve")[0]
+    assert "最初の一巡" in t["prompt"] and t["nominated"]
+
+
+def test_floor_bid_turn_prompt_says_chosen_and_nominated(floor_game):
+    client, root = floor_game
+    alive = ["James", "Steve", "Jason", "Olivia"]
+    chat, last_nom = [], None
+    for _ in range(4):  # 最初の一巡
+        r = client.post("/meeting/floor", json=state("", chat=chat, alive=alive)).json()
+        chat.append((r["speaker"], r["message"]))
+        last_nom = r["nominated"]
+    r = client.post("/meeting/floor", json=state("", chat=chat, alive=alive)).json()
+    if r["done"]:
+        return  # 偽物の挙手で、話したい人がいなかった
+    assert r["reason"] == "挙手" and set(r["bids"]) == set(alive)
+    assert r["scores"][last_nom] == r["bids"][last_nom]["want"] + 3.0 - (3.0 if last_nom == chat[-1][0] else 0)
+    prompt = turns(root, r["speaker"])[-1]["prompt"]
+    assert "次に話す人に選ばれた" in prompt
+    assert ("を指名していた" in prompt) == (r["speaker"] == last_nom)
+
+
+def test_order_mode_speak_has_no_nominate(game):
+    client, root = game
+    client.post("/meeting/speak", json=state("Steve"))
+    md = (root / "system" / "brain" / "meetings_master.md").read_text(encoding="utf-8")
+    assert "を指名した" not in md
