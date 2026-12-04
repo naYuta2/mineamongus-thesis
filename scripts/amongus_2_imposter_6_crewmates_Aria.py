@@ -168,6 +168,10 @@ def parse_arguments():
                         help="--human-view のとき、キルの直前にこの距離以内で見通しの通る人がいればキルしない")
     parser.add_argument("--no-llm-timing", dest="llm_timing", action="store_false", default=True,
                         help="LLM の呼び出しの回数と時間を history/system/llm_calls.jsonl に残さない")
+    parser.add_argument("--no-trust", dest="trust", action="store_false", default=True,
+                        help="探索中の信頼度（0〜100）を記録しない。mineland/aria/trust.py を参照")
+    parser.add_argument("--trust-interval", type=int, default=600,
+                        help="探索中、同じ人の信頼度を見直すのはこの tick に1回まで")
     parser.add_argument("--wander", action="store_true",
                         help="LLM を使わず、全員を WanderAgent（歩き回るだけ）にする")
     parser.add_argument("--meeting", choices=["aria", "brain"], default="aria",
@@ -532,6 +536,27 @@ if args.human_view and not args.wander:
         recent_ticks=args.human_recent_ticks, witness_range=args.witness_range))
     print(f"[HumanView] 見えている人と死体だけを使う（狙うのは {args.human_recent_ticks} tick 以内に見た人、"
           f"目撃者の確認 {args.witness_range:.0f} ブロック）")
+
+# ── 探索中の信頼度：mineland/aria/trust.py（会議中の信頼度は会議サーバーが書く） ──
+trust_tracker = None
+if args.trust and not args.wander:
+    from mineland.aria.trust import TrustTracker
+    from mineland.aria.llm import create_chat_openai
+
+    def _trust_llm(name):
+        cfg = agents[agents_name.index(name)].config
+        return create_chat_openai(model_name=cfg.llm_model, max_tokens=400, temperature=0.2,
+                                  response_format={"type": "json_object"}, api_base=getattr(cfg, "api_base", None))
+
+    def _known_dead(name):
+        sb = getattr(agents[agents_name.index(name)], "state_builder", None)
+        return set(getattr(sb, "_dead_players", ()) or ())
+
+    trust_tracker = TrustTracker(history_dir, agents_name[:active_agents], {c["name"]: c["role"] for c in CHARACTERS},
+                                 _trust_llm, known_dead=_known_dead,
+                                 is_alive=lambda n: agent_alive.get(n, True), interval_ticks=args.trust_interval)
+    print(f"[Trust] 探索中の信頼度を記録する（同じ人は {args.trust_interval} tick に1回まで、"
+          f"agents/<名前>/trust.md）")
 
 # ── 会議サーバー：会議・投票を deepagents のエージェントに任せる（--meeting brain のとき） ──
 brain_bridge = None
@@ -974,6 +999,14 @@ try:
                 break
 
         # --realtime：探索が終わった（会議が始まった）ら、裏で考え中の人を待ち、その行動は使わない
+        if trust_tracker is not None and step_i > 0:
+            _exploring = _all_exploring(obs)
+            if step_i == 1:
+                trust_tracker.start(_obs_tick(obs[0]))
+            if not _exploring and trust_tracker._pending:
+                trust_tracker.drain()   # 会議の前に、探索中の信頼度を書き終えておく
+            trust_tracker.poll(_obs_tick(obs[0]), _exploring)
+
         if args.realtime and step_i > 0 and async_stepper.pending and not _all_exploring(obs):
             _dropped = async_stepper.drain()
             print(f"[Realtime] 探索が終わったので、考え中だった {', '.join(agents_name[i] for i in _dropped)} の行動を捨てた")
@@ -1289,6 +1322,12 @@ except BaseException:
     traceback.print_exc()
     raise
 finally:
+    if trust_tracker is not None:
+        try:
+            print(f"[Trust] 探索中に信頼度を見直した回数: {trust_tracker.summary()}")
+            trust_tracker.close()
+        except Exception:
+            pass
     if async_stepper is not None:
         try:
             print(f"[Async] 考えた回数: {async_stepper.summary(agents_name[:active_agents])}"

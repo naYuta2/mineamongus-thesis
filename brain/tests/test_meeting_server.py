@@ -71,8 +71,14 @@ def test_speak_reads_own_folder_and_cannot_rewrite_history(game):
     # 会議の記録はサーバーが書く
     assert (d / "meetings.md").read_text(encoding="utf-8").startswith(
         "# 会議1（tick 5000 開始。Steve が Electrical で Noah の死体を通報）")
-    # 評価は update_belief で書かれる
-    assert json.loads((d / "beliefs.jsonl").read_text(encoding="utf-8"))["target"] == "James"
+    # 信頼度：会議の始め（全員）と、speak のとき（信頼度のない speak はエラーになり、出し直す）
+    recs = [json.loads(x) for x in (d / "trust.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [r["when"] for r in recs] == ["meeting_start", "speak"]
+    assert recs[1]["meeting"] == 1 and recs[1]["trust"]["James"] == 30 and recs[1]["reasons"]["James"] == "偽物の理由"
+    assert "Steve" not in recs[1]["trust"] and set(recs[1]["trust"]) == set(recs[0]["trust"])
+    assert "| James | 30 |" in (d / "trust.md").read_text(encoding="utf-8")
+    bad = [s for s in turns(root, "Steve")[0]["steps"] if s.get("tool") == "speak"][0]
+    assert bad["result"].startswith("エラー：") and "信頼度がない" in bad["result"]
     # 各ターンの中身はエージェントに見えない場所に残る
     t = turns(root, "Steve")[0]
     write_try = [s for s in t["steps"] if s.get("tool") == "write_file"][0]
@@ -114,6 +120,11 @@ def test_votes_at_the_same_time(game):
         res = list(ex.map(lambda n: client.post("/meeting/vote", json=state(n)).json(), voters))
     assert [r["vote"] for r in res] == ["skip"] * 4
     assert all(r["error"] is None for r in res)
+    # 会議の始めの信頼度は、同時に来ても1回だけ。投票のときの信頼度も残る
+    whens = [json.loads(x)["when"] for x in (root / "agents" / "James" / "trust.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert whens == ["meeting_start", "vote"]
+    james = [json.loads(x) for x in (root / "agents" / "James" / "trust.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert all(r["trust"]["Olivia"] == 100 for r in james)   # インポスターの相方は 100 のまま
 
 
 def test_result_and_second_meeting(game):

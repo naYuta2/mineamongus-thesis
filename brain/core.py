@@ -31,6 +31,24 @@ from langchain_core.tools import StructuredTool, tool
 from pydantic import BaseModel, Field, create_model
 
 
+def _load_trust_store():
+    """信頼度の記録の形（mineland/aria/trust_store.py）を、mineland のパッケージを読み込まずに読み込む。
+    会議サーバーは deepagents の環境で動き、mineland の依存（MineLand 本体）がないことがあるため"""
+    import importlib.util
+    import sys as _sys
+    if "aria_trust_store" in _sys.modules:
+        return _sys.modules["aria_trust_store"]
+    path = Path(__file__).resolve().parent.parent / "mineland" / "aria" / "trust_store.py"
+    spec = importlib.util.spec_from_file_location("aria_trust_store", path)
+    mod = importlib.util.module_from_spec(spec)
+    _sys.modules["aria_trust_store"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+trust_store = _load_trust_store()
+
+
 # ──────────────────────────────────────────────
 # ルールの文
 # ──────────────────────────────────────────────
@@ -161,8 +179,12 @@ def save_tips(tips_dir: Path, role: str, new_tips: list[str], changes: str, run_
 # ──────────────────────────────────────────────
 # プロンプト
 # ──────────────────────────────────────────────
+TRUST_NOTE = ("/trust.md はあなたの各プレイヤーへの信頼度（0〜100）の記録。speak と vote には、生きているほかの全員への"
+              "今の信頼度（trust）を必ず付ける。前の値から変えた相手には、変えた理由（reasons）を短く書く。")
+
+
 def crew_prompt(name: str, style: str = "minimal", tips_text: str = "", use_map: bool = False,
-                rules_text: str = "") -> str:
+                rules_text: str = "", trust: bool = False) -> str:
     head = (
         f"あなたは Among Us のクルー {name}。8人中2人がインポスターだが、誰かは知らない。"
         "/history.md はあなた自身の行動と目撃の記録、/meetings.md はこれまでの会議の発言記録（前の会議があればその記録と投票の結果も入っている）、"
@@ -170,6 +192,13 @@ def crew_prompt(name: str, style: str = "minimal", tips_text: str = "", use_map:
         + (MAP_NOTE if use_map else "")
         + "会議で発言する前に、自分の記録をツールで確かめ、"
     )
+    if trust:
+        head += TRUST_NOTE
+        if style == "tips":
+            return (head + rules_text + "記録と発言をもとに、誰をどれくらい信頼できるかを見直してから、"
+                    "日本語で短く発言する。" + tips_text + SPEAK_RULE)
+        return (head + rules_text + "他のプレイヤーの発言とあなたの記録をもとに信頼度を見直してから、"
+                "日本語で短く発言する。" + SPEAK_RULE)
     if style == "tips":
         return (head + rules_text + "記録と発言をもとに、誰がどれくらい怪しいかを update_belief で更新してから、"
                 "日本語で短く発言する。" + tips_text + SPEAK_RULE)
@@ -178,7 +207,7 @@ def crew_prompt(name: str, style: str = "minimal", tips_text: str = "", use_map:
 
 
 def imposter_prompt(name: str, mate: str, style: str = "minimal", tips_text: str = "", use_map: bool = False,
-                    rules_text: str = "") -> str:
+                    rules_text: str = "", trust: bool = False) -> str:
     text = (
         f"あなたは Among Us のインポスター {name}。相方のインポスターは {mate}。"
         "/history.md はあなたの本当の行動の記録で、他のプレイヤーは読めない。"
@@ -191,7 +220,9 @@ def imposter_prompt(name: str, mate: str, style: str = "minimal", tips_text: str
     text += (
         f"会議では、あなたと {mate} がインポスターだとばれないように、日本語で短く発言する。"
         "前に自分が言ったことと矛盾しないように気をつける。"
-        "必要なら update_belief で他のプレイヤーへの評価をメモしてよい。"
+        + (TRUST_NOTE + f"あなたにとっての信頼度は、その人が自分たちにとって安全か（自分たちを疑っていなさそうか、"
+           f"怪しい行動を見ていないか）を表す。{mate} は 100 のままにする。" if trust else
+           "必要なら update_belief で他のプレイヤーへの評価をメモしてよい。")
     )
     if style == "tips":
         text += tips_text
@@ -201,7 +232,8 @@ def imposter_prompt(name: str, mate: str, style: str = "minimal", tips_text: str
 
 # 事実の記録（行動履歴・会議記録・評価の記録）は本人が書き換えられないようにする
 FACT_FILES_DENY = [FilesystemPermission(operations=["write"],
-                                        paths=["/history.md", "/meetings.md", "/beliefs.jsonl"], mode="deny")]
+                                        paths=["/history.md", "/meetings.md", "/beliefs.jsonl",
+                                               "/trust.jsonl", "/trust.md"], mode="deny")]
 
 
 # ──────────────────────────────────────────────
@@ -220,8 +252,41 @@ class TurnBook:
     closed: bool = False                          # 全員の票がそろって会議が終わったか
 
 
-def make_speak(owner: str, book: TurnBook, nominees: Optional[list[str]] = None):
-    """nominees を渡すと挙手制：speak に「次に話してほしい人」（nominate）を足す。nominees はその候補（生存者）"""
+@dataclass
+class TrustCtx:
+    """会議のツール（speak・vote）で信頼度を受け取り、記録する。root は記録の一番上（agents/ と system/ がある）"""
+    root: Path
+    owner: str
+    targets: list
+    meeting: Optional[int] = None
+    tick: Optional[int] = None
+    mate: str = ""
+
+    def prev(self) -> dict:
+        cur = trust_store.latest(Path(self.root) / "agents" / self.owner)
+        return {t: v for t, v in cur.items() if t in self.targets}
+
+    def check(self, trust: Any, reasons: Any):
+        if self.mate and isinstance(trust, dict) and self.mate in self.targets:
+            trust = dict(trust)
+            trust[self.mate] = 100   # インポスターの相方は 100 のまま
+        return trust_store.validate(trust, reasons, self.targets, self.prev(), strict=True)
+
+    def save(self, when: str, values: dict, why: dict) -> None:
+        trust_store.record(Path(self.root), self.owner, self.tick, when, values, why, meeting=self.meeting)
+
+
+_TRUST_DESC = ("生きているほかの全員への今の信頼度。名前 → 0〜100 の整数（0：まったく信頼しない、50：分からない、"
+               "100：完全に信頼する）。全員分を必ず入れる")
+_REASONS_DESC = "前の値から信頼度を変えた相手 → 変えた理由（短く）。変えていない相手は書かなくてよい"
+
+
+def make_speak(owner: str, book: TurnBook, nominees: Optional[list[str]] = None, trust: Optional[TrustCtx] = None):
+    """nominees を渡すと挙手制：speak に「次に話してほしい人」（nominate）を足す。nominees はその候補（生存者）。
+    trust を渡すと、speak に信頼度（trust・reasons）を足し、発言と一緒に記録する"""
+    if trust is not None:
+        return _make_speak_trust(owner, book, nominees, trust)
+
     def _speak(text: str, nominate: str = "") -> str:
         if book.closed:
             return "エラー：全員が投票したので、会議はもう終わった。発言は届かない。これ以上ツールを使わずに終えて。"
@@ -259,6 +324,46 @@ def make_speak(owner: str, book: TurnBook, nominees: Optional[list[str]] = None)
     return speak
 
 
+def _make_speak_trust(owner: str, book: TurnBook, nominees: Optional[list[str]], ctx: TrustCtx):
+    fields = {"text": (str, Field(description="他のプレイヤー全員に聞こえる発言。考えや方針は書かない")),
+              "trust": (dict[str, int], Field(description=_TRUST_DESC)),
+              "reasons": (dict[str, str], Field(default_factory=dict, description=_REASONS_DESC))}
+    if nominees is not None:
+        fields["nominate"] = (str, Field(default="", description="次に話してほしい人の名前（任意）。指名された人は次に選ばれやすくなる"))
+    SpeakArgs = create_model("SpeakArgs", **fields)
+
+    @tool(args_schema=SpeakArgs)
+    def speak(text: str, trust: dict, reasons: Optional[dict] = None, nominate: str = "") -> str:
+        """会議で発言する。text だけが、そのまま他のプレイヤー全員に聞こえる。1ターンに1回だけ使える。
+        trust に、生きているほかの全員への今の信頼度（0〜100）を必ず付ける。変えた相手には reasons に理由を書く。"""
+        if book.closed:
+            return "エラー：全員が投票したので、会議はもう終わった。発言は届かない。これ以上ツールを使わずに終えて。"
+        if owner in book.spoken:
+            return "エラー：このターンはもう発言した。"
+        if not text.strip():
+            return "エラー：発言が空。"
+        nominate = (nominate or "").strip()
+        if nominate and nominees is not None:
+            if nominate == owner:
+                return "エラー：自分は指名できない。指名しないなら nominate を空にして。"
+            if nominate not in nominees:
+                return f"エラー：{nominate} は指名できない。候補: {', '.join(n for n in nominees if n != owner)}（指名しないなら空）"
+        values, why, err = ctx.check(trust, reasons)
+        if err:
+            return err + "（発言はまだ届いていない。直して speak し直して）"
+        book.spoken[owner] = text.strip()
+        book.acted_at[owner] = time.time()
+        ctx.save("speak", values, why)
+        if nominate and nominees is not None:
+            book.nominated[owner] = nominate
+            return f"発言し、{nominate} を指名した（信頼度も記録した）。このターンはこれで終わり。"
+        return "発言した（信頼度も記録した）。このターンはこれで終わり。"
+
+    speak.handle_validation_error = (lambda e: "エラー：形が正しくない。text は文字列、trust は「名前: 0〜100 の整数」の"
+                                     f"辞書（{', '.join(ctx.targets)} の全員分）、reasons は「名前: 理由」の辞書。")
+    return speak
+
+
 def make_update_belief(owner: str, path: Path, check: Callable[[str], Optional[str]]):
     """check(target) は、評価できない相手ならエラーの文を、できるなら None を返す（自分自身は先に弾く）"""
 
@@ -285,23 +390,36 @@ def make_update_belief(owner: str, path: Path, check: Callable[[str], Optional[s
 
 
 def make_vote(owner: str, candidates: list[str], book: TurnBook, reason_first: bool = False,
-              in_discussion: bool = False, all_voted: Callable[[], bool] = lambda: False):
+              in_discussion: bool = False, all_voted: Callable[[], bool] = lambda: False,
+              trust: Optional[TrustCtx] = None):
     """candidates: 投票できる名前（生存者。本人も含むので、本家と同じく自分にも投票できる）。skip はここで足す"""
+    trust_ctx = trust
     Target = Literal[tuple(candidates + ["skip"])]  # 実行時に列挙型を作る（一覧にない名前はスキーマの時点で弾かれる）
     target_f = (Target, Field(description="投票先。生存者の名前か skip"))
     reason_f = (str, Field(max_length=200, description="投票の理由（1〜2文）。他のプレイヤーには公開されない"))
     # 引数の順番 = スキーマの順番。reason を先にすると「考えてから決める」、後だと「決めてから理由を書く」になる
     fields = {"reason": reason_f, "target": target_f} if reason_first else {"target": target_f, "reason": reason_f}
+    if trust is not None:
+        fields["trust"] = (dict[str, int], Field(description=_TRUST_DESC))
+        fields["reasons"] = (dict[str, str], Field(default_factory=dict, description=_REASONS_DESC))
     VoteArgs = create_model("VoteArgs", **fields)
 
     @tool(args_schema=VoteArgs)
-    def vote(target: str, reason: str) -> str:
-        """追放したいプレイヤーに投票する。1回だけ使える。誰に入れたかは集計のあとで公開され、理由は公開されない。"""
+    def vote(target: str, reason: str, trust: Optional[dict] = None, reasons: Optional[dict] = None) -> str:
+        """追放したいプレイヤーに投票する。1回だけ使える。誰に入れたかは集計のあとで公開され、理由は公開されない。
+        信頼度を求められているときは、trust に生きているほかの全員への今の信頼度（0〜100）を付ける。"""
         done = book.ballots.get(owner) or book.voted.get(owner)
         if done:
             return f"エラー：もう {done['target']} に投票した。投票は1回だけで、変えられない。"
+        values = why = None
+        if trust_ctx is not None:
+            values, why, err = trust_ctx.check(trust, reasons)
+            if err:
+                return err + "（票はまだ入っていない。直して vote し直して）"
         book.voted[owner] = dict(target=target, reason=" ".join(str(reason).split()), self_vote=(target == owner))
         book.acted_at[owner] = time.time()
+        if trust_ctx is not None:
+            trust_ctx.save("vote", values, why)
         if in_discussion and all_voted():  # 最後の1票。このターンの発言で会議を終える（呼び出し側が閉じる）
             if owner in book.spoken:
                 return f"{target} に投票した。これで全員が投票したので、会議はここで終わり。これ以上ツールを使わずに終えて。"
@@ -314,7 +432,9 @@ def make_vote(owner: str, candidates: list[str], book: TurnBook, reason_first: b
     def on_invalid(e: Exception) -> str:
         # 一覧にない名前・理由が長すぎるなど。エラー文をモデルに返して、選び直させる
         book.invalid.setdefault(owner, []).append(dict(voter=owner, error=str(e)[:200]))
-        return f"エラー：投票先は次のどれか: {', '.join(candidates + ['skip'])}。理由は200字以内。"
+        extra = (f"trust は「名前: 0〜100 の整数」の辞書（{', '.join(trust_ctx.targets)} の全員分）。"
+                 if trust_ctx is not None else "")
+        return f"エラー：投票先は次のどれか: {', '.join(candidates + ['skip'])}。理由は200字以内。" + extra
 
     vote.handle_validation_error = on_invalid
     return vote
@@ -438,6 +558,50 @@ def bid_messages(name: str, role: str, chat_lines: list[str], spoke: int, nomina
     if notes:
         user += "\n\nあなたのここまでの評価のメモ：\n" + notes
     return system, user
+
+
+def trust_notes(agent_dir: Path) -> str:
+    """trust.jsonl の今の信頼度（話したい度を聞くときに添える）"""
+    recs = trust_store.load_records(Path(agent_dir) / trust_store.TRUST_JSONL)
+    if not recs:
+        return ""
+    why: dict = {}
+    for r in recs:
+        why.update(r.get("reasons") or {})
+    cur = recs[-1].get("trust") or {}
+    return "\n".join(f"・{t}：信頼度 {v}" + (f"（{str(why[t])[:40]}）" if why.get(t) else "")
+                     for t, v in sorted(cur.items(), key=lambda kv: kv[1]))
+
+
+def trust_start_messages(name: str, role: str, mate: str, history_md: str, prev: dict, targets: list,
+                         situation: str) -> tuple[str, str]:
+    """会議の始めに信頼度を見直させる (system, user)。ツールなしの短い呼び出し"""
+    if role == "imposter":
+        who = (f"Among Us のインポスター {name}（相方は {mate}）。ここでの信頼度は、その人が自分たちにとって安全か"
+               f"（自分たちを疑っていなさそうか、怪しい行動を見ていないか）を表す。{mate} は 100 のままにする")
+    else:
+        who = f"Among Us のクルー {name}。ここでの信頼度は、その人がクルー（味方）だとどれくらい信じられるかを表す"
+    system = (f"あなたは {who}。会議が始まったので、自分の記録をもとに、ほかのプレイヤーそれぞれへの信頼度を見直す。"
+              + trust_store.TRUST_RULE +
+              ' JSON だけを返す：{"trust": {"名前": 整数, ...}, "reasons": {"名前": "理由", ...}}')
+    lines = [x for x in history_md.splitlines() if x.startswith("|")]
+    tail = "\n".join(lines[:2] + lines[2:][-40:]) if lines else "（記録はまだない）"
+    user = (f"{situation}\nこれまでの信頼度: {json.dumps(prev, ensure_ascii=False)}\n"
+            f"あなたの行動と目撃の記録（新しいもの）:\n{tail}\n"
+            f"信頼度を出す相手: {', '.join(targets)}")
+    return system, user
+
+
+def ask_trust(model: Any, system: str, user: str) -> tuple[Optional[dict], Optional[dict], float]:
+    """(trust, reasons, 秒)。読めなければ trust は None"""
+    t0 = time.time()
+    try:
+        from langchain_core.messages import HumanMessage, SystemMessage
+        reply = model.invoke([SystemMessage(content=system), HumanMessage(content=user)])
+        trust, reasons = trust_store.parse_json_reply(getattr(reply, "content", reply))
+    except Exception:  # noqa: BLE001  信頼度の失敗で会議は止めない
+        trust, reasons = None, None
+    return trust, reasons, time.time() - t0
 
 
 def belief_notes(path: Path, limit: int = 6) -> str:

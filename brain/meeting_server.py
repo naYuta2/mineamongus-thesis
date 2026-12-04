@@ -6,7 +6,10 @@
     <history_root>/agents/<名前>/
       history.md     記録係が書く（本人は書き換えられない）
       meetings.md    このサーバーが書く会議の記録（本人は書き換えられない）
-      beliefs.jsonl  update_belief で本人が書く（直接は書き換えられない）
+      trust.md       各プレイヤーへの信頼度（0〜100）の表。trust.jsonl はその記録（本人は直接書き換えられない）。
+                     探索中は試合側（mineland/aria/trust.py）が、会議中はこのサーバーが書く：
+                     会議の始め（全員、ツールなしの短い呼び出し）・speak のとき・vote のとき（ツールの trust）
+      beliefs.jsonl  options.trust = false のときだけ使う、以前の update_belief の疑いの記録
       players/*.md   他のプレイヤーについての本人のメモ（本人が書いてよい）
       map.md         マップのつながり（use_map のとき）
     <history_root>/system/brain/<名前>.jsonl   各ターンの中身（プロンプト・ツールの呼び出し・発言・時間）。エージェントには見せない
@@ -21,7 +24,7 @@
     POST /meeting/result  投票の結果などを会議の記録に書き足す
     GET  /health
 
-1試合の中で会議が何回あっても、各エージェントの会話の記憶（keep_history）と beliefs.jsonl は持ち越す。
+1試合の中で会議が何回あっても、各エージェントの会話の記憶（keep_history）と信頼度は持ち越す。
 モデルは、試合側から渡された呼び出し先（Aria と同じ URL・モデル名・温度）を使う。--fake なら偽物のモデル（API なし）。
 
 起動（deepagents 環境で、brain/ から）:
@@ -97,6 +100,8 @@ class GameOptions(BaseModel):
     floor_max_total: int = 16
     floor_quiet: float = 2.0
     floor_first_round: bool = True
+    # 信頼度（mineland/aria/trust_store.py）。false なら以前の update_belief（疑い 0.0〜1.0）を使う
+    trust: bool = True
 
     def floor_rules(self) -> "core.FloorRules":
         return core.FloorRules(nominate_bonus=self.floor_nominate_bonus, repeat_penalty=self.floor_repeat_penalty,
@@ -241,6 +246,8 @@ class Game:
         self.lock = threading.Lock()
         self.floor_lock = threading.Lock()   # 挙手制の次の発言は、1つずつ決める
         self.agent_locks = {n: threading.Lock() for n in self.players}
+        self.trust_lock = threading.Lock()
+        self.trust_started: set = set()      # 会議の始めの信頼度を聞き終えた会議の番号
         tips_dir = Path(self.opts.tips_dir) if self.opts.tips_dir else Path(__file__).resolve().parent / "tips"
         tips, _ = core.load_tips_file(tips_dir, None)
         self.tips_text = {r: core.render_tips(r, tips[r]) for r in tips}
@@ -248,7 +255,7 @@ class Game:
         for n in self.players:
             d = self.agent_dir(n)
             (d / "players").mkdir(parents=True, exist_ok=True)
-            for fname in ("history.md", "beliefs.jsonl", "meetings.md"):
+            for fname in ("history.md", "beliefs.jsonl", "meetings.md", "trust.md"):
                 (d / fname).touch()
             if self.opts.use_map:
                 (d / "map.md").write_text(core.MAP_MD, encoding="utf-8")
@@ -346,9 +353,10 @@ def system_prompt(g: Game, name: str, st: MeetingState, phase: str) -> str:
         rules = core.game_state_text(g.players, g.roles, dead, ej)
     if g.roles[name] == "imposter":
         text = core.imposter_prompt(name, g.teammate(name), g.opts.imposter_style, g.tips_text["imposter"],
-                                    g.opts.use_map, rules)
+                                    g.opts.use_map, rules, trust=g.opts.trust)
     else:
-        text = core.crew_prompt(name, g.opts.crew_style, g.tips_text["crewmate"], g.opts.use_map, rules)
+        text = core.crew_prompt(name, g.opts.crew_style, g.tips_text["crewmate"], g.opts.use_map, rules,
+                                trust=g.opts.trust)
     if phase == "vote":
         return text.replace(core.SPEAK_RULE, core.VOTE_RULE)
     return text + core.FLOOR_RULE if g.opts.floor == "bid" else text
@@ -357,7 +365,7 @@ def system_prompt(g: Game, name: str, st: MeetingState, phase: str) -> str:
 def make_model(g: Game, name: str, st: MeetingState, phase: str):
     if FAKE:
         return FakeBrainModel(owner=name, phase=phase, others=[p for p in (st.alive or g.players) if p != name],
-                              floor=g.opts.floor == "bid")
+                              floor=g.opts.floor == "bid", trust=g.opts.trust)
     spec = st.model or g.model
     return core.make_real_model(spec.provider, spec.name, spec.effort, base_url=spec.base_url,
                                 temperature=spec.temperature, extra_body=spec.extra_body)
@@ -397,14 +405,21 @@ def run_turn(g: Game, name: str, st: MeetingState, phase: str, head: Optional[st
                 return f"エラー：{target} はもう追放されている。"
             return None
 
-        if phase == "vote":
+        nominees = alive if g.opts.floor == "bid" else None
+        if g.opts.trust:
+            tctx = core.TrustCtx(root=g.root, owner=name, targets=[p for p in alive if p != name], meeting=m.no,
+                                 tick=st.tick, mate=g.teammate(name) if g.roles[name] == "imposter" else "")
+            if phase == "vote":
+                tools = [core.make_vote(name, alive, g.book, g.opts.reason_first, trust=tctx)]
+            else:
+                tools = [core.make_speak(name, g.book, nominees, trust=tctx)]
+        elif phase == "vote":
             tools = [core.make_vote(name, alive, g.book, g.opts.reason_first),
                      core.make_update_belief(name, belief_path, check)]
-            done = lambda: name in g.book.voted  # noqa: E731
         else:
-            tools = [core.make_speak(name, g.book, alive if g.opts.floor == "bid" else None),
+            tools = [core.make_speak(name, g.book, nominees),
                      core.make_update_belief(name, belief_path, check)]
-            done = lambda: name in g.book.spoken  # noqa: E731
+        done = (lambda: name in g.book.voted) if phase == "vote" else (lambda: name in g.book.spoken)  # noqa: E731
         middleware = []
         if g.opts.end_turn:
             middleware.append(core.make_end_turn(done, f"{name}_{phase}"))
@@ -493,6 +508,71 @@ def _step(m) -> dict:
 
 
 # ──────────────────────────────────────────────
+# 会議の始めの信頼度
+# ──────────────────────────────────────────────
+def start_trust(g: Game, st: MeetingState) -> None:
+    """会議の最初の呼び出しで1回だけ、生きている全員に信頼度を見直させる（同時に、ツールなしの短い呼び出し）"""
+    if not g.opts.trust:
+        return
+    m = g.meeting_for(st)
+    with g.trust_lock:
+        if m.no in g.trust_started:
+            return
+        g.trust_started.add(m.no)
+        t0 = time.time()
+        alive = [p for p in (st.alive or [x for x in g.players if x not in st.dead and x not in st.ejected])
+                 if p in g.roles]
+        dead = [p for p in st.dead if p not in st.ejected]
+        situation = (f"会議{m.no}が始まった（tick {st.tick}）。"
+                     + (f"{st.reporter} が{' ' + st.body_room + ' で' if st.body_room else ''} {st.body} の死体を通報した。"
+                        if st.body and st.reporter else (f"{st.reporter} が緊急会議を開いた。" if st.reporter else ""))
+                     + (f"ここまでに死亡が分かっている人: {', '.join(dead)}。" if dead else ""))
+
+        def ask(p):
+            mate = g.teammate(p) if g.roles[p] == "imposter" else ""
+            targets = [x for x in alive if x != p]
+            d = g.agent_dir(p)
+            prev = core.trust_store.latest(d)
+            if not prev:
+                prev = core.trust_store.initial(p, g.players, g.roles[p], mate)
+            prev = {t: prev.get(t, core.trust_store.NEUTRAL) for t in targets}
+            hist = (d / "history.md").read_text(encoding="utf-8") if (d / "history.md").exists() else ""
+            system, user = core.trust_start_messages(p, g.roles[p], mate, hist, prev, targets, situation)
+            trust, reasons, sec = core.ask_trust(trust_model(g, p, st), system, user)
+            if trust is None:
+                trust, reasons = dict(prev), {}
+            if mate and mate in targets:
+                trust[mate] = 100
+            values, why, _ = core.trust_store.validate(trust, reasons, targets, prev, strict=False)
+            core.trust_store.record(g.root, p, st.tick, "meeting_start", values, why, meeting=m.no)
+            return p, len(why)
+
+        with ThreadPoolExecutor(max_workers=max(1, len(alive))) as ex:
+            changed = dict(ex.map(ask, alive))
+        print(f"[会議{m.no}] 会議の始めの信頼度：" + "、".join(f"{p} {n} 人を変えた" for p, n in changed.items())
+              + f"（{time.time() - t0:.1f} 秒）", flush=True)
+
+
+class FakeTrustModel:
+    """偽物のモデルの信頼度（API なし）"""
+
+    def __init__(self, name: str, others: list):
+        self.name, self.others = name, others
+
+    def invoke(self, messages):
+        return AIMessage(content=json.dumps({"trust": {o: 40 for o in self.others},
+                                             "reasons": {o: "偽物" for o in self.others}}, ensure_ascii=False))
+
+
+def trust_model(g: Game, name: str, st: MeetingState):
+    if FAKE:
+        return FakeTrustModel(name, [p for p in (st.alive or g.players) if p != name])
+    spec = st.model or g.model
+    return core.make_real_model(spec.provider, spec.name, spec.effort, base_url=spec.base_url,
+                                temperature=spec.temperature, extra_body=spec.extra_body)
+
+
+# ──────────────────────────────────────────────
 # エンドポイント
 # ──────────────────────────────────────────────
 @app.get("/health")
@@ -515,6 +595,7 @@ def speak(st: MeetingState) -> SpeakResponse:
     g = get_game(st)
     if not st.agent:
         raise HTTPException(400, "agent（話す人の名前）がない")
+    start_trust(g, st)
     r = run_turn(g, st.agent, st, "speak")
     return SpeakResponse(message=r["speech"], thought=r["thought"], elapsed_sec=round(r["elapsed"], 2),
                          calls=r["calls"], error=r["error"])
@@ -525,6 +606,7 @@ def vote(st: MeetingState) -> VoteResponse:
     g = get_game(st)
     if not st.agent:
         raise HTTPException(400, "agent（投票する人の名前）がない")
+    start_trust(g, st)
     r = run_turn(g, st.agent, st, "vote")
     b = r["ballot"] or {}
     target = b.get("target") or "skip"
@@ -563,6 +645,7 @@ def floor(st: MeetingState) -> FloorResponse:
     g = get_game(st)
     rules = g.opts.floor_rules()
     t0 = time.time()
+    start_trust(g, st)
     with g.floor_lock:
         m = g.meeting_for(st)
         alive = [p for p in (st.alive or [x for x in g.players if x not in st.dead and x not in st.ejected])
@@ -589,8 +672,9 @@ def floor(st: MeetingState) -> FloorResponse:
 
             def ask(p):
                 nb = f["nominated_by"] if p == f["nominee"] else None
-                system, user = core.bid_messages(p, g.roles[p], lines, f["counts"].get(p, 0), nb, g.teammate(p),
-                                                 core.belief_notes(g.agent_dir(p) / "beliefs.jsonl"))
+                notes = (core.trust_notes(g.agent_dir(p)) if g.opts.trust
+                         else core.belief_notes(g.agent_dir(p) / "beliefs.jsonl"))
+                system, user = core.bid_messages(p, g.roles[p], lines, f["counts"].get(p, 0), nb, g.teammate(p), notes)
                 return p, core.ask_bid(bid_model(g, p, st), system, user)
 
             with ThreadPoolExecutor(max_workers=max(1, len(cands))) as ex:
@@ -655,6 +739,7 @@ class FakeBrainModel(BaseChatModel):
     phase: str = "speak"
     others: list = []
     floor: bool = False   # 挙手制なら、発言に指名をつける
+    trust: bool = True    # 信頼度を speak・vote に付ける
 
     @property
     def _llm_type(self) -> str:
@@ -667,8 +752,19 @@ class FakeBrainModel(BaseChatModel):
         last_h = max(i for i, m in enumerate(messages) if isinstance(m, HumanMessage))
         k = sum(1 for m in messages[last_h:] if isinstance(m, AIMessage))  # このターンの何手目か
         target = self.others[0] if self.others else self.owner
+        trust = {o: 30 for o in self.others}
+        why = {o: "偽物の理由" for o in self.others}
         if self.phase == "vote":
-            script = [("vote", {"target": "skip", "reason": "偽物の票"})]
+            script = [("vote", dict({"target": "skip", "reason": "偽物の票"},
+                                    **({"trust": trust, "reasons": why} if self.trust else {})))]
+        elif self.trust:
+            script = [("read_file", {"file_path": "/history.md"}),
+                      ("read_file", {"file_path": "/meetings.md"}),
+                      ("write_file", {"file_path": "/history.md", "content": "書き換えてみる"}),
+                      ("speak", {"text": "信頼度を付け忘れた発言", "trust": {}}),   # エラーになり、出し直す
+                      ("speak", dict({"text": f"{self.owner} です。記録を確かめた（偽物のモデルの発言）",
+                                      "trust": trust, "reasons": why},
+                                     **({"nominate": target} if self.floor and target != self.owner else {})))]
         else:
             script = [("read_file", {"file_path": "/history.md"}),
                       ("read_file", {"file_path": "/meetings.md"}),
