@@ -159,6 +159,8 @@ def parse_arguments():
                              "考え終わった人から命令を送る。mineland/aria/async_steps.py を参照")
     parser.add_argument("--realtime-wait", type=float, default=0.05,
                         help="--realtime のとき、1ステップで考え終わる人を待つ最長の秒数")
+    parser.add_argument("--no-vision", dest="vision", action="store_false", default=True,
+                        help="全員、LLM に画面の画像を渡さない（公式の use_vision=False）。見えている人と死体は文字で渡る")
     parser.add_argument("--human-view", action="store_true", default=False,
                         help="人間と同じ見え方：見えている人と死体だけを使い、尾行は最後に見た位置へ、キルの前に目撃者を確かめ、"
                              "死亡は会議で知らせる。mineland/aria/human_view.py を参照")
@@ -271,6 +273,8 @@ def build_aria_config(char: dict, model: str, preset_name: str, overrides: dict)
     for key, val in overrides.items():
         if val is not None:
             kwargs[key] = val
+    if not args.vision:
+        kwargs["use_vision"] = False   # 役職で条件がずれないよう、全員そろえる
 
     if kwargs.get("planning_mode") == "hierarchical":
         kwargs.setdefault("planning_policy", "llm")
@@ -530,6 +534,8 @@ if args.llm_timing:
     if llm_timing.install(os.path.join(history_dir, "system"), lambda: mland._last_tick):
         print(f"[LLMTiming] LLM の呼び出しを記録する（集計: python -m mineland.aria.llm_timing {history_dir}）")
 print(f"[Recorder] 行動履歴: {history_dir}")
+if not args.vision:
+    print("[Vision] 全員、LLM に画面の画像を渡さない（--no-vision、公式の use_vision=False）")
 
 # ── 人間と同じ見え方（--human-view）：mineland/aria/human_view.py ──
 if args.human_view and not args.wander:
