@@ -36,7 +36,10 @@ _VOTE_SKIP = re.compile(r"No one was ejected", re.I)
 _PLAYER_CHAT = re.compile(r"<[A-Za-z0-9_]+>")
 
 # track.jsonl の "raw" に残す、観測の元の値（公式の env_adapter が読む得点板の値）
-_RAW_KEYS = ("tick", "phase", "ghost", "atk_ready", "attack_ready", "doing_mission", "talk", "meeting_1min")
+_RAW_KEYS = ("tick", "phase", "ghost", "atk_ready", "attack_ready", "doing_mission", "talk", "meeting_1min",
+             "reported_id")
+# サーバーの通報の知らせ「(SERVER) X reported Y's body!」（観測に届かないことが多い。届けば使う）
+_REPORT_TEXT = re.compile(r"\b([A-Za-z0-9_]+)\s+reported\s+([A-Za-z0-9_]+?)(?:'s)?\s+body")
 
 
 def _raw(obs: Any, key: str) -> Any:
@@ -75,9 +78,20 @@ def _plain(v: Any) -> Any:
     return str(v)
 
 
-def _default_adapter_factory(name: str):
+def _default_adapter_factory(name: str, player_id_map: Optional[dict] = None):
     from mineland.aria.env_adapter import AmongUsEnvAdapter  # 公式実装（Docker の中）にある
-    return AmongUsEnvAdapter(name)
+    return AmongUsEnvAdapter(name, player_id_map) if player_id_map else AmongUsEnvAdapter(name)
+
+
+def _id_map_of(agents: Optional[Sequence[Any]]) -> Dict[str, int]:
+    """エージェントの player_id_map（名前 → 番号）。公式の env_adapter の初期値は4人分しかないので、
+    スクリプトがエージェントに渡した8人分を使う"""
+    for a in agents or []:
+        for holder in (_attr(a, "env_adapter"), _attr(a, "vote_module"), a):
+            m = _attr(holder, "player_id_map")
+            if isinstance(m, dict) and m:
+                return {str(k): int(v) for k, v in m.items()}
+    return {}
 
 
 class RecordingEnv:
@@ -92,7 +106,14 @@ class RecordingEnv:
         self.recorders: Dict[str, ActionRecorder] = {
             n: ActionRecorder(n, history.roles.get(n, "crewmate"), history, config) for n in self.names
         }
-        self._adapters = {n: adapter_factory(n) for n in self.names}
+        self._id_map = _id_map_of(self.agents)
+        if adapter_factory is _default_adapter_factory:
+            self._adapters = {n: _default_adapter_factory(n, self._id_map or None) for n in self.names}
+        else:
+            self._adapters = {n: adapter_factory(n) for n in self.names}
+        self._id_to_name = {v: k for k, v in self._id_map.items()}
+        self._reported_prev: Dict[str, Any] = {}   # 名前 → 前の観測の reported_id
+        self._last_report: Optional[dict] = None   # 最後に知らせた通報（同じ通報を何度も知らせない）
         self._plan_seen = {n: 0 for n in self.names}  # planner._history のどこまで書き出したか
         self._server_seen = 0                          # server_manager.outputs のどこまで書き出したか
         self._last_tick = 0
@@ -158,6 +179,10 @@ class RecordingEnv:
             self._scan_vote_text(obs_list)
         except Exception:
             self._warn("vote")
+        try:
+            self._scan_reports(obs_list, states)
+        except Exception:
+            self._warn("report")
 
         # 2. 探索中にゴーストになった人がいれば、犯人を決めて犯人の記録に書く。
         #    決まらなかったキルは、キルの待ち時間（atk_ready）の変化から後で確定する
@@ -321,6 +346,48 @@ class RecordingEnv:
                 else f"投票の結果、{v['ejected']} が追放された（{v['role']}）")
         self.history.write_system(v["tick"], "vote_result_fix" if fix else "vote_result",
                                   ("（訂正）" if fix else "") + text, dict(v, meeting=self._meeting_count))
+
+    def _scan_reports(self, obs_list: Sequence[Any], states: Dict[str, Any]) -> None:
+        """誰が通報したかを見つけて、全員の記録係に知らせる。
+
+        MineLand のデータパックは、通報した人の得点板 reported_id にだけ被害者の番号を入れる（公式の bot_manager.js の
+        説明では、これが通報者の正解）。サーバーの「X reported Y's body!」の文は観測に届かないことが多いが、届けば使う。"""
+        for i, name in enumerate(self.names):
+            if i >= len(obs_list) or obs_list[i] is None:
+                continue
+            tick = int(getattr(states.get(name), "tick", 0) or 0) or self._last_tick
+            v = _raw(obs_list[i], "reported_id")
+            first = name not in self._reported_prev
+            prev = self._reported_prev.get(name)
+            self._reported_prev[name] = v
+            if not first and v is not None and v != prev:
+                try:
+                    vid = int(v)
+                except (TypeError, ValueError):
+                    vid = 0
+                if vid > 0:
+                    self._on_report(tick, name, self._id_to_name.get(vid), "reported_id")
+            for e in _raw(obs_list[i], "event") or []:
+                ev = _plain(e)
+                msg = ev.get("message", "") if isinstance(ev, dict) else str(ev)
+                if not msg or "reported" not in msg or _PLAYER_CHAT.search(msg):
+                    continue
+                m = _REPORT_TEXT.search(msg)
+                if m and m.group(1) in self.recorders:
+                    victim = m.group(2) if m.group(2) in self.recorders else None
+                    self._on_report(tick, m.group(1), victim, "server_text")
+
+    def _on_report(self, tick: int, reporter: str, victim: Optional[str], source: str) -> None:
+        last = self._last_report
+        if last and last["reporter"] == reporter and tick - last["tick"] <= self.config.report_hint_ticks:
+            if victim and not last.get("victim"):
+                last["victim"] = victim
+            return
+        self._last_report = {"tick": tick, "reporter": reporter, "victim": victim, "source": source}
+        self.history.write_system(tick, "report", f"{reporter} が{f' {victim} の' if victim else ''}死体を通報した",
+                                  dict(self._last_report))
+        for rec in self.recorders.values():
+            rec.note_report(tick, reporter, victim)
 
     def _scan_vote_text(self, obs_list: Sequence[Any]) -> None:
         """観測のイベントの文から、サーバーの正式な投票の結果を探す（文の途中にあっても拾う）。"""

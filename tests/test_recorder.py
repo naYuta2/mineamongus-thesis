@@ -197,7 +197,7 @@ def test_meeting_report_vote_and_restart(hist):
     r.close()
     assert lines(hist, "Olivia")[1:] == [
         "tick 4800: Electrical で Noah の死体を通報した",
-        "tick 4800: 会議1が始まった（Olivia が Noah の死体を通報）",
+        "tick 4800: 会議1が始まった（自分が Noah の死体を通報）",
         "tick 4810: Noah の死亡が知らされた",
         "tick 7000: 会議1の投票の結果、Steve が追放された（クルーだった）",
         "tick 7200: 会議1が終わった。Cafeteria から探索を再開した",
@@ -879,6 +879,43 @@ def test_vote_listener_is_called(hist):
     assert [(v["ejected"], v["role"], v["skipped"]) for v in got] == [("James", "imposter", False)]
 
 
+def _report_game(hist, frames):
+    """通報の知らせ（reported_id）だけで会議が始まる試合。frames: (tick, phase, {名前: reported_id})"""
+    names = ["Steve", "James", "Olivia"]
+    ids = {"Steve": 1, "James": 2, "Olivia": 3}
+    agents = [NS(env_adapter=NS(player_id_map=ids)) for _ in names]
+    fr = []
+    for t, phase, rep in frames:
+        fr.append([state(t, ELEC if n == "Steve" else CAFE, phase=phase, reported_id=rep.get(n, 0)) for n in names])
+    renv = RecordingEnv(FakeEnv(fr), hist, names=names, agents=agents,
+                        config=RecorderConfig(start_wait_ticks=0, teleport_speed=1e9), adapter_factory=FakeAdapter)
+    for _ in fr:
+        renv.step([None] * 3)
+    renv.close()
+
+
+def test_report_from_reported_id_before_meeting(hist):
+    # サーバーの「X reported Y's body!」が届かず、会議開始のイベントもない。通報者の reported_id だけが変わる
+    _report_game(hist, [(100, 0, {}), (200, 0, {"Steve": 2}), (205, 1, {"Steve": 2}), (210, 1, {"Steve": 2}),
+                        (215, 1, {"Steve": 2}), (220, 1, {"Steve": 2})])
+    assert "tick 215: Electrical で James の死体を通報した" in lines(hist, "Steve")
+    assert "tick 215: 会議1が始まった（自分が James の死体を通報）" in lines(hist, "Steve")
+    assert "tick 215: 会議1が始まった（Steve が James の死体を通報）" in lines(hist, "Olivia")
+    assert "report" not in kinds(hist, "Olivia")
+    truth = [r for r in hist.truth_records() if r["kind"] == "report" and r["observer"] == "(system)"]
+    assert len(truth) == 1 and truth[0]["data"]["reporter"] == "Steve" and truth[0]["data"]["source"] == "reported_id"
+
+
+def test_report_from_reported_id_after_meeting_opened(hist):
+    # reported_id が会議の始まりより遅れて届いたら、通報の行を書き足す。最初の観測の値は前の試合の残りかもしれないので使わない
+    _report_game(hist, [(100, 0, {"Olivia": 1}), (200, 1, {"Olivia": 1}), (205, 1, {"Olivia": 1}),
+                        (210, 1, {"Olivia": 1}), (300, 1, {"Olivia": 1, "Steve": 2}), (400, 1, {"Olivia": 1, "Steve": 2})])
+    assert "tick 210: 会議1が始まった" in lines(hist, "Olivia")
+    assert "tick 300: 会議1は Steve が James の死体を通報して始まった" in lines(hist, "Olivia")
+    assert "tick 300: Electrical で James の死体を通報した" in lines(hist, "Steve")
+    assert kinds(hist, "Steve").count("report") == 1
+
+
 # ── 本物のモデルの試合（5試合目）で起きた場面 ──────────────────────────
 COMMS = (122.0, 66.0, 65.0)
 MEDBAY = (90.0, 66.0, 92.0)
@@ -958,7 +995,8 @@ def test_history_md_is_a_table_with_place_and_kind(hist):
 
 
 def test_corpse_place_is_the_room_of_the_corpse(hist):
-    # 5試合目：Steve が Admin を出た Hallway から、隣の O2 にある死体を見た
+    # 5試合目：Steve が Admin を出た Hallway から、隣の O2 にある死体を見た。
+    # 文には死体の場所（O2）、場所の列には自分のいた場所を書く（ほかの行と同じく、場所の列は自分の居場所）
     r = rec("Steve", "crewmate", hist)
     r.observe(state(0, ADMIN))
     for t in (5, 10, 15):
@@ -967,7 +1005,8 @@ def test_corpse_place_is_the_room_of_the_corpse(hist):
     r.observe(state(25, (104.0, 66.0, 62.0), corpses=[(98.0, 66.0, 58.0)]))
     r.close()
     row = [x for x in rows(hist, "Steve") if x[2] == "死体"]
-    assert row == [(20, "O2", "死体", "Admin の外の Hallway から、O2 に死体が見えた。近くに誰もいなかった")]
+    assert row == [(20, "Admin の外の Hallway", "死体", "Admin の外の Hallway から、O2 に死体が見えた。近くに誰もいなかった")]
+    assert [r for r in hist.read_jsonl(hist.system_dir("Steve") / "history.jsonl") if r["kind"] == "corpse"][0]["data"]["place"] == "O2"
 
 
 def test_corpse_in_same_room_keeps_the_short_text(hist):

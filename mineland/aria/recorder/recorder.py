@@ -74,6 +74,7 @@ class RecorderConfig:
     kill_window_ticks: int = 60       # 自分のキルの直後、この時間内に近くに見えた死体は自分のキルのものとみなす
     victim_window_ticks: int = 60     # 死体のそばで、この時間内まで見えていた人を被害者と推定する
     corpse_confirm_obs: int = 2       # 同じ場所にこの回数続けて見えたものだけを死体とみなす（動くものを除く）
+    report_hint_ticks: int = 1500     # 通報の知らせ（reported_id）から、これ以内に始まった会議をその通報によるものとみなす
     meeting_event_grace_obs: int = 3  # phase=1 なのに会議開始のイベントが来ないとき、何回待ってから書くか
     start_wait_ticks: int = 600       # 最初の観測からこの時間は、待機場所からのテレポートを待ってからスタートの行を書く
     teleport_speed: float = 15.0      # 1秒あたりこのブロック数より速く動いたらテレポートとみなす（歩きは約4.3）
@@ -159,6 +160,8 @@ class ActionRecorder:
         self._dead_known: set = set()
         self._meeting_no = 0
         self._meeting_open = False
+        self._report_hint: Optional[tuple] = None   # (tick, 通報者, 被害者)。RecordingEnv が reported_id から知らせる
+        self._meeting_reporter: Optional[str] = None  # 今の会議の通報者（分かっていれば）
         self._meeting_wait = 0
         self._last_tick = 0
         self._first_tick: Optional[int] = None
@@ -250,7 +253,10 @@ class ActionRecorder:
         self.store.write_line(self.name, tick, kind, text, data, place=self._row_place(data))
 
     def _row_place(self, data: Dict[str, Any]) -> str:
-        """表の「場所」の列。出来事の場所（キル・死体・タスク）があればそれ、会議中は「会議」、ほかは自分のいる場所。"""
+        """表の「場所」の列。出来事の場所（キル・死体・タスク）があればそれ、会議中は「会議」、ほかは自分のいる場所。
+        離れた所の死体が見えたときは、死体の場所ではなく自分のいた場所（seen_from）にする（場所の列は自分の居場所）。"""
+        if data.get("seen_from"):
+            return str(data["seen_from"])
         if data.get("place"):
             return str(data["place"])
         if self._meeting_open:
@@ -671,11 +677,7 @@ class ActionRecorder:
         for e in _get(state, "events") or []:
             etype, data = _get(e, "type"), _get(e, "data") or {}
             if etype == "meeting_start" and not self._meeting_open:
-                reporter, victim = data.get("reporter"), data.get("victim")
-                if reporter == self.name:
-                    self._emit(tick, "report", f"{self._place()} で {victim} の死体を通報した",
-                               victim=victim, place=self._place())
-                self._open_meeting(tick, data.get("trigger"), (reporter, victim))
+                self._open_meeting(tick, data.get("trigger"), (data.get("reporter"), data.get("victim")))
             elif etype == "player_died":
                 who = data.get("player_name")
                 # 追放された人も [DEAD] で知らされることがある。投票の結果を書いた人は「死亡」と書かない
@@ -692,14 +694,42 @@ class ActionRecorder:
                 if key and self._doing:
                     self._recent_flip = (tick, [key])
 
+    def note_report(self, tick: int, reporter: str, victim: Optional[str]) -> None:
+        """通報があったことを知らせてもらう（サーバーの「X reported Y's body!」は観測に届かないことが多いので、
+        RecordingEnv が通報者の得点板 reported_id から読んで知らせる）。
+
+        会議がまだ始まっていなければ、次に始まる会議の通報者として覚える。すでに会議が始まっていて
+        通報者が分かっていなければ、ここで書き足す。"""
+        if self._meeting_open:
+            if self._meeting_reporter is None and tick - self._meeting_open_tick <= self.cfg.report_hint_ticks:
+                self._meeting_reporter = reporter
+                if reporter == self.name:
+                    self._emit(tick, "report", self._report_text(victim), victim=victim, place=self._place())
+                else:
+                    self._emit(tick, "report_notice", f"会議{self._meeting_no}は {reporter} が"
+                               f"{f' {victim} の' if victim else ''}死体を通報して始まった", reporter=reporter, victim=victim)
+            return
+        self._report_hint = (tick, reporter, victim)
+
+    def _report_text(self, victim: Optional[str]) -> str:
+        return f"{self._place()} で{f' {victim} の' if victim else ''}死体を通報した"
+
     def _open_meeting(self, tick: int, trigger: Optional[str], who: Optional[tuple]) -> None:
+        if (not who or not who[0]) and self._report_hint and tick - self._report_hint[0] <= self.cfg.report_hint_ticks:
+            who, trigger = (self._report_hint[1], self._report_hint[2]), "report"
+        self._report_hint = None
+        if trigger == "report" and who and who[0] == self.name:
+            self._emit(tick, "report", self._report_text(who[1]), victim=who[1], place=self._place())
+        self._meeting_reporter = who[0] if who and who[0] else None
         self._meeting_open = True
         self._meeting_open_tick = tick
         self._meeting_wait = 0
         self._meeting_no += 1
         n = self._meeting_no
-        if trigger == "report" and who and who[0]:
-            text = f"会議{n}が始まった（{who[0]} が {who[1]} の死体を通報）"
+        if trigger == "report" and who and who[0] == self.name:
+            text = f"会議{n}が始まった（自分が{f' {who[1]} の' if who[1] else ''}死体を通報）"
+        elif trigger == "report" and who and who[0]:
+            text = f"会議{n}が始まった（{who[0]} が{f' {who[1]} の' if who[1] else ''}死体を通報）"
         elif trigger == "emergency":
             text = f"会議{n}が始まった（緊急会議）"
         else:
