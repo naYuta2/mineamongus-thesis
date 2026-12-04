@@ -1,0 +1,209 @@
+"""人間と同じ見え方（mineland/aria/human_view.py）のテスト。
+
+尾行とキルの JS は、node があれば偽物の bot で実際に動かして確かめる。"""
+
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from mineland.aria import human_view as hv  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _reset():
+    hv._builders.clear()
+    hv._installed["kill_js"] = False
+    hv._cfg = hv.HumanViewConfig()
+    yield
+    hv._builders.clear()
+
+
+def P(name, pos, seen, dead=False):
+    return NS(name=name, position=pos, last_seen_tick=seen, is_dead=dead)
+
+
+def builder(tick=1000, own=(0.0, 0.0, 0.0), players=(), mate=None, name="James"):
+    return NS(tick=tick, own_position=own, bot_name=name, teammate=mate,
+              players={p.name: p for p in players}, _dead_players=set(),
+              nearest_alive_player=lambda verbose=False: "WALLHACK")
+
+
+# ── 見え方 ──────────────────────────────────────────────────────────
+
+def test_filter_state_keeps_only_players_and_corpses_in_sight():
+    state = NS(visible_players=[NS(name="Steve", in_sight=True), NS(name="Noah", in_sight=False)],
+               visible_corpses=[NS(position=(1, 0, 0)), NS(position=(9, 0, 0))])
+    raw = {"target_entities": [{"name": "Steve", "in_sight": True}, {"name": "armor_stand", "in_sight": False},
+                               {"name": "Noah", "in_sight": False}, {"name": "armor_stand", "in_sight": True}]}
+    hv.filter_state(state, raw)
+    assert [p.name for p in state.visible_players] == ["Steve"]
+    assert [c.position for c in state.visible_corpses] == [(9, 0, 0)]
+
+
+def test_corpses_untouched_when_raw_does_not_match():
+    state = NS(visible_corpses=[NS(position=(1, 0, 0))])
+    hv.filter_corpses(state, {"target_entities": []})   # 数が合わなければ触らない
+    assert len(state.visible_corpses) == 1
+    hv.filter_corpses(state, {})                         # target_entities がなければ触らない
+    assert len(state.visible_corpses) == 1
+
+
+# ── 狙う相手 ─────────────────────────────────────────────────────────
+
+def test_nearest_only_among_recently_seen_alive_non_teammates():
+    sb = builder(players=[P("Steve", (30.0, 0, 0), 900), P("Noah", (5.0, 0, 0), 100),   # Noah は 900 tick 前
+                          P("Olivia", (2.0, 0, 0), 990), P("Jason", (3.0, 0, 0), 995, dead=True),
+                          P("Ethan", None, -1)], mate="Olivia")
+    assert hv.nearest_recent(sb, 600) == "Steve"
+    assert hv.nearest_recent(sb, 1000) == "Noah"
+
+
+def test_install_wraps_adapter_and_nearest_and_kill_js():
+    sb = builder(players=[P("Steve", (30.0, 0, 0), 900)])
+    raw_parse = lambda obs: NS(visible_players=[NS(name="Noah", in_sight=False)], visible_corpses=[])  # noqa: E731
+    agent = NS(bot_name="James", state_builder=sb, env_adapter=NS(parse_obs=raw_parse))
+
+    class Adapter:
+        @staticmethod
+        def build_kill_js(*a, **k):
+            return "WALLHACK"
+
+    hv.install([agent], hv.HumanViewConfig(recent_ticks=600), adapter_cls=Adapter)
+    assert agent.env_adapter.parse_obs({}).visible_players == []
+    assert sb.nearest_alive_player() == "Steve"
+    js = Adapter.build_kill_js("James", 30, True, teammate="Olivia", target_name="Steve")
+    assert "bot.players['Steve'].entity" not in js and "new Vec3(30.00, 0.00, 0.00)" in js
+    hv.install([agent], adapter_cls=Adapter)   # 2回呼んでも二重に包まない
+    assert sb.nearest_alive_player() == "Steve"
+
+
+def test_last_seen_position_is_used_only_when_recent():
+    hv._builders["James"] = builder(players=[P("Steve", (30.0, 1.0, 2.0), 300)])
+    assert hv.last_seen("James", "Steve") is None              # 700 tick 前は古い
+    hv._builders["James"].players["Steve"].last_seen_tick = 800
+    assert hv.last_seen("James", "Steve") == (30.0, 1.0, 2.0)
+    assert hv.last_seen("Olivia", "Steve") is None
+
+
+# ── 死亡の知らせ ─────────────────────────────────────────────────────
+
+def test_only_victim_and_killer_learn_the_death():
+    def ag(name, role, target=None):
+        return NS(bot_name=name, role=role, kill_module=NS(_current_target=target), state_builder=builder(name=name))
+    agents = [ag("Steve", "crewmate"), ag("James", "imposter", "Steve"), ag("Olivia", "imposter", "Noah"),
+              ag("Noah", "crewmate")]
+    knows = hv.who_knows_death(agents, "Steve")
+    assert [a.bot_name for a in knows] == ["Steve", "James"]
+    hv.mark_dead(knows, "Steve")
+    assert "Steve" in agents[1].state_builder._dead_players and not agents[2].state_builder._dead_players
+
+
+# ── 尾行とキルの JS（node で偽物の bot を動かす） ────────────────────────
+
+_HARNESS = r"""
+const fs = require('fs');
+const sc = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+class Vec3 {
+  constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
+  offset(dx, dy, dz) { return new Vec3(this.x + dx, this.y + dy, this.z + dz); }
+  distanceTo(o) { return Math.hypot(this.x - o.x, this.y - o.y, this.z - o.z); }
+}
+class GoalNear { constructor(x, y, z, r) { this.x = x; this.y = y; this.z = z; this.r = r; } }
+const log = { goto: [], attack: [], console: [] };
+const mk = (name, p, inv) => ({ username: name, position: new Vec3(...p), metadata: [inv ? 0x20 : 0] });
+const players = {};
+for (const [n, p] of Object.entries(sc.players)) players[n] = { entity: mk(n, p.pos, p.invisible) };
+const me = { position: new Vec3(...sc.me), yaw: sc.yaw || 0 };
+const walls = sc.walls || [];   // [x の範囲の始まり, 終わり]：この x をまたぐ見通しはさえぎられる
+const bot = {
+  username: sc.name, entity: me, players,
+  world: { raycast: (from, dir, range) => {
+    const to = from.offset(dir.x * range, dir.y * range, dir.z * range);
+    for (const [a, b] of walls) {
+      if ((from.x < a && to.x > b) || (from.x > b && to.x < a)) return { name: 'stone' };
+    }
+    return null;
+  } },
+  pathfinder: { goto: async (g) => {
+    log.goto.push([g.x, g.y, g.z]);
+    me.position = new Vec3(g.x - 1, g.y, g.z);   // ゴールのすぐそばに着く
+    for (const [n, p] of Object.entries(sc.after_goto || {})) players[n].entity.position = new Vec3(...p);
+  } },
+  lookAt: async () => {},
+  attack: (e) => log.attack.push(e.username),
+};
+const origLog = console.log;
+console.log = (...a) => log.console.push(a.join(' '));
+(async () => {
+  await eval("(async () => {" + sc.code + "\n})()");
+  console.log = origLog;
+  process.stdout.write(JSON.stringify(log));
+})().catch(e => { console.log = origLog; process.stdout.write(JSON.stringify({ error: String(e) })); });
+"""
+
+
+def run_js(tmp_path, code, **sc):
+    if shutil.which("node") is None:
+        pytest.skip("node がない")
+    (tmp_path / "h.js").write_text(_HARNESS, encoding="utf-8")
+    (tmp_path / "s.json").write_text(json.dumps(dict(sc, code=code)), encoding="utf-8")
+    out = subprocess.run(["node", str(tmp_path / "h.js"), str(tmp_path / "s.json")],
+                         capture_output=True, text=True, timeout=30)
+    res = json.loads(out.stdout)
+    assert "error" not in res, res
+    return res
+
+
+def test_js_kills_visible_target_without_witnesses(tmp_path):
+    code = hv.build_kill_js_human("James", 30, True, teammate="Olivia", target_name="Steve")
+    # yaw 0 は +z（南）向き。Steve は正面 6 ブロック、相方の Olivia はそばにいてもよい
+    res = run_js(tmp_path, code, name="James", me=[0, 0, 0], players={
+        "Steve": {"pos": [0, 0, 6]}, "Olivia": {"pos": [1, 0, 1]}})
+    assert res["attack"] == ["Steve", "Steve"]
+
+
+def test_js_calls_off_kill_when_someone_can_see(tmp_path):
+    code = hv.build_kill_js_human("James", 30, True, teammate="Olivia", target_name="Steve")
+    res = run_js(tmp_path, code, name="James", me=[0, 0, 0], players={
+        "Steve": {"pos": [0, 0, 6]}, "Noah": {"pos": [0, 0, -15]}})   # 背中の後ろでも見通しが通れば目撃者
+    assert res["attack"] == [] and any("witnesses: Noah" in c for c in res["console"])
+
+
+def test_js_ignores_witness_behind_wall_and_invisible_ghost(tmp_path):
+    code = hv.build_kill_js_human("James", 30, True, teammate="Olivia", target_name="Steve")
+    res = run_js(tmp_path, code, name="James", me=[0, 0, 0], walls=[[3, 4]], players={
+        "Steve": {"pos": [0, 0, 6]}, "Noah": {"pos": [10, 0, 0]}, "Jason": {"pos": [-2, 0, 2], "invisible": True}})
+    assert res["attack"] == ["Steve", "Steve"]
+
+
+def test_js_does_not_chase_through_walls_without_memory(tmp_path):
+    code = hv.build_kill_js_human("James", 30, True, target_name="Steve")   # Steve を最近見ていない
+    res = run_js(tmp_path, code, name="James", me=[0, 0, 0], walls=[[3, 4]], players={"Steve": {"pos": [10, 0, 0]}})
+    assert res["goto"] == [] and res["attack"] == []
+    assert any("not in sight" in c for c in res["console"])
+
+
+def test_js_goes_to_last_seen_position_then_reacquires(tmp_path):
+    hv._builders["James"] = builder(players=[P("Steve", (20.0, 0.0, 0.0), 900)])
+    code = hv.build_kill_js_human("James", 30, False, target_name="Steve")   # 尾行だけ
+    res = run_js(tmp_path, code, name="James", me=[0, 0, 0], walls=[[3, 4]], players={"Steve": {"pos": [40, 0, 0]}},
+                 after_goto={"Steve": [22, 0, 3]})
+    assert res["goto"] == [[20, 0, 0]]          # 壁の向こうの本当の位置（40）ではなく、最後に見た位置へ
+    assert res["attack"] == []
+
+
+def test_js_behind_target_is_not_seen_from_afar_but_reacquired_up_close(tmp_path):
+    code = hv.build_kill_js_human("James", 30, True, target_name="Steve")
+    # Steve は真後ろ 15 ブロック：向きの外なので見えず、最近見てもいないので追わない
+    res = run_js(tmp_path, code, name="James", me=[0, 0, 0], players={"Steve": {"pos": [0, 0, -15]}})
+    assert res["goto"] == []
+    # 真後ろ 3 ブロックなら、振り向いて見つけられる
+    res = run_js(tmp_path, code, name="James", me=[0, 0, 0], players={"Steve": {"pos": [0, 0, -3]}})
+    assert res["attack"] == ["Steve", "Steve"]

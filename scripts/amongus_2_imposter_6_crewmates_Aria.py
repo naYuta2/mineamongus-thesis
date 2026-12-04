@@ -159,6 +159,13 @@ def parse_arguments():
                              "考え終わった人から命令を送る。mineland/aria/async_steps.py を参照")
     parser.add_argument("--realtime-wait", type=float, default=0.05,
                         help="--realtime のとき、1ステップで考え終わる人を待つ最長の秒数")
+    parser.add_argument("--human-view", action="store_true", default=False,
+                        help="人間と同じ見え方：見えている人と死体だけを使い、尾行は最後に見た位置へ、キルの前に目撃者を確かめ、"
+                             "死亡は会議で知らせる。mineland/aria/human_view.py を参照")
+    parser.add_argument("--human-recent-ticks", type=int, default=600,
+                        help="--human-view のとき、狙う相手はこの tick 以内に見た人から選ぶ")
+    parser.add_argument("--witness-range", type=float, default=24.0,
+                        help="--human-view のとき、キルの直前にこの距離以内で見通しの通る人がいればキルしない")
     parser.add_argument("--no-llm-timing", dest="llm_timing", action="store_false", default=True,
                         help="LLM の呼び出しの回数と時間を history/system/llm_calls.jsonl に残さない")
     parser.add_argument("--wander", action="store_true",
@@ -191,6 +198,12 @@ def parse_arguments():
 args = parse_arguments()
 if args.realtime:
     args.async_steps = True  # --realtime は --async-steps の進め方を、待たずに回すもの
+if args.human_view:
+    # --human-view は privileged の state_builder（見た人の位置を覚えておく）の上に、見え方の絞りをかける。
+    # ego は位置の表と「一番近い人」を持たず、ルールのプランナーのインポスターがキルしなくなるので使わない
+    if args.state_mode == "ego":
+        print("[HumanView] --state-mode ego の代わりに privileged に見え方の絞りをかける")
+    args.state_mode = "privileged"
 
 
 def default_temperature_for_model(model: str) -> float:
@@ -511,6 +524,14 @@ if args.llm_timing:
     if llm_timing.install(os.path.join(history_dir, "system"), lambda: mland._last_tick):
         print(f"[LLMTiming] LLM の呼び出しを記録する（集計: python -m mineland.aria.llm_timing {history_dir}）")
 print(f"[Recorder] 行動履歴: {history_dir}")
+
+# ── 人間と同じ見え方（--human-view）：mineland/aria/human_view.py ──
+if args.human_view and not args.wander:
+    from mineland.aria import human_view
+    human_view.install(agents[:active_agents], human_view.HumanViewConfig(
+        recent_ticks=args.human_recent_ticks, witness_range=args.witness_range))
+    print(f"[HumanView] 見えている人と死体だけを使う（狙うのは {args.human_recent_ticks} tick 以内に見た人、"
+          f"目撃者の確認 {args.witness_range:.0f} ブロック）")
 
 # ── 会議サーバー：会議・投票を deepagents のエージェントに任せる（--meeting brain のとき） ──
 brain_bridge = None
@@ -967,10 +988,15 @@ try:
                 if ghost_val == 1 and agent_alive.get(name, True):
                     print(f"\n{'='*60}\n  {name} has DIED (ghost=1)\n{'='*60}\n")
                     agent_alive[name] = False
-                    for other in agents[:active_agents]:
-                        sb = getattr(other, "state_builder", None)
-                        if sb is not None and hasattr(sb, "_dead_players"):
-                            sb._dead_players.add(name)
+                    if args.human_view:
+                        # 人間と同じく、その場で知っているのは本人とキルした本人だけ。ほかの人には会議で配る
+                        from mineland.aria import human_view
+                        human_view.mark_dead(human_view.who_knows_death(agents[:active_agents], name), name)
+                    else:
+                        for other in agents[:active_agents]:
+                            sb = getattr(other, "state_builder", None)
+                            if sb is not None and hasattr(sb, "_dead_players"):
+                                sb._dead_players.add(name)
 
             all_spoke_done = all(
                 meeting_speak_counts.get(agents_name[i], 0) >= MAX_MEETING_SPEAKS

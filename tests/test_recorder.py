@@ -1088,3 +1088,20 @@ def test_step_stats_finds_waiting_imposter(hist):
     assert "| imposter | 1 | 900 | 100 | 800 | 800 | 400 |" in text   # 待ちのうちタスク中は tick 600〜1000
     assert "キルの待ち時間中（attack_ready が 0）だった判断の割合: 100%" in text
     assert "| James | 100 | Steve |" in text and "| はい |" in text
+
+
+def test_corpse_behind_wall_is_not_recorded(hist):
+    # 観測の target_entities で in_sight でない死体（壁の向こう）は、記録係も見ていないことにする
+    names = ["Steve"]
+    fr = []
+    for t, sight in ((100, False), (105, False), (110, False), (200, True), (205, True)):
+        st = state(t, ELEC, corpses=[(119, 66, 96)])
+        st.target_entities = [{"name": "armor_stand", "in_sight": sight}]
+        fr.append([st])
+    renv = RecordingEnv(FakeEnv(fr), hist, names=names,
+                        config=RecorderConfig(start_wait_ticks=0, teleport_speed=1e9), adapter_factory=FakeAdapter)
+    for _ in fr:
+        renv.step([None])
+    renv.close()
+    rows_ = [r for r in rows(hist, "Steve") if r[2] == "死体"]
+    assert [r[0] for r in rows_] == [200]

@@ -25,6 +25,7 @@ import traceback
 from collections import deque
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
+from ..human_view import filter_corpses
 from .recorder import ActionRecorder, RecorderConfig
 from .rooms import distance, room_of
 from .store import RunHistory
@@ -165,6 +166,8 @@ class RecordingEnv:
                 continue
             try:
                 states[name] = self._adapters[name].parse_obs(obs_list[i])
+                # 死体も、人と同じく見えている（in_sight）ものだけを記録する（公式の adapter は死体の in_sight を捨てる）
+                filter_corpses(states[name], obs_list[i])
                 self._last_tick = max(self._last_tick, int(getattr(states[name], "tick", 0) or 0))
             except Exception:
                 self._warn(name)
