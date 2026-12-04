@@ -33,8 +33,8 @@ def player(name, pos, in_sight=True):
     return NS(name=name, position=pos, distance=None, in_sight=in_sight)
 
 
-def state(tick, pos, players=(), corpses=(), events=(), phase=0, doing=False, missions=None, ghost=False):
-    return NS(tick=tick, phase=phase, is_ghost=ghost, own_position=pos, doing_mission=doing,
+def state(tick, pos, players=(), corpses=(), events=(), phase=0, doing=False, missions=None, ghost=False, **extra):
+    return NS(tick=tick, phase=phase, is_ghost=ghost, own_position=pos, doing_mission=doing, **extra,
               visible_players=list(players), visible_corpses=[NS(position=c, distance=None) for c in corpses],
               events=[NS(type=t, message="", data=d) for t, d in events],
               mission_status=dict(missions or {}))
@@ -1026,7 +1026,9 @@ def test_step_stats_finds_waiting_imposter(hist):
     for t in range(100, 1001, 100):
         steve = (90.0 + t / 100, 66.0, 75.0)
         james = (100.0, 66.0, 75.0) if t >= 200 else (110.0, 66.0, 75.0)
-        frames.append(([state(t, steve), state(t, james)], [t < 1000, t < 200]))
+        # James はキルの待ち時間中（attack_ready 0）。待ちのうちタスク中の時間を数えるため、
+        # tick 600〜1000 は doing_mission を立てておく
+        frames.append(([state(t, steve), state(t, james, doing=600 <= t < 1000, attack_ready=0)], [t < 1000, t < 200]))
     frames.append(([state(1010, (100.0, 66.0, 75.0)), state(1010, (100.0, 66.0, 75.0))], [True, True]))
     agents = [NS(_last_mode=None), NS(_last_mode="KILL", planner=NS(_history=[]))]
     renv = RE(CodeEnv(frames), hist, names=names, agents=agents,
@@ -1044,3 +1046,6 @@ def test_step_stats_finds_waiting_imposter(hist):
     assert "| imposter | 1 | 900 | 100 | 800 |" in text      # 100 tick で尾行を終え、800 tick 待たされた
     assert "| crewmate | 1 | 900 | 900 | 0 |" in text
     assert "待たされた時間（中央値）: 800 tick" in text
+    assert "| imposter | 1 | 900 | 100 | 800 | 800 | 400 |" in text   # 待ちのうちタスク中は tick 600〜1000
+    assert "キルの待ち時間中（attack_ready が 0）だった判断の割合: 100%" in text
+    assert "| James | 100 | Steve |" in text and "| はい |" in text

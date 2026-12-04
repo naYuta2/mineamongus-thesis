@@ -123,6 +123,34 @@ def intervals(name: str, tracks, plans) -> List[Tuple[int, int]]:
     return [(a, b) for a, b in zip(ds, ds[1:]) if not in_meeting(tracks[name], a, b)]
 
 
+def time_with(tr: Track, a: int, b: int, pred) -> int:
+    """a〜b の間で pred(観測) が真だった時間（tick）。観測から次の観測までは同じ状態とみなす"""
+    obs = tr.between(a, b)
+    total = 0
+    for r, nxt in zip(obs, obs[1:] + [{"tick": b}]):
+        if pred(r):
+            total += max(0, min(nxt["tick"], b) - r["tick"])
+    return total
+
+
+def plan_at(plans: List[dict], t: int, slack: int = 20) -> Optional[dict]:
+    """t の時点（少し後まで）で最新のプランナーの判断"""
+    best = None
+    for p in plans:
+        pt = p.get("tick")
+        if pt is not None and int(pt) <= t + slack and (best is None or int(pt) >= int(best["tick"])):
+            best = p
+    return best
+
+
+def _cooldown(r: Optional[dict]) -> Optional[bool]:
+    """キルの待ち時間中か（attack_ready が 0 / False）。分からなければ None"""
+    v = None if not r else (r.get("attack_ready") if r.get("attack_ready") is not None else r.get("atk_ready"))
+    if v is None:
+        return None
+    return not bool(v)
+
+
 def analyze(history_dir: Path, show_steps: int = 0) -> str:
     roles, names, tracks, plans = load(history_dir)
     if not names:
@@ -135,6 +163,7 @@ def analyze(history_dir: Path, show_steps: int = 0) -> str:
 
     per: Dict[str, Dict[str, List[float]]] = {}
     rows = []
+    chase = []
     for n in names:
         tr = tracks[n]
         for t0, t1 in intervals(n, tracks, plans):
@@ -145,54 +174,50 @@ def analyze(history_dir: Path, show_steps: int = 0) -> str:
             if end is None:
                 continue
             busy, idle = end - t0, t1 - end
-            d = per.setdefault(roles.get(n, "?"), {"len": [], "busy": [], "idle": [], "share": []})
+            mission = time_with(tr, end, t1, lambda r: bool(r.get("doing_mission")))
+            d = per.setdefault(roles.get(n, "?"), {"len": [], "busy": [], "idle": [], "share": [], "mission": []})
             d["len"].append(t1 - t0)
             d["busy"].append(busy)
             d["idle"].append(idle)
+            d["mission"].append(mission)
             d["share"].append(idle / (t1 - t0) if t1 > t0 else 0.0)
-            rows.append((t0, n, t1 - t0, busy, idle))
+            rows.append((t0, n, t1 - t0, busy, idle, mission))
+
+            # インポスターの尾行：この区間の判断が KILL モードで相手がいれば、相手との距離を追う
+            if roles.get(n) != "imposter":
+                continue
+            p = plan_at(plans[n], t0)
+            target = (p or {}).get("target")
+            if not p or str(p.get("mode", "")).upper() != "KILL" or target not in tracks:
+                continue
+            you0 = tracks[target].at(t0)
+            if you0 is None or you0.get("ghost"):
+                continue
+
+            def dist_at(t):
+                me, you = tr.at(t), tracks[target].at(t)
+                return _dist(me.get("pos") if me else None, you.get("pos") if you else None)
+            d0, de, d1 = dist_at(t0), dist_at(end), dist_at(t1)
+            dmin = min((x for x in (dist_at(r["tick"]) for r in tr.between(t0, t1)) if x is not None), default=None)
+            if d0 is not None and d1 is not None:
+                chase.append((n, t0, target, d0, de, d1, dmin, idle, _cooldown(st)))
     if not rows:
         return "\n".join(out + ["探索の区間が見つからない"])
 
     out += ["## 役職ごとの、区間の長さ・自分の行動の長さ・終わってから次に考えるまで待たされた時間（tick）", "",
-            "| 役職 | 区間の数 | 区間の長さ（中央値） | 行動の長さ（中央値） | 待たされた時間（中央値） | 待たされた時間（平均） | 区間に占める待ちの割合（平均） |",
-            "|---|---|---|---|---|---|---|"]
+            "待ちのうちタスク中：行動（コード）が終わったあと、タスクのためにその場で待っていた時間（doing_mission）", "",
+            "| 役職 | 区間の数 | 区間の長さ（中央値） | 行動の長さ（中央値） | 待ち（中央値） | 待ち（平均） | 待ちのうちタスク中（平均） | 区間に占める待ちの割合（平均） |",
+            "|---|---|---|---|---|---|---|---|"]
     for role in sorted(per):
         d = per[role]
         out.append(f"| {role} | {len(d['len'])} | {statistics.median(d['len']):.0f} | {statistics.median(d['busy']):.0f} | "
                    f"{statistics.median(d['idle']):.0f} | {statistics.mean(d['idle']):.0f} | "
-                   f"{100 * statistics.mean(d['share']):.0f}% |")
+                   f"{statistics.mean(d['mission']):.0f} | {100 * statistics.mean(d['share']):.0f}% |")
     out.append("")
 
-    # インポスターの尾行：相手との距離が縮まったか
-    chase = []
-    for n in names:
-        if roles.get(n) != "imposter":
-            continue
-        ds = decision_ticks(n, tracks, plans)
-        for p in plans[n]:
-            mode, target, t = str(p.get("mode", "")).upper(), p.get("target"), p.get("tick")
-            if mode != "KILL" or not target or target not in tracks or t is None:
-                continue
-            t = int(t)
-            i = bisect.bisect_right(ds, t)
-            t_end = ds[i] if i < len(ds) else None
-            if t_end is None or in_meeting(tracks[n], t, t_end):
-                continue
-            me0, me1 = tracks[n].at(t), tracks[n].at(t_end)
-            you0, you1 = tracks[target].at(t), tracks[target].at(t_end)
-            if not (me0 and me1 and you0 and you1) or you0.get("ghost"):
-                continue
-            d0, d1 = _dist(me0.get("pos"), you0.get("pos")), _dist(me1.get("pos"), you1.get("pos"))
-            end = busy_until(tracks[n], t, t_end) or t_end
-            me_e, you_e = tracks[n].at(end), tracks[target].at(end)
-            de = _dist(me_e.get("pos") if me_e else None, you_e.get("pos") if you_e else None)
-            dmin = min((x for x in (_dist(a.get("pos"), (tracks[target].at(a["tick"]) or {}).get("pos"))
-                                    for a in tracks[n].between(t, t_end)) if x is not None), default=None)
-            if d0 is not None and d1 is not None:
-                chase.append((n, t, target, d0, de, d1, dmin, t_end - end))
     if chase:
         ends = [c[4] for c in chase if c[4] is not None]
+        known = [c for c in chase if c[8] is not None]
         out += ["## インポスターの尾行（KILL モードの判断ごと）", "",
                 f"- 判断の数: {len(chase)}",
                 f"- 相手との距離（中央値）: 判断のとき {statistics.median(c[3] for c in chase):.1f} → "
@@ -200,23 +225,28 @@ def analyze(history_dir: Path, show_steps: int = 0) -> str:
                 f"次に考えるとき {statistics.median(c[5] for c in chase):.1f} ブロック",
                 f"- 次に考えるまでに {CLOSE_DIST:.0f} ブロック以内まで近づけた割合: "
                 f"{100 * sum(1 for c in chase if c[6] is not None and c[6] <= CLOSE_DIST) / len(chase):.0f}%",
-                f"- 尾行を終えてから次に考えるまで待たされた時間（中央値）: {statistics.median(c[7] for c in chase):.0f} tick",
-                ""]
+                f"- 尾行を終えてから次に考えるまで待たされた時間（中央値）: {statistics.median(c[7] for c in chase):.0f} tick"]
+        if known:
+            out.append(f"- キルの待ち時間中（attack_ready が 0）だった判断の割合: "
+                       f"{100 * sum(1 for c in known if c[8]) / len(known):.0f}%"
+                       "（近づけていても、この間はキルできない）")
+        out.append("")
         if show_steps:
-            out += ["| インポスター | tick | 相手 | 判断のとき | 行動の終わり | 次に考えるとき | 一番近づいた | 待ち |",
-                    "|---|---|---|---|---|---|---|---|"]
+            out += ["| インポスター | tick | 相手 | 判断のとき | 行動の終わり | 次に考えるとき | 一番近づいた | 待ち | キルの待ち時間中 |",
+                    "|---|---|---|---|---|---|---|---|---|"]
             for c in chase[:show_steps]:
                 f = lambda v: "-" if v is None else f"{v:.1f}"  # noqa: E731
-                out.append(f"| {c[0]} | {c[1]} | {c[2]} | {f(c[3])} | {f(c[4])} | {f(c[5])} | {f(c[6])} | {c[7]} |")
+                ct = "-" if c[8] is None else ("はい" if c[8] else "いいえ")
+                out.append(f"| {c[0]} | {c[1]} | {c[2]} | {f(c[3])} | {f(c[4])} | {f(c[5])} | {f(c[6])} | {c[7]} | {ct} |")
             out.append("")
     else:
         out += ["## インポスターの尾行", "", "KILL モードで相手のいる判断が見つからない", ""]
 
     if show_steps:
         out += [f"## 区間ごと（最初の {show_steps} 個）", "",
-                "| 始まり | 名前 | 役職 | 区間の長さ | 行動の長さ | 待ち |", "|---|---|---|---|---|---|"]
-        for t0, n, ln, busy, idle in sorted(rows)[:show_steps]:
-            out.append(f"| {t0} | {n} | {roles.get(n, '?')} | {ln} | {busy} | {idle} |")
+                "| 始まり | 名前 | 役職 | 区間の長さ | 行動の長さ | 待ち | 待ちのうちタスク中 |", "|---|---|---|---|---|---|---|"]
+        for t0, n, ln, busy, idle, mission in sorted(rows)[:show_steps]:
+            out.append(f"| {t0} | {n} | {roles.get(n, '?')} | {ln} | {busy} | {idle} | {mission} |")
         out.append("")
     return "\n".join(out)
 
