@@ -227,11 +227,47 @@ def test_floor_bid_turn_prompt_says_chosen_and_nominated(floor_game):
     r = client.post("/meeting/floor", json=state("", chat=chat, alive=alive)).json()
     if r["done"]:
         return  # 偽物の挙手で、話したい人がいなかった
-    assert r["reason"] == "挙手" and set(r["bids"]) == set(alive)
+    assert r["reason"] in ("挙手", "最後の確認で挙手") and set(r["bids"]) == set(alive)
     assert r["scores"][last_nom] == r["bids"][last_nom]["want"] + 3.0 - (3.0 if last_nom == chat[-1][0] else 0)
     prompt = turns(root, r["speaker"])[-1]["prompt"]
     assert "次に話す人に選ばれた" in prompt
     assert ("を指名していた" in prompt) == (r["speaker"] == last_nom)
+
+
+def test_floor_last_call_before_ending(game, monkeypatch):
+    """誰も手を挙げなかったら、すぐには終えず「最後の確認」でもう一度だけ聞く。記録も添える"""
+    client, root = game
+    client.post("/game/start", json={
+        "run_id": "t1", "history_root": str(root), "players": [{"name": n, "role": r} for n, r in PLAYERS],
+        "options": {"floor": "bid", "floor_max_total": 8, "floor_max_per_player": 3, "floor_nominate_bonus": 0},
+    })
+    (root / "agents" / "Jason" / "history.md").write_text(
+        "| tick | 場所 | 種類 | 内容 |\n|---|---|---|---|\n| 3321 | Storage | 目撃 | Storage にいる Noah を見た |\n",
+        encoding="utf-8")
+    seen = []
+
+    def fake_bid(model, system, user):
+        last = "最後の確認" in system
+        seen.append((last, user))
+        name = system.split("あなたは Among Us の")[1].split("。")[0]
+        want = 7 if (last and "Jason" in name and sum(1 for l, _ in seen if l) <= 4) else 0
+        return want, "テスト", 0.0
+
+    monkeypatch.setattr(meeting_server.core, "ask_bid", fake_bid)
+    alive = ["James", "Steve", "Jason", "Olivia"]
+    chat = []
+    for _ in range(4):  # 最初の一巡
+        r = client.post("/meeting/floor", json=state("", chat=chat, alive=alive)).json()
+        chat.append((r["speaker"], r["message"]))
+    r = client.post("/meeting/floor", json=state("", chat=chat, alive=alive)).json()
+    assert not r["done"] and r["speaker"] == "Jason" and r["reason"] == "最後の確認で挙手"
+    assert "議論を終える前の最後の確認" in turns(root, "Jason")[-1]["prompt"]
+    assert any("Storage にいる Noah を見た" in u for _, u in seen)       # 自分の記録を見て手を挙げられる
+    chat.append((r["speaker"], r["message"]))
+    r = client.post("/meeting/floor", json=state("", chat=chat, alive=alive)).json()
+    assert r["done"]                                                   # 最後の確認でも誰も挙げなければ終える
+    floor = [json.loads(x) for x in (root / "system" / "brain" / "floor.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [f["last_call"] for f in floor] == [False, True, False, True]
 
 
 def test_order_mode_speak_has_no_nominate(game):

@@ -538,18 +538,32 @@ class FloorRules:
     max_total: int = 16           # 1回の会議の発言の数の上限（最初の一巡を含む）
     quiet: float = 2.0            # 一番高い点数がこれ以下なら、話したい人がいないとみなして議論を終える
     first_round: bool = True      # 最初に全員が一言ずつ話す一巡を入れるか
+    last_call: bool = True        # 話したい人がいなくなったら、終える前に「最後の確認」でもう一度だけ聞く
 
 
 _ROLE_JA = {"crewmate": "クルー", "imposter": "インポスター"}
 
 
+BID_HISTORY_ROWS = 25
+
+
+def history_tail(history_md: str, n: int = BID_HISTORY_ROWS) -> str:
+    """history.md の表の見出しと、新しい n 行"""
+    lines = [x for x in (history_md or "").splitlines() if x.startswith("|")]
+    return "\n".join(lines[:2] + lines[2:][-n:]) if lines else ""
+
+
 def bid_messages(name: str, role: str, chat_lines: list[str], spoke: int, nominated_by: Optional[str] = None,
-                 mate: str = "", notes: str = "") -> tuple[str, str]:
+                 mate: str = "", notes: str = "", history_md: str = "", last_call: bool = False) -> tuple[str, str]:
     """発言したい度を聞く (system, user)。chat_lines はこの会議のここまでの発言（「名前：発言」）"""
     who = f"Among Us の{_ROLE_JA.get(role, role)} {name}" + (f"（相方のインポスターは {mate}）" if role == "imposter" and mate else "")
     system = (f"あなたは {who}。今は会議の議論の途中で、決まった発言順はなく、話したい人が手を挙げる。"
               "ここまでの議論を見て、次に自分が話したい度合いを 0〜10 の整数で答える"
               "（0：今は言うことがない、5：言いたいことがある、10：今すぐ反論や説明をしないとまずい）。"
+              "自分の記録に、まだ会議で出ていない目撃（誰をいつどこで見たか、死体の場所）があるときや、"
+              "まだ答えが出ていない質問に答えられるとき、確かめたい矛盾があるときは 5 以上にする。"
+              + ("いまは議論を終えて投票に移ろうとしている最後の確認。言い残したことや、"
+                 "投票の前に聞いておきたいことがあればここで手を挙げる。" if last_call else "") +
               '次の形の JSON だけを返す：{"want": 整数, "reason": "一言"}')
     user = "ここまでの発言：\n" + ("\n".join(chat_lines[-30:]) if chat_lines else "（まだない）")
     user += f"\n\nあなたはこの会議でここまでに {spoke} 回話した。"
@@ -557,6 +571,11 @@ def bid_messages(name: str, role: str, chat_lines: list[str], spoke: int, nomina
         user += f"\n{nominated_by} があなたを指名して、次に話してほしいと言っている。"
     if notes:
         user += "\n\nあなたのここまでの評価のメモ：\n" + notes
+    tail = history_tail(history_md)
+    if tail:
+        user += "\n\nあなたの行動と目撃の記録（新しいもの。会議で話したかどうかは上の発言と見比べる）：\n" + tail
+    if last_call:
+        user += "\n\n誰も手を挙げなかったので、このままだと議論を終えて投票に移る。"
     return system, user
 
 

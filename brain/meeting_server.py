@@ -100,13 +100,15 @@ class GameOptions(BaseModel):
     floor_max_total: int = 16
     floor_quiet: float = 2.0
     floor_first_round: bool = True
+    floor_last_call: bool = True
     # 信頼度（mineland/aria/trust_store.py）。false なら以前の update_belief（疑い 0.0〜1.0）を使う
     trust: bool = True
 
     def floor_rules(self) -> "core.FloorRules":
         return core.FloorRules(nominate_bonus=self.floor_nominate_bonus, repeat_penalty=self.floor_repeat_penalty,
                                max_per_player=self.floor_max_per_player, max_total=self.floor_max_total,
-                               quiet=self.floor_quiet, first_round=self.floor_first_round)
+                               quiet=self.floor_quiet, first_round=self.floor_first_round,
+                               last_call=self.floor_last_call)
 
 
 class StartRequest(BaseModel):
@@ -670,32 +672,46 @@ def floor(st: MeetingState) -> FloorResponse:
             with g.lock:
                 lines = [f"{who}：{t}" for who, t in m.chat]
 
-            def ask(p):
-                nb = f["nominated_by"] if p == f["nominee"] else None
-                notes = (core.trust_notes(g.agent_dir(p)) if g.opts.trust
-                         else core.belief_notes(g.agent_dir(p) / "beliefs.jsonl"))
-                system, user = core.bid_messages(p, g.roles[p], lines, f["counts"].get(p, 0), nb, g.teammate(p), notes)
-                return p, core.ask_bid(bid_model(g, p, st), system, user)
+            def bid_round(last_call: bool):
+                def ask(p):
+                    nb = f["nominated_by"] if p == f["nominee"] else None
+                    notes = (core.trust_notes(g.agent_dir(p)) if g.opts.trust
+                             else core.belief_notes(g.agent_dir(p) / "beliefs.jsonl"))
+                    hist = g.agent_dir(p) / "history.md"
+                    history_md = hist.read_text(encoding="utf-8") if hist.exists() else ""
+                    system, user = core.bid_messages(p, g.roles[p], lines, f["counts"].get(p, 0), nb, g.teammate(p),
+                                                     notes, history_md=history_md, last_call=last_call)
+                    return p, core.ask_bid(bid_model(g, p, st), system, user)
 
-            with ThreadPoolExecutor(max_workers=max(1, len(cands))) as ex:
-                got = dict(ex.map(ask, cands))
-            bids = {p: dict(want=w, reason=r, sec=sec) for p, (w, r, sec) in got.items()}
-            speaker, scores = core.choose_speaker({p: got[p][0] for p in cands}, f["counts"], f["last"], f["nominee"],
-                                                  rules, random.Random(f"{g.run_id}:{m.no}:{f['total']}"))
-            rec = dict(time=time.strftime("%H:%M:%S"), meeting=m.no, no=f["total"] + 1, last=f["last"],
-                       nominee=f["nominee"], speaker=speaker, bids=bids, scores=scores,
-                       sec=round(time.time() - t0, 2))
-            with g.lock, open(g.root / "system" / "brain" / "floor.jsonl", "a", encoding="utf-8") as fp:
-                fp.write(json.dumps(rec, ensure_ascii=False) + "\n")
-            print(f"[会議{m.no}] 挙手：" + "、".join(
-                f"{p} {'×' if got[p][0] is None else int(got[p][0])}" + ("（指名）" if p == f["nominee"] else "")
-                for p in cands) + f" → {speaker or '話したい人がいない'}（{rec['sec']} 秒）", flush=True)
+                with ThreadPoolExecutor(max_workers=max(1, len(cands))) as ex:
+                    got = dict(ex.map(ask, cands))
+                bids = {p: dict(want=w, reason=r, sec=sec) for p, (w, r, sec) in got.items()}
+                speaker, scores = core.choose_speaker({p: got[p][0] for p in cands}, f["counts"], f["last"],
+                                                      f["nominee"], rules,
+                                                      random.Random(f"{g.run_id}:{m.no}:{f['total']}:{int(last_call)}"))
+                rec = dict(time=time.strftime("%H:%M:%S"), meeting=m.no, no=f["total"] + 1, last=f["last"],
+                           nominee=f["nominee"], speaker=speaker, last_call=last_call, bids=bids, scores=scores,
+                           sec=round(time.time() - t0, 2))
+                with g.lock, open(g.root / "system" / "brain" / "floor.jsonl", "a", encoding="utf-8") as fp:
+                    fp.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                print(f"[会議{m.no}] {'最後の確認' if last_call else '挙手'}：" + "、".join(
+                    f"{p} {'×' if got[p][0] is None else int(got[p][0])}" + ("（指名）" if p == f["nominee"] else "")
+                    for p in cands) + f" → {speaker or '話したい人がいない'}（{rec['sec']} 秒）", flush=True)
+                return speaker, bids, scores
+
+            speaker, bids, scores = bid_round(False)
+            why = "挙手"
+            # 誰も手を挙げなかったら、終える前に一度だけ「最後の確認」で聞き直す（話した人が出たら、次に静かになったときにまた聞く）
+            if speaker is None and rules.last_call and f.get("last_call_at") != f["total"]:
+                f["last_call_at"] = f["total"]
+                speaker, bids, scores = bid_round(True)
+                why = "最後の確認で挙手"
             if speaker is None:
                 return _floor_done(g, m, "話したい人がいなくなった", t0, bids, scores)
-            why = "挙手"
 
         head = (f"会議{m.no}。最初の一巡で、あなた（{speaker}）の番です。発言して。" if why == "最初の一巡" else
-                f"会議{m.no}。手を挙げた人の中から、あなた（{speaker}）が次に話す人に選ばれた。"
+                f"会議{m.no}。" + ("議論を終える前の最後の確認で手を挙げた人の中から、" if why == "最後の確認で挙手"
+                                    else "手を挙げた人の中から、") + f"あなた（{speaker}）が次に話す人に選ばれた。"
                 + (f"{f['nominated_by']} があなたを指名していた。" if speaker == f["nominee"] else "") + "発言して。")
         r = run_turn(g, speaker, st.model_copy(update={"agent": speaker}), "speak", head=head)
         f["counts"][speaker] = f["counts"].get(speaker, 0) + 1

@@ -189,6 +189,8 @@ def parse_arguments():
     parser.add_argument("--floor-max-total", type=int, default=16, help="挙手制：1回の会議の発言の数の上限")
     parser.add_argument("--floor-max-per-player", type=int, default=4, help="挙手制：1人が話せる回数の上限")
     parser.add_argument("--floor-quiet", type=float, default=2.0, help="挙手制：一番高い点数がこれ以下なら議論を終える")
+    parser.add_argument("--no-floor-last-call", dest="floor_last_call", action="store_false", default=True,
+                        help="挙手制：誰も手を挙げなかったら、最後の確認をせずにすぐ議論を終える")
     parser.add_argument("--no-floor-first-round", dest="floor_first_round", action="store_false",
                         help="挙手制：最初に全員が一言ずつ話す一巡を入れない")
     parser.add_argument("--verbose", action="store_true", default=False)
@@ -569,7 +571,7 @@ if args.meeting == "brain" and not args.wander:
         options={"crew_style": args.brain_crew_style, "imposter_style": args.brain_imposter_style,
                  "floor": args.floor, "floor_max_total": args.floor_max_total,
                  "floor_max_per_player": args.floor_max_per_player, "floor_quiet": args.floor_quiet,
-                 "floor_first_round": args.floor_first_round},
+                 "floor_first_round": args.floor_first_round, "floor_last_call": args.floor_last_call},
     )
 if args.meeting == "brain" and brain_bridge is None and not args.wander:
     print(f"\n{'!'*60}\n  会議サーバー（{args.brain_url}）につながらなかった。この試合の会議は Aria のまま行う\n"
