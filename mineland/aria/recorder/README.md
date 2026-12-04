@@ -252,6 +252,8 @@ python -m mineland.aria.recorder.step_stats <ログ>/history --steps 20
 ```
 
 - 人ごとに「考えてから次に考えるまで」を1区間とし、役職ごとの区間の長さ、「自分の行動の長さ」と「終わってから次に考えるまで待たされた時間」（公式の進め方でも `--async-steps` でも使える）
+  - ゲームの時間は止まらない（`enable_auto_pause=False`）ので、「待たされた時間」には、ほかの人や自分の LLM が
+    考えていた時間も入る（`--realtime` では、自分が考えている時間だけが入る）
   - 「待ちのうちタスク中」：行動（コード）が終わったあと、`doing_mission` が立っていた時間。クルーの待ちがタスクの
     その場待ち（約 90 秒）なのか、本当に何もしていない待ちなのかを分ける
 - インポスターの尾行（KILL モードの判断ごと）：相手との距離が、判断のとき・自分の行動が終わったとき・次に考えるときにどうだったか、
@@ -259,6 +261,20 @@ python -m mineland.aria.recorder.step_stats <ログ>/history --steps 20
   近づけているのにキルしていない区間が、キルの待ち時間のせいなのかを見分けられる
 - `track.jsonl` の `running`（MineLand の `code_info.is_running`）と `action`（`new`：新しいコード、`resume`：続き）を使う。
   これがない古い記録では、最後に動いた観測を行動の終わりとみなす（近い値）
+
+## LLM の呼び出しの回数と時間（`mineland/aria/llm_timing.py`）
+
+スクリプトは初めから（`--no-llm-timing` を付けなければ）、LLM の呼び出し1回ごとに `system/llm_calls.jsonl` へ
+誰が・どのモジュールで（呼び出し元のファイル名。`kill_module`、`planner` など）・何秒かかったか・tick・入力の文字数と画像の数・
+トークン数を残す。`AriaAgent.run()` 1回（1回の判断）ごとには `system/decisions.jsonl` に、かかった秒と、その中で LLM を
+何回どのモジュールで呼んだか、考えている間に進んだ tick を残す。
+
+```bash
+python -m mineland.aria.llm_timing <ログ>/history
+```
+
+モジュールごとの回数と秒（中央値・90%）、画像つきの割合、1回の判断の秒と LLM の回数、よくある呼び出しの並びが出る。
+1回の判断を速くする（計画の C）ときに、どこを削るかを決めるのに使う。
 
 ## 調査用スクリプト
 

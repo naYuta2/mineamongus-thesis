@@ -154,6 +154,13 @@ def parse_arguments():
     parser.add_argument("--max-ticks", type=int, default=40000,
                         help="--async-steps のとき、この tick を超えたら試合を打ち切る"
                              "（このときは --max-steps を使わない。1ステップが 5 tick になるため）")
+    parser.add_argument("--realtime", action="store_true", default=False,
+                        help="探索中、LLM を裏で走らせ、考え終わるのを待たずにゲームを進める（--async-steps も有効になる）。"
+                             "考え終わった人から命令を送る。mineland/aria/async_steps.py を参照")
+    parser.add_argument("--realtime-wait", type=float, default=0.05,
+                        help="--realtime のとき、1ステップで考え終わる人を待つ最長の秒数")
+    parser.add_argument("--no-llm-timing", dest="llm_timing", action="store_false", default=True,
+                        help="LLM の呼び出しの回数と時間を history/system/llm_calls.jsonl に残さない")
     parser.add_argument("--wander", action="store_true",
                         help="LLM を使わず、全員を WanderAgent（歩き回るだけ）にする")
     parser.add_argument("--meeting", choices=["aria", "brain"], default="aria",
@@ -182,6 +189,8 @@ def parse_arguments():
 
 
 args = parse_arguments()
+if args.realtime:
+    args.async_steps = True  # --realtime は --async-steps の進め方を、待たずに回すもの
 
 
 def default_temperature_for_model(model: str) -> float:
@@ -496,6 +505,11 @@ mland = RecordingEnv(
     agents=agents[:active_agents],
 )
 mland.record(obs)  # reset() の観測（スタート地点）も記録する
+if args.llm_timing:
+    # 計画の 0：LLM の呼び出しの回数と時間を history/system/llm_calls.jsonl・decisions.jsonl に残す
+    from mineland.aria import llm_timing
+    if llm_timing.install(os.path.join(history_dir, "system"), lambda: mland._last_tick):
+        print(f"[LLMTiming] LLM の呼び出しを記録する（集計: python -m mineland.aria.llm_timing {history_dir}）")
 print(f"[Recorder] 行動履歴: {history_dir}")
 
 # ── 会議サーバー：会議・投票を deepagents のエージェントに任せる（--meeting brain のとき） ──
@@ -762,10 +776,19 @@ def run_agent_reasoning(idx, step_i, cur_obs, cur_code_info, cur_done, cur_task_
             pass
 
     try:
-        action = agents[idx].run(
-            cur_obs[idx], cur_code_info[idx], cur_done, cur_task_info,
-            verbose=args.verbose,
-        )
+        if args.llm_timing:
+            from mineland.aria import llm_timing
+            with llm_timing.decision(agent_name, _obs_tick(cur_obs[idx]), save_frame) as _dec:
+                action = agents[idx].run(
+                    cur_obs[idx], cur_code_info[idx], cur_done, cur_task_info,
+                    verbose=args.verbose,
+                )
+                _dec["mode"] = str(getattr(agents[idx], "_last_mode", "") or "")
+        else:
+            action = agents[idx].run(
+                cur_obs[idx], cur_code_info[idx], cur_done, cur_task_info,
+                verbose=args.verbose,
+            )
         return {"idx": idx, "action": action}
     except Exception as e:
         print(f"[ERROR] {agent_name} reasoning failed: {e}")
@@ -830,7 +853,8 @@ if args.async_steps:
     async_stepper = AsyncStepper(active_agents, min_think_ticks=args.min_think_ticks, dedupe=dedupe_events)
     async_pool = ThreadPoolExecutor(max_workers=max(1, active_agents))
     print(f"[Async] 行動が終わった人から次を考える（最短の間隔 {args.min_think_ticks} tick、"
-          f"{args.max_ticks} tick で打ち切り）")
+          f"{args.max_ticks} tick で打ち切り"
+          f"{'、考え終わるのを待たない（--realtime）' if args.realtime else ''}）")
 
 
 def _obs_tick(o):
@@ -876,6 +900,34 @@ def _async_explore_step(step_i):
     event, done, task_info = new_ev, new_done, new_ti
 
 
+def _realtime_explore_step(step_i):
+    """--realtime の探索の1ステップ。run() を裏で走らせ、考え終わった人の行動だけを送って、待たずに step() する"""
+    global event, done, task_info
+    active = [agent_alive.get(agents_name[i], True) or CHARACTERS[i]["role"] == "crewmate"
+              for i in range(active_agents)]
+    async_stepper.collect(obs)
+    chosen = async_stepper.choose(obs, code_info, active)  # 裏で考え中の人は選ばない
+    snap_obs, snap_ci = list(obs), list(code_info)          # 次の step() で obs が入れ替わっても、この観測で考える
+    for idx, thinks in chosen.items():
+        async_stepper.take_events(idx, snap_obs)
+        fut = async_pool.submit(run_agent_reasoning, idx, step_i, snap_obs, snap_ci, done, task_info, thinks)
+        async_stepper.start(idx, fut, thinks, _obs_tick(snap_obs[idx]))
+    got = async_stepper.harvest(args.realtime_wait)
+    actions_map = {i: a for i, a in got.items() if a is not None}
+    thinkers = [agents_name[i] for i, a in actions_map.items()
+                if int(getattr(a, "type", 0) or 0) == 1 and str(getattr(a, "code", "") or "").strip()]
+    if thinkers:
+        busy = sorted(agents_name[i] for i in async_stepper.pending)
+        print(f"[Realtime] tick {_obs_tick(obs[0])}: {', '.join(sorted(thinkers))} が次の行動を始めた"
+              f"{'（考え中: ' + ', '.join(busy) + '）' if busy else ''}")
+    batch_actions = [actions_map.get(idx) or mineland.Action.no_op(1)[0] for idx in range(agents_count)]
+    new_obs, new_ci, new_ev, new_done, new_ti = mland.step(batch_actions)
+    for idx in range(active_agents):
+        obs[idx] = new_obs[idx]
+        code_info[idx] = new_ci[idx]
+    event, done, task_info = new_ev, new_done, new_ti
+
+
 def _all_exploring(obs_list):
     phases = [_get_obs_val(obs_list[i], "phase") for i in range(active_agents)
               if obs_list[i] is not None and agent_alive.get(agents_name[i], True)]
@@ -899,6 +951,11 @@ try:
                 print(f"\n{'='*60}\n  DISCONNECT detected: {', '.join(dropped)} — ending game (INVALID)\n{'='*60}\n")
                 _disconnect_detected = True
                 break
+
+        # --realtime：探索が終わった（会議が始まった）ら、裏で考え中の人を待ち、その行動は使わない
+        if args.realtime and step_i > 0 and async_stepper.pending and not _all_exploring(obs):
+            _dropped = async_stepper.drain()
+            print(f"[Realtime] 探索が終わったので、考え中だった {', '.join(agents_name[i] for i in _dropped)} の行動を捨てた")
 
         if step_i == 0:
             actions = mineland.Action.no_op(agents_count)
@@ -1007,7 +1064,10 @@ try:
                 meeting_speaker_idx += 1
 
             elif async_stepper is not None and _all_exploring(obs):
-                _async_explore_step(step_i)
+                if args.realtime:
+                    _realtime_explore_step(step_i)
+                else:
+                    _async_explore_step(step_i)
 
             else:
                 print(f"[Sync] step {step_i}, reasoning for {active_agents} agents")
@@ -1203,6 +1263,13 @@ except BaseException:
     traceback.print_exc()
     raise
 finally:
+    if async_stepper is not None:
+        try:
+            print(f"[Async] 考えた回数: {async_stepper.summary(agents_name[:active_agents])}"
+                  f"{f'、会議などで捨てた行動 {async_stepper.dropped}' if args.realtime else ''}")
+            async_pool.shutdown(wait=False, cancel_futures=True)
+        except Exception:
+            pass
     elapsed = time.time() - game_start_time
     elapsed_str = f"{int(elapsed // 60)}m {int(elapsed % 60)}s"
 

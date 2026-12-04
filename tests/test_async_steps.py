@@ -60,3 +60,41 @@ def test_events_are_kept_until_the_agent_runs():
     assert o[0].event == ["[DEAD]: Noah", "meeting soon"]   # 待っている間のイベントがまとめて届く
     st.take_events(0, o)
     assert o[0].event == []
+
+
+# ── --realtime：run() を裏で走らせる ──────────────────────────────────
+import threading  # noqa: E402
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
+
+
+def test_realtime_skips_agents_still_thinking_and_harvests_finished_ones():
+    st = AsyncStepper(2, min_think_ticks=0)
+    gate = threading.Event()
+    ci = [{"is_running": False}, {"is_running": False}]
+    with ThreadPoolExecutor(2) as pool:
+        slow = pool.submit(lambda: (gate.wait(5), {"idx": 0, "action": new("slow()")})[1])
+        fast = pool.submit(lambda: {"idx": 1, "action": new("fast()")})
+        st.start(0, slow, True, 100)
+        st.start(1, fast, True, 100)
+        got = st.harvest(1.0)
+        assert list(got) == [1] and got[1].code == "fast()"   # 遅い人を待たずに、終わった人の行動だけ返す
+        assert st.choose([obs(105), obs(105)], ci, [True, True]) == {1: True}  # 考え中の人は選ばない
+        gate.set()
+        got = st.harvest(5.0)
+        assert got[0].code == "slow()" and not st.pending
+    assert st.thinks == [1, 1]
+
+
+def test_realtime_drain_waits_and_drops_actions():
+    st = AsyncStepper(1, min_think_ticks=0)
+    with ThreadPoolExecutor(1) as pool:
+        st.start(0, pool.submit(lambda: {"idx": 0, "action": new()}), True, 100)
+        got = st.drain()
+    assert 0 in got and not st.pending and st.dropped == 1
+
+
+def test_realtime_failed_run_gives_none():
+    st = AsyncStepper(1, min_think_ticks=0)
+    with ThreadPoolExecutor(1) as pool:
+        st.start(0, pool.submit(lambda: 1 / 0), True, 100)
+        assert st.harvest(5.0) == {0: None}
