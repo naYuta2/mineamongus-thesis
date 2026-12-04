@@ -1105,3 +1105,11 @@ def test_corpse_behind_wall_is_not_recorded(hist):
     renv.close()
     rows_ = [r for r in rows(hist, "Steve") if r[2] == "死体"]
     assert [r[0] for r in rows_] == [200]
+
+
+def test_raw_corpses_keep_in_sight_for_track():
+    from mineland.aria.recorder.env_wrapper import _raw_corpses
+    obs = {"target_entities": [{"name": "armor_stand", "position": {"x": 1.04, "y": 2, "z": 3}, "distance": 7.26,
+                                "in_sight": False}, {"name": "Steve", "in_sight": True}]}
+    assert _raw_corpses(obs) == [{"pos": [1.0, 2.0, 3.0], "dist": 7.3, "in_sight": False}]
+    assert _raw_corpses({}) == []

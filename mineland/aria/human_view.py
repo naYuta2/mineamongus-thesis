@@ -148,15 +148,19 @@ _JS_HELPERS = """
   const _eye = (e) => e.position.offset(0, 1.5, 0);
   const _myEye = () => bot.entity.position.offset(0, 1.62, 0);
   const _invisible = (e) => !!(e.metadata && typeof e.metadata[0] === 'number' && (e.metadata[0] & 0x20));
-  // 目と目の間をブロックがさえぎらないか。fov が true なら、向いている方向の左右 60° 以内だけ（observation_utils.js と同じ）
+  // 目と目の間をブロックがさえぎらないか。fov が true なら、向いている方向の左右 60° 以内だけ。
+  // 向きは mineflayer の決まり（bot.lookAt と同じ：yaw 0 は北 -z、相手への yaw は atan2(-dx, -dz)）。
+  // 公式の observation_utils.js は atan2(-dx, dz) で南北が逆になっているので、それには合わせない
   const _canSee = (e, fov) => {
     if (!e || !e.position || !bot.entity) return false;
     const a = _myEye(), b = _eye(e);
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (fov) {
-      const ang = Math.atan2(-dx, dz);
-      const diff = ((bot.entity.yaw - ang + Math.PI) % (2 * Math.PI)) - Math.PI;
+      const ang = Math.atan2(-dx, -dz);
+      let diff = (bot.entity.yaw - ang) % (2 * Math.PI);
+      if (diff > Math.PI) diff -= 2 * Math.PI;
+      if (diff < -Math.PI) diff += 2 * Math.PI;
       if (Math.abs(diff) > Math.PI / 3) return false;
     }
     if (dist <= 0.5 || !bot.world || !bot.world.raycast) return true;

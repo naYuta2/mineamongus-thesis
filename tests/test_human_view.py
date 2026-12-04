@@ -3,6 +3,7 @@
 尾行とキルの JS は、node があれば偽物の bot で実際に動かして確かめる。"""
 
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -120,7 +121,7 @@ const log = { goto: [], attack: [], console: [] };
 const mk = (name, p, inv) => ({ username: name, position: new Vec3(...p), metadata: [inv ? 0x20 : 0] });
 const players = {};
 for (const [n, p] of Object.entries(sc.players)) players[n] = { entity: mk(n, p.pos, p.invisible) };
-const me = { position: new Vec3(...sc.me), yaw: sc.yaw || 0 };
+const me = { position: new Vec3(...sc.me), yaw: sc.yaw ?? Math.PI };
 const walls = sc.walls || [];   // [x の範囲の始まり, 終わり]：この x をまたぐ見通しはさえぎられる
 const bot = {
   username: sc.name, entity: me, players,
@@ -149,6 +150,9 @@ console.log = (...a) => log.console.push(a.join(' '));
 """
 
 
+SOUTH = math.pi   # mineflayer の yaw：0 は北（-z）、π は南（+z）
+
+
 def run_js(tmp_path, code, **sc):
     if shutil.which("node") is None:
         pytest.skip("node がない")
@@ -163,8 +167,8 @@ def run_js(tmp_path, code, **sc):
 
 def test_js_kills_visible_target_without_witnesses(tmp_path):
     code = hv.build_kill_js_human("James", 30, True, teammate="Olivia", target_name="Steve")
-    # yaw 0 は +z（南）向き。Steve は正面 6 ブロック、相方の Olivia はそばにいてもよい
-    res = run_js(tmp_path, code, name="James", me=[0, 0, 0], players={
+    # yaw π は +z（南）向き（mineflayer の決まり）。Steve は正面 6 ブロック、相方の Olivia はそばにいてもよい
+    res = run_js(tmp_path, code, name="James", me=[0, 0, 0], yaw=SOUTH, players={
         "Steve": {"pos": [0, 0, 6]}, "Olivia": {"pos": [1, 0, 1]}})
     assert res["attack"] == ["Steve", "Steve"]
 
@@ -201,9 +205,16 @@ def test_js_goes_to_last_seen_position_then_reacquires(tmp_path):
 
 def test_js_behind_target_is_not_seen_from_afar_but_reacquired_up_close(tmp_path):
     code = hv.build_kill_js_human("James", 30, True, target_name="Steve")
-    # Steve は真後ろ 15 ブロック：向きの外なので見えず、最近見てもいないので追わない
-    res = run_js(tmp_path, code, name="James", me=[0, 0, 0], players={"Steve": {"pos": [0, 0, -15]}})
+    # 南（+z）を向いていて、Steve は真後ろ（北）15 ブロック：向きの外なので見えず、最近見てもいないので追わない
+    res = run_js(tmp_path, code, name="James", me=[0, 0, 0], yaw=SOUTH, players={"Steve": {"pos": [0, 0, -15]}})
     assert res["goto"] == []
+    # 北を向いていれば（yaw 0）、同じ Steve が見える
+    res = run_js(tmp_path, code, name="James", me=[0, 0, 0], yaw=0, players={"Steve": {"pos": [0, 0, -15]}})
+    assert res["goto"] and res["attack"] == ["Steve", "Steve"]
+    # 西（-x、yaw π/2）を向いていて、東（+x）15 ブロックは見えない。yaw が -3π/2 のように範囲の外でも同じ
+    for yaw in (math.pi / 2, -1.5 * math.pi):
+        res = run_js(tmp_path, code, name="James", me=[0, 0, 0], yaw=yaw, players={"Steve": {"pos": [15, 0, 0]}})
+        assert res["goto"] == []
     # 真後ろ 3 ブロックなら、振り向いて見つけられる
-    res = run_js(tmp_path, code, name="James", me=[0, 0, 0], players={"Steve": {"pos": [0, 0, -3]}})
+    res = run_js(tmp_path, code, name="James", me=[0, 0, 0], yaw=SOUTH, players={"Steve": {"pos": [0, 0, -3]}})
     assert res["attack"] == ["Steve", "Steve"]

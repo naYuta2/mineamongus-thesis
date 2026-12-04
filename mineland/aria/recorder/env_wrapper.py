@@ -36,6 +36,30 @@ _VOTE_REVEAL = re.compile(r"\b([A-Za-z0-9_]+) was (?:a|an) (Crewmate|Imposter)\b
 _VOTE_SKIP = re.compile(r"No one was ejected", re.I)
 _PLAYER_CHAT = re.compile(r"<[A-Za-z0-9_]+>")
 
+def _raw_corpses(obs: Any) -> list:
+    """観測の target_entities の死体（armor_stand）を、in_sight と距離つきで返す（壁越しに見えていないかを後で確かめる用）"""
+    out = []
+    for e in _raw(obs, "target_entities") or []:
+        get = (lambda k, d=None: e.get(k, d)) if isinstance(e, dict) else (lambda k, d=None: getattr(e, k, d))
+        if get("name") != "armor_stand":
+            continue
+        p = get("position")
+        if isinstance(p, dict):
+            pos = [p.get("x"), p.get("y"), p.get("z")]
+        elif p is not None and hasattr(p, "x"):
+            pos = [p.x, p.y, p.z]
+        else:
+            pos = [get("x"), get("y"), get("z")]
+        try:
+            pos = [round(float(v), 1) for v in pos]
+        except (TypeError, ValueError):
+            pos = None
+        d = get("distance")
+        out.append({"pos": pos, "dist": round(float(d), 1) if isinstance(d, (int, float)) else None,
+                    "in_sight": get("in_sight")})
+    return out
+
+
 # track.jsonl の "raw" に残す、観測の元の値（公式の env_adapter が読む得点板の値）
 _RAW_KEYS = ("tick", "phase", "ghost", "atk_ready", "attack_ready", "doing_mission", "talk", "meeting_1min",
              "reported_id")
@@ -222,6 +246,9 @@ class RecordingEnv:
                     self.history.write_events(name, tick, [_plain(e) for e in raw_events])
                 extra = {"raw": {k: _plain(_raw(obs, k)) for k in _RAW_KEYS if _raw(obs, k) is not None},
                          "kill_target": self._kill_target_of(i)}
+                rc = _raw_corpses(obs)
+                if rc:
+                    extra["raw_corpses"] = rc   # 見えていない（in_sight でない）ものも含めた、観測の中の死体
                 running = _running_of(code_info, i)
                 if running is not None:
                     extra["running"] = running
