@@ -218,3 +218,132 @@ def test_js_behind_target_is_not_seen_from_afar_but_reacquired_up_close(tmp_path
     # 真後ろ 3 ブロックなら、振り向いて見つけられる
     res = run_js(tmp_path, code, name="James", me=[0, 0, 0], yaw=SOUTH, players={"Steve": {"pos": [0, 0, -3]}})
     assert res["attack"] == ["Steve", "Steve"]
+
+
+# ── エージェントが送る JS の bot のすり替え ────────────────────────────
+
+_WRAP_HARNESS = r"""
+const fs = require('fs');
+const sc = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+class Vec3 {
+  constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
+  offset(dx, dy, dz) { return new Vec3(this.x + dx, this.y + dy, this.z + dz); }
+  distanceTo(o) { return Math.hypot(this.x - o.x, this.y - o.y, this.z - o.z); }
+}
+class GoalNear { constructor(x, y, z, r) { this.x = x; this.y = y; this.z = z; this.r = r; } }
+const out = { goto: [], log: [] };
+const ents = {}, players = {};
+let id = 1;
+for (const [n, p] of Object.entries(sc.players)) {
+  const e = { type: 'player', username: n, name: 'player', position: new Vec3(...p.pos), metadata: [p.invisible ? 0x20 : 0] };
+  ents[id++] = e; players[n] = { username: n, ping: 1, entity: e };
+}
+for (const c of sc.corpses || []) ents[id++] = { type: 'object', name: 'armor_stand', position: new Vec3(...c), metadata: [] };
+ents[id++] = { type: 'object', name: 'item', position: new Vec3(50, 0, 50), metadata: [] };
+const me = { username: 'James', type: 'player', position: new Vec3(0, 0, 0), yaw: sc.yaw ?? Math.PI };
+players['James'] = { username: 'James', entity: me };
+const walls = sc.walls || [];
+const bot = {
+  username: 'James', entity: me, players, entities: ents,
+  nearestEntity(f) {
+    let best = null, bd = Infinity;
+    for (const e of Object.values(this.entities)) {
+      if (e === me || (f && !f(e))) continue;
+      const d = e.position.distanceTo(me.position);
+      if (d < bd) { best = e; bd = d; }
+    }
+    return best;
+  },
+  world: { raycast: (from, dir, range) => {
+    const to = from.offset(dir.x * range, dir.y * range, dir.z * range);
+    for (const [a, b] of walls) if ((from.x < a && to.x > b) || (from.x > b && to.x < a)) return { name: 'stone' };
+    return null;
+  } },
+  pathfinder: { goto: async (g) => out.goto.push([g.x, g.y, g.z]) },
+  waitForTicks: async () => {},
+};
+console.log = (...a) => out.log.push(a.join(' '));
+(async () => {
+  try { await eval("(async () =>{" + "\n" + sc.code + "\n" + "})()"); }
+  catch (e) { out.error = String(e); }
+  process.stdout.write(JSON.stringify(out));
+})();
+"""
+
+
+def run_wrapped(tmp_path, code, **sc):
+    if shutil.which("node") is None:
+        pytest.skip("node がない")
+    (tmp_path / "w.js").write_text(_WRAP_HARNESS, encoding="utf-8")
+    (tmp_path / "w.json").write_text(json.dumps(dict(sc, code=hv.wrap_agent_js(code))), encoding="utf-8")
+    res = subprocess.run(["node", str(tmp_path / "w.js"), str(tmp_path / "w.json")], capture_output=True, text=True,
+                         timeout=30)
+    out = json.loads(res.stdout)
+    assert "error" not in out, out
+    return out
+
+
+# 公式の codegen のプロンプトの例そのもの（壁越しに Jason の今の位置を読む）
+CODEGEN_EXAMPLE = """
+async function navigateToPlayer(bot) {
+  const target = bot.nearestEntity(
+    e => e.type === 'player' && e.username === 'Jason'
+      && e.position.distanceTo(bot.entity.position) < 120
+  );
+  if (target) {
+    await bot.pathfinder.goto(new GoalNear(target.position.x, target.position.y, target.position.z, 3));
+  } else {
+    await bot.pathfinder.goto(new GoalNear(90, 0, 60, 1));
+  }
+}
+await navigateToPlayer(bot);
+"""
+
+
+def test_wrapped_codegen_cannot_find_players_behind_walls(tmp_path):
+    out = run_wrapped(tmp_path, CODEGEN_EXAMPLE, walls=[[3, 4]], players={"Jason": {"pos": [30, 0, 0]}})
+    assert out["goto"] == [[90, 0, 60]]                       # 壁の向こうの Jason は見つからない
+    out = run_wrapped(tmp_path, CODEGEN_EXAMPLE, players={"Jason": {"pos": [0, 0, 30]}})
+    assert out["goto"] == [[0, 0, 30]]                        # 正面（南）で見通しが通れば見つかる
+    out = run_wrapped(tmp_path, CODEGEN_EXAMPLE, players={"Jason": {"pos": [0, 0, -30]}})
+    assert out["goto"] == [[90, 0, 60]]                       # 真後ろ 30 ブロックは見えない
+    out = run_wrapped(tmp_path, CODEGEN_EXAMPLE, players={"Jason": {"pos": [0, 0, -5]}})
+    assert out["goto"] == [[0, 0, -5]]                        # 真後ろでも 10 ブロック以内なら振り向けば見える
+
+
+def test_wrapped_players_entities_and_corpses(tmp_path):
+    code = """
+const list = Object.keys(bot.players).map(n => n + ':' + (bot.players[n].entity ? 'seen' : 'hidden'));
+console.log(list.sort().join(','));
+console.log(Object.values(bot.entities).map(e => e.name === 'armor_stand' ? 'corpse' : (e.username || e.name)).sort().join(','));
+console.log(bot.username + ' ' + typeof bot.pathfinder.goto);
+"""
+    out = run_wrapped(tmp_path, code, walls=[[3, 4]], corpses=[[0, 0, 6], [20, 0, 0]], players={
+        "Steve": {"pos": [0, 0, 8]}, "Noah": {"pos": [20, 0, 1]}, "Ethan": {"pos": [1, 0, 3], "invisible": True}})
+    assert out["log"][0] == "Ethan:hidden,James:seen,Noah:hidden,Steve:seen"
+    assert out["log"][1] == "Steve,corpse,item"               # 壁の向こうの Noah と死体、透明な Ethan は出ない
+    assert out["log"][2] == "James function"                  # ほかの機能はそのまま
+
+
+def test_wrap_skips_own_kill_js_and_empty_code(tmp_path):
+    kill = hv.build_kill_js_human("James", 30, True, target_name="Steve")
+    assert hv.wrap_agent_js(kill) == kill and hv.wrap_agent_js("") == "" and hv.wrap_agent_js("  ") == "  "
+    once = hv.wrap_agent_js("await bot.waitForTicks(1);")
+    assert hv.wrap_agent_js(once) == once                     # 二重に包まない
+
+
+def test_install_wraps_run_and_raises_stalk_distance():
+    class Act:
+        def __init__(self, code):
+            self.code = code
+
+    agent = NS(bot_name="James", state_builder=builder(), kill_module=NS(stalk_giveup_distance=10.0),
+               run=lambda *a, **k: Act("await bot.waitForTicks(1);"))
+
+    class Adapter:
+        build_kill_js = staticmethod(lambda *a, **k: "")
+
+    hv.install([agent], hv.HumanViewConfig(), adapter_cls=Adapter)
+    assert hv._WRAP_MARK in agent.run().code and agent.kill_module.stalk_giveup_distance == 40.0
+    hv.install([agent], adapter_cls=Adapter)                   # 2回呼んでも二重に包まない
+    assert agent.run().code.count(hv._WRAP_MARK) == 1

@@ -34,6 +34,8 @@ class HumanViewConfig:
     witness_range: float = 24.0    # キルの直前に、この距離以内で見通しの通る人がいれば目撃者とみなす
     reacquire_range: float = 10.0  # 最後に見た位置に着いたら、この距離以内で見通しの通る相手を見つけ直す
     kill_range: float = 4.5        # この距離以内の相手にだけキルする
+    stalk_range: float = 40.0      # キルのモジュールが「遠すぎる」と譲らずに追いかける距離（公式は 10）
+    wrap_code: bool = True         # エージェントが送る JS の bot を、見えるものだけを返す bot にすり替える
 
 
 _cfg = HumanViewConfig()
@@ -226,6 +228,78 @@ def build_kill_js_human(bot_name: str, detection_range: int, kill_on_arrival: bo
     )
 
 
+# ── エージェントが送る JS の bot のすり替え ─────────────────────────────
+#
+# 探索の動きは LLM が mineflayer の JS を書いて動かすので、そのままだと bot.nearestEntity・bot.players・
+# bot.entities から壁の向こうの人の今の位置を読めてしまう（公式の codegen のプロンプトの例もそうしている）。
+# そこで JS の先頭で bot を Proxy にすり替え、人と死体は「見通しが通り、向いている方向（左右 60°）にいる」か
+# 「見通しが通り、reacquire_range 以内にいる（振り向けば見える）」ものだけを返す。透明（ゴースト）は見えない。
+# 移動・攻撃・待つなど、ほかの機能はそのまま本物の bot に渡る。
+# 私たちのキルの JS（humanHunt）は自分で見通しを判定する（目撃者は後ろも見回す）ので、すり替えない。
+
+_WRAP_MARK = "// [human_view] bot は見えるものだけを返す"
+_OWN_JS_MARK = "async function humanHunt(bot)"
+
+
+def wrap_agent_js(code: str) -> str:
+    if not code or not code.strip() or _WRAP_MARK in code or _OWN_JS_MARK in code:
+        return code
+    r = _cfg.reacquire_range
+    return (
+        f"{_WRAP_MARK}\n"
+        "const __hvRealBot = bot;\n"
+        "const __hvBot = (() => {\n"
+        "  const bot = __hvRealBot;\n"
+        f"{_JS_HELPERS}"
+        "  const _seen = (e) => {\n"
+        "    if (!e || !e.position || !bot.entity) return false;\n"
+        "    if (e === bot.entity || e.username === bot.username) return true;\n"
+        "    if (e.type !== 'player' && e.name !== 'armor_stand') return true;   // 人と死体のほかはそのまま\n"
+        "    if (e.type === 'player' && _invisible(e)) return false;\n"
+        f"    return _dist(e) < {r} ? _canSee(e, false) : _canSee(e, true);\n"
+        "  };\n"
+        "  const players = new Proxy(bot.players, { get(t, name) {\n"
+        "    const p = t[name];\n"
+        "    if (!p || typeof p !== 'object' || name === bot.username) return p;\n"
+        "    return _seen(p.entity) ? p : Object.assign({}, p, { entity: null });\n"
+        "  } });\n"
+        "  return new Proxy(bot, { get(t, k) {\n"
+        "    if (k === 'nearestEntity') return (f) => t.nearestEntity(e => _seen(e) && (!f || f(e)));\n"
+        "    if (k === 'players') return players;\n"
+        "    if (k === 'entities') {\n"
+        "      const out = {};\n"
+        "      for (const [id, e] of Object.entries(t.entities)) if (_seen(e)) out[id] = e;\n"
+        "      return out;\n"
+        "    }\n"
+        "    return Reflect.get(t, k, t);\n"
+        "  } });\n"
+        "})();\n"
+        "{\n"
+        "const bot = __hvBot;\n"
+        f"{code}\n"
+        "}\n"
+    )
+
+
+def _wrap_run(agent: Any) -> None:
+    orig = getattr(agent, "run", None)
+    if not callable(orig) or getattr(orig, "_human_view", False):
+        return
+
+    def run(*args, **kwargs):
+        action = orig(*args, **kwargs)
+        code = getattr(action, "code", None)
+        if _cfg.wrap_code and isinstance(code, str) and code.strip():
+            try:
+                action.code = wrap_agent_js(code)
+            except Exception:
+                pass
+        return action
+
+    run._human_view = True  # type: ignore[attr-defined]
+    agent.run = run
+
+
 # ── 取り付け ─────────────────────────────────────────────────────────
 
 def _wrap_parse(adapter: Any) -> None:
@@ -266,6 +340,12 @@ def install(agents: Sequence[Any], cfg: Optional[HumanViewConfig] = None, adapte
             _wrap_nearest(sb)
             if name:
                 _builders[name] = sb
+        _wrap_run(a)
+        km = _get(a, "kill_module")
+        if km is not None and hasattr(km, "stalk_giveup_distance"):
+            # 狙う相手は最近見た人だけ（nearest_recent）なので、最後に見た位置が 10 ブロックより遠くても追いかけ、
+            # その位置で見つけ直す（譲ると、次の判断が探索になり、キルと探索を行き来するだけになっていた）
+            km.stalk_giveup_distance = max(float(km.stalk_giveup_distance), _cfg.stalk_range)
     if adapter_cls is None:
         from mineland.aria.env_adapter import AmongUsEnvAdapter as adapter_cls  # 公式実装（Docker の中）
     if not _installed["kill_js"]:
