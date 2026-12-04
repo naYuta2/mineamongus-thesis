@@ -955,3 +955,49 @@ def test_history_md_is_a_table_with_place_and_kind(hist):
     assert (5969, "Communications", "キル", "tick 5430 ごろ、Communications で Noah をキルした") in r
     assert all(len(row) == 4 and row[1] and row[2] for row in r)
     assert (5969, "Communications", "死亡", "会議の前に死亡していた（ゴーストになった）") in rows(hist, "Noah")
+
+
+def test_corpse_place_is_the_room_of_the_corpse(hist):
+    # 5試合目：Steve が Admin を出た Hallway から、隣の O2 にある死体を見た
+    r = rec("Steve", "crewmate", hist)
+    r.observe(state(0, ADMIN))
+    for t in (5, 10, 15):
+        r.observe(state(t, (104.0, 66.0, 62.0)))
+    r.observe(state(20, (104.0, 66.0, 62.0), corpses=[(98.0, 66.0, 58.0)]))
+    r.observe(state(25, (104.0, 66.0, 62.0), corpses=[(98.0, 66.0, 58.0)]))
+    r.close()
+    row = [x for x in rows(hist, "Steve") if x[2] == "死体"]
+    assert row == [(20, "O2", "死体", "Admin の外の Hallway から、O2 に死体が見えた。近くに誰もいなかった")]
+
+
+def test_corpse_in_same_room_keeps_the_short_text(hist):
+    r = rec("Steve", "crewmate", hist)
+    r.observe(state(0, ELEC))
+    r.observe(state(5, ELEC, corpses=[(119, 66, 96)]))
+    r.observe(state(10, ELEC, corpses=[(119, 66, 96)]))
+    r.close()
+    assert (5, "Electrical", "死体", "Electrical で死体を見つけた。近くに誰もいなかった") in rows(hist, "Steve")
+
+
+def test_vote_result_is_written_once_in_truth(hist):
+    # 5試合目：正式な結果の文が何ステップも続けて届き、仮の結果も同じだった。truth にも1回だけ書く
+    reveal = [{"type": "chat", "message": "Jason was a Crewmate.", "tick": 300}]
+    same = {"ejected": "Jason", "ejected_role": "crewmate", "skipped": False,
+            "source": "orchestration_tally", "authoritative": False}
+    frames = [(100, 0, False, []), (200, 1, False, []), (300, 1, False, reveal), (320, 1, False, reveal),
+              (340, 1, False, reveal), (600, 1, False, []), (700, 0, False, [])]
+    renv, _ = vote_game(hist, frames, inject_at=300, injected=same)
+    votes = [r for r in hist.truth_records() if r["observer"] == "(system)" and r["kind"].startswith("vote_result")]
+    assert [(r["kind"], r["text"]) for r in votes] == [("vote_result", "投票の結果、Jason が追放された（crewmate）")]
+
+
+def test_vote_result_correction_in_truth(hist):
+    reveal = [{"type": "chat", "message": "James was an Imposter.", "tick": 300}]
+    frames = [(100, 0, False, []), (200, 1, False, []), (300, 1, False, reveal), (400, 1, False, [])]
+    renv, _ = vote_game(hist, frames)
+    renv._on_vote({"ejected": "James", "ejected_role": "imposter", "skipped": False}, authoritative=True)  # 同じ
+    renv._on_vote({"ejected": None, "skipped": True}, authoritative=True)                              # 違う
+    votes = [(r["kind"], r["text"]) for r in hist.truth_records()
+             if r["observer"] == "(system)" and r["kind"].startswith("vote")]
+    assert votes == [("vote_result", "投票の結果、James が追放された（imposter）"),
+                     ("vote_result_fix", "（訂正）投票の結果、誰も追放されなかった")]

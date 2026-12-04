@@ -106,6 +106,8 @@ class RecordingEnv:
         self._ejected_names: set = set()    # 投票で追放された（される）人
         self._meeting_start: Optional[int] = None  # 今の会議が始まった tick（探索中は None）
         self._meeting_voted = False                # 今の会議の投票の結果が届いたか
+        self._meeting_count = 0                    # これまでに始まった会議の数
+        self._vote_delivered: Dict[int, tuple] = {}  # 会議の番号 → 書いた投票の結果（同じ結果を何度も書かない）
         self._errors = 0
         self._lock = threading.Lock()
         self._kill_decisions: Dict[str, List[dict]] = {n: [] for n in self.names}  # キルの実行を決めた記録
@@ -289,6 +291,13 @@ class RecordingEnv:
         self._vote_listeners.append(fn)
 
     def _deliver_vote(self, v: dict) -> None:
+        # 正式な結果の文は、観測した全員のイベントに入り、何ステップか続けて届くことがある。同じ会議の同じ結果は1回だけ
+        key = (None, True) if v["skipped"] or not v["ejected"] else (v["ejected"], False)
+        prev = self._vote_delivered.get(self._meeting_count)
+        if prev == key:
+            return
+        self._vote_delivered[self._meeting_count] = key
+        fix = prev is not None
         self._meeting_voted = True
         if not v["skipped"] and v["ejected"]:
             self._ejected_names.add(v["ejected"])
@@ -299,9 +308,10 @@ class RecordingEnv:
                 fn(dict(v))
             except Exception:
                 self._warn("vote_listener")
-        self.history.write_system(v["tick"], "vote_result",
-                                  "投票の結果、誰も追放されなかった" if v["skipped"]
-                                  else f"投票の結果、{v['ejected']} が追放された（{v['role']}）", v)
+        text = ("投票の結果、誰も追放されなかった" if key[1]
+                else f"投票の結果、{v['ejected']} が追放された（{v['role']}）")
+        self.history.write_system(v["tick"], "vote_result_fix" if fix else "vote_result",
+                                  ("（訂正）" if fix else "") + text, dict(v, meeting=self._meeting_count))
 
     def _scan_vote_text(self, obs_list: Sequence[Any]) -> None:
         """観測のイベントの文から、サーバーの正式な投票の結果を探す（文の途中にあっても拾う）。"""
@@ -447,6 +457,7 @@ class RecordingEnv:
         phases = [int(getattr(st, "phase", 0) or 0) for st in states.values()]
         if any(p == 1 for p in phases) and self._meeting_start is None:
             self._meeting_start, self._meeting_voted = now, False
+            self._meeting_count += 1
         elif phases and all(p == 0 for p in phases) and self._meeting_start is not None:
             self._meeting_start = None
 

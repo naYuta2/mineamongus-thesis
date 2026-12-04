@@ -544,13 +544,15 @@ class ActionRecorder:
                 continue  # 自分がキルした死体。「見つけた」とは書かない
             victim = self._guess_victim(tick, cp, visible)
             others = sorted(n for n in visible if n != victim)
-            place = self._place()
+            here = self._place()
+            place = self._label_of(room_of(cp))  # 死体のある場所（壁越しや戸口から、隣の部屋の死体が見えることがある）
             if victim:
-                text = f"{place} で、さっきまで見えていた {victim} が死体になっているのを見つけた"
+                text = (f"{place} で、さっきまで見えていた {victim} が死体になっているのを見つけた" if place == here
+                        else f"{here} から、{place} で、さっきまで見えていた {victim} が死体になっているのが見えた")
             else:
-                text = f"{place} で死体を見つけた"
+                text = f"{place} で死体を見つけた" if place == here else f"{here} から、{place} に死体が見えた"
             text += f"。近くに {_names(others)} がいた" if others else "。近くに誰もいなかった"
-            self._emit(first_tick, "corpse", text, victim=victim, place=place, nearby=others,
+            self._emit(first_tick, "corpse", text, victim=victim, place=place, seen_from=here, nearby=others,
                        pos=[round(v, 1) for v in cp])
             if victim:
                 self._seen.pop(victim, None)
