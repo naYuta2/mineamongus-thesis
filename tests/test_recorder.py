@@ -1041,6 +1041,6 @@ def test_step_stats_finds_waiting_imposter(hist):
     assert tr[0]["action"] == "new" and tr[1]["action"] == "resume" and tr[1]["running"] is False
     text = step_stats.analyze(hist.run_dir, show_steps=5)
     assert "code_info.is_running（正確）" in text
-    assert "| imposter | 100 | 800 |" in text      # 100 tick で尾行を終え、800 tick 待たされた
-    assert "| crewmate | 900 | 0 |" in text
+    assert "| imposter | 1 | 900 | 100 | 800 |" in text      # 100 tick で尾行を終え、800 tick 待たされた
+    assert "| crewmate | 1 | 900 | 900 | 0 |" in text
     assert "待たされた時間（中央値）: 800 tick" in text

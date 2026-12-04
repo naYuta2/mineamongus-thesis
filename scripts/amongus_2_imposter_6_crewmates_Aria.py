@@ -146,6 +146,14 @@ def parse_arguments():
                         help="Base dir for per-agent storage (trace/images/memory). "
                              "If set, agents save to <root>/<name>; else ./RQ2/<session>/<name>.")
     parser.add_argument("--max-steps", type=int, default=200)
+    parser.add_argument("--async-steps", action="store_true", default=False,
+                        help="探索中、行動（コード）が終わった人から次を考える（公式は全員が終わるまで待つ）。"
+                             "mineland/aria/async_steps.py を参照")
+    parser.add_argument("--min-think-ticks", type=int, default=100,
+                        help="--async-steps のとき、前に考えてから次に考えるまでの最短の間隔（tick。20 tick ＝ 1 秒）")
+    parser.add_argument("--max-ticks", type=int, default=40000,
+                        help="--async-steps のとき、この tick を超えたら試合を打ち切る"
+                             "（このときは --max-steps を使わない。1ステップが 5 tick になるため）")
     parser.add_argument("--wander", action="store_true",
                         help="LLM を使わず、全員を WanderAgent（歩き回るだけ）にする")
     parser.add_argument("--meeting", choices=["aria", "brain"], default="aria",
@@ -718,7 +726,7 @@ class ThreadSafeWriter:
         pass
 
 
-def run_agent_reasoning(idx, step_i, cur_obs, cur_code_info, cur_done, cur_task_info):
+def run_agent_reasoning(idx, step_i, cur_obs, cur_code_info, cur_done, cur_task_info, save_frame=True):
     agent_name = agents_name[idx]
     writer = ThreadSafeWriter(agent_name, step_i)
     thread_local.stdout_writer = writer
@@ -731,12 +739,13 @@ def run_agent_reasoning(idx, step_i, cur_obs, cur_code_info, cur_done, cur_task_
     # Save the EXACT image fed to this agent's LLM this step, keyed by step_i, so
     # frame_{step}.png aligns 1:1 with game.log / state_timeline step. Only agents
     # that actually reason (input went to the LLM) get a frame for that step.
-    try:
-        _img = to_hwc_rgb(cur_obs[idx]["rgb"])
-        Image.fromarray(_img).save(
-            os.path.join(agent_frame_dirs[agent_name], f"frame_{step_i:03d}.png"))
-    except Exception:
-        pass
+    if save_frame:  # --async-steps でコードが動いている間（LLM を使わない）は画像を残さない
+        try:
+            _img = to_hwc_rgb(cur_obs[idx]["rgb"])
+            Image.fromarray(_img).save(
+                os.path.join(agent_frame_dirs[agent_name], f"frame_{step_i:03d}.png"))
+        except Exception:
+            pass
 
     try:
         action = agents[idx].run(
@@ -800,9 +809,71 @@ def _apply_meeting_dead_context(new_dead_since_last_meeting):
 game_start_time = time.time()
 _disconnect_detected = False
 
+# --async-steps：探索中は、行動が終わった人から次を考える（mineland/aria/async_steps.py）
+async_stepper = None
+if args.async_steps:
+    from mineland.aria.async_steps import AsyncStepper
+    async_stepper = AsyncStepper(active_agents, min_think_ticks=args.min_think_ticks, dedupe=dedupe_events)
+    async_pool = ThreadPoolExecutor(max_workers=max(1, active_agents))
+    print(f"[Async] 行動が終わった人から次を考える（最短の間隔 {args.min_think_ticks} tick、"
+          f"{args.max_ticks} tick で打ち切り）")
+
+
+def _obs_tick(o):
+    try:
+        return int(_get_obs_val(o, "tick") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _async_explore_step(step_i):
+    """--async-steps の探索の1ステップ（5 tick）。コードが動いている人は RESUME、終わった人だけが考える"""
+    global event, done, task_info  # obs と code_info は中身を入れ替える
+    active = [agent_alive.get(agents_name[i], True) or CHARACTERS[i]["role"] == "crewmate"
+              for i in range(active_agents)]
+    async_stepper.collect(obs)  # 直前の step() の観測のイベント（まだ誰も run() に渡していない）をためる
+    chosen = async_stepper.choose(obs, code_info, active)
+    futures = {}
+    for idx, thinks in chosen.items():
+        async_stepper.take_events(idx, obs)
+        futures[async_pool.submit(run_agent_reasoning, idx, step_i, obs, code_info, done, task_info,
+                                  thinks)] = idx
+    actions_map, thinkers = {}, []
+    for future in as_completed(futures):
+        idx = futures[future]
+        try:
+            result = future.result()
+        except Exception as e:
+            print(f"[ERROR] Reasoning: {e}")
+            result = None
+        action = result["action"] if result else None
+        async_stepper.done(idx, action, _obs_tick(obs[idx]), chosen[idx])
+        if action is not None:
+            actions_map[idx] = action
+            if chosen[idx] and int(getattr(action, "type", 0) or 0) == 1:
+                thinkers.append(agents_name[idx])
+    if thinkers:
+        print(f"[Async] tick {_obs_tick(obs[0])}: {', '.join(sorted(thinkers))} が次の行動を決めた")
+    batch_actions = [actions_map.get(idx) or mineland.Action.no_op(1)[0] for idx in range(agents_count)]
+    new_obs, new_ci, new_ev, new_done, new_ti = mland.step(batch_actions)
+    for idx in range(active_agents):
+        obs[idx] = new_obs[idx]
+        code_info[idx] = new_ci[idx]
+    event, done, task_info = new_ev, new_done, new_ti
+
+
+def _all_exploring(obs_list):
+    phases = [_get_obs_val(obs_list[i], "phase") for i in range(active_agents)
+              if obs_list[i] is not None and agent_alive.get(agents_name[i], True)]
+    return bool(phases) and all(p == 0 for p in phases)
+
+
 try:
-    for step_i in range(args.max_steps):
-        if step_i > 0 and step_i % 10 == 0:
+    for step_i in range(10 ** 9 if args.async_steps else args.max_steps):
+        if args.async_steps and step_i > 0 and _obs_tick(obs[0]) > args.max_ticks:
+            print(f"[Async] {args.max_ticks} tick を超えたので打ち切る")
+            break
+        if step_i > 0 and step_i % (200 if args.async_steps else 10) == 0:
             print(f"step: {step_i}")  # task_info にはルール説明の全文が入っているので出さない
 
         # Disconnect detection: any obs slot None → a bot dropped (mineflayer
@@ -897,6 +968,9 @@ try:
                     vote_result_injected = False
 
                 meeting_speaker_idx += 1
+
+            elif async_stepper is not None and _all_exploring(obs):
+                _async_explore_step(step_i)
 
             else:
                 print(f"[Sync] step {step_i}, reasoning for {active_agents} agents")

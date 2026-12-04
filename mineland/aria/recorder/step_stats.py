@@ -91,17 +91,6 @@ def decision_ticks(name: str, tracks: Dict[str, Track], plans: Dict[str, List[di
     return sorted({int(p["tick"]) for p in plans[name] if p.get("tick") is not None})
 
 
-def step_bounds(names, tracks, plans) -> List[int]:
-    """全員の判断の tick をまとめた、ステップの区切り（同期の進め方では、全員がほぼ同じ tick に考える）"""
-    ticks = sorted({t for n in names for t in decision_ticks(n, tracks, plans)})
-    merged: List[int] = []
-    for t in ticks:  # 数 tick しか離れていない判断は同じステップとみなす
-        if merged and t - merged[-1] <= 10:
-            continue
-        merged.append(t)
-    return merged
-
-
 def busy_until(tr: Track, t0: int, t1: int) -> Optional[int]:
     """t0 に始めた行動が終わった tick（t0〜t1 の間）。分からなければ None"""
     obs = tr.between(t0, t1)
@@ -127,36 +116,28 @@ def in_meeting(tr: Track, t0: int, t1: int) -> bool:
     return any(r.get("phase", 0) != 0 for r in tr.between(t0, t1))
 
 
+def intervals(name: str, tracks, plans) -> List[Tuple[int, int]]:
+    """その人が考えてから、次に考えるまでの区間（会議をまたぐものは除く）。
+    公式の進め方では全員が同じ tick に考えるので、全員の区間がそろう。--async-steps では人ごとに違う"""
+    ds = decision_ticks(name, tracks, plans)
+    return [(a, b) for a, b in zip(ds, ds[1:]) if not in_meeting(tracks[name], a, b)]
+
+
 def analyze(history_dir: Path, show_steps: int = 0) -> str:
     roles, names, tracks, plans = load(history_dir)
     if not names:
         return f"{history_dir}/system/*/track.jsonl が見つからない"
-    bounds = step_bounds(names, tracks, plans)
     exact = all(tracks[n].has_running() for n in names)
     out = [f"# 探索のステップの長さ（{history_dir}）", "",
            "コードの終わりの決め方: " + ("code_info.is_running（正確）" if exact
-                                       else "最後に動いた観測（近い値。新しい記録係で回すと正確になる）"), ""]
+                                       else "最後に動いた観測（近い値。新しい記録係で回すと正確になる）"), "",
+           "1区間 ＝ その人が考えてから、次に考えるまで（会議をまたぐものは除く。20 tick ＝ 1 秒）", ""]
 
-    steps = []          # (t0, t1)
-    for t0, t1 in zip(bounds, bounds[1:]):
-        if any(in_meeting(tracks[n], t0, t1) for n in names):
-            continue  # 会議をまたぐステップは除く
-        steps.append((t0, t1))
-    if not steps:
-        return "\n".join(out + ["探索のステップが見つからない"])
-
-    lengths = [t1 - t0 for t0, t1 in steps]
-    out += [f"## ステップ（{len(steps)} 個、会議をまたぐものは除く）", "",
-            f"- 長さ（tick）: 中央値 {statistics.median(lengths):.0f}、平均 {statistics.mean(lengths):.0f}、"
-            f"最大 {max(lengths)}（20 tick ＝ 1 秒）", ""]
-
-    # 役職ごとの、行動の長さと待たされた時間
     per: Dict[str, Dict[str, List[float]]] = {}
     rows = []
-    for t0, t1 in steps:
-        row = {"t0": t0, "len": t1 - t0}
-        for n in names:
-            tr = tracks[n]
+    for n in names:
+        tr = tracks[n]
+        for t0, t1 in intervals(n, tracks, plans):
             st = tr.at(t0)
             if st is None or st.get("ghost"):
                 continue
@@ -164,21 +145,23 @@ def analyze(history_dir: Path, show_steps: int = 0) -> str:
             if end is None:
                 continue
             busy, idle = end - t0, t1 - end
-            role = roles.get(n, "?")
-            d = per.setdefault(role, {"busy": [], "idle": [], "share": []})
+            d = per.setdefault(roles.get(n, "?"), {"len": [], "busy": [], "idle": [], "share": []})
+            d["len"].append(t1 - t0)
             d["busy"].append(busy)
             d["idle"].append(idle)
             d["share"].append(idle / (t1 - t0) if t1 > t0 else 0.0)
-            row[n] = (busy, idle)
-        rows.append(row)
+            rows.append((t0, n, t1 - t0, busy, idle))
+    if not rows:
+        return "\n".join(out + ["探索の区間が見つからない"])
 
-    out += ["## 役職ごとの、自分の行動の長さと、終わってから次に考えるまで待たされた時間（tick）", "",
-            "| 役職 | 行動の長さ（中央値） | 待たされた時間（中央値） | 待たされた時間（平均） | ステップに占める待ちの割合（平均） |",
-            "|---|---|---|---|---|"]
+    out += ["## 役職ごとの、区間の長さ・自分の行動の長さ・終わってから次に考えるまで待たされた時間（tick）", "",
+            "| 役職 | 区間の数 | 区間の長さ（中央値） | 行動の長さ（中央値） | 待たされた時間（中央値） | 待たされた時間（平均） | 区間に占める待ちの割合（平均） |",
+            "|---|---|---|---|---|---|---|"]
     for role in sorted(per):
         d = per[role]
-        out.append(f"| {role} | {statistics.median(d['busy']):.0f} | {statistics.median(d['idle']):.0f} | "
-                   f"{statistics.mean(d['idle']):.0f} | {100 * statistics.mean(d['share']):.0f}% |")
+        out.append(f"| {role} | {len(d['len'])} | {statistics.median(d['len']):.0f} | {statistics.median(d['busy']):.0f} | "
+                   f"{statistics.median(d['idle']):.0f} | {statistics.mean(d['idle']):.0f} | "
+                   f"{100 * statistics.mean(d['share']):.0f}% |")
     out.append("")
 
     # インポスターの尾行：相手との距離が縮まったか
@@ -186,34 +169,36 @@ def analyze(history_dir: Path, show_steps: int = 0) -> str:
     for n in names:
         if roles.get(n) != "imposter":
             continue
+        ds = decision_ticks(n, tracks, plans)
         for p in plans[n]:
             mode, target, t = str(p.get("mode", "")).upper(), p.get("target"), p.get("tick")
             if mode != "KILL" or not target or target not in tracks or t is None:
                 continue
-            i = bisect.bisect_right(bounds, int(t))
-            t_end = bounds[i] if i < len(bounds) else None
-            if t_end is None or in_meeting(tracks[n], int(t), t_end):
+            t = int(t)
+            i = bisect.bisect_right(ds, t)
+            t_end = ds[i] if i < len(ds) else None
+            if t_end is None or in_meeting(tracks[n], t, t_end):
                 continue
-            me0, me1 = tracks[n].at(int(t)), tracks[n].at(t_end)
-            you0, you1 = tracks[target].at(int(t)), tracks[target].at(t_end)
+            me0, me1 = tracks[n].at(t), tracks[n].at(t_end)
+            you0, you1 = tracks[target].at(t), tracks[target].at(t_end)
             if not (me0 and me1 and you0 and you1) or you0.get("ghost"):
                 continue
             d0, d1 = _dist(me0.get("pos"), you0.get("pos")), _dist(me1.get("pos"), you1.get("pos"))
-            # 自分の行動が終わった時点（尾行の終わり）の距離
-            end = busy_until(tracks[n], int(t), t_end) or t_end
+            end = busy_until(tracks[n], t, t_end) or t_end
             me_e, you_e = tracks[n].at(end), tracks[target].at(end)
             de = _dist(me_e.get("pos") if me_e else None, you_e.get("pos") if you_e else None)
             dmin = min((x for x in (_dist(a.get("pos"), (tracks[target].at(a["tick"]) or {}).get("pos"))
-                                    for a in tracks[n].between(int(t), t_end)) if x is not None), default=None)
+                                    for a in tracks[n].between(t, t_end)) if x is not None), default=None)
             if d0 is not None and d1 is not None:
-                chase.append((n, int(t), target, d0, de, d1, dmin, t_end - end))
+                chase.append((n, t, target, d0, de, d1, dmin, t_end - end))
     if chase:
+        ends = [c[4] for c in chase if c[4] is not None]
         out += ["## インポスターの尾行（KILL モードの判断ごと）", "",
                 f"- 判断の数: {len(chase)}",
                 f"- 相手との距離（中央値）: 判断のとき {statistics.median(c[3] for c in chase):.1f} → "
-                f"自分の行動が終わったとき {statistics.median(c[4] for c in chase if c[4] is not None):.1f} → "
+                f"自分の行動が終わったとき {statistics.median(ends) if ends else float('nan'):.1f} → "
                 f"次に考えるとき {statistics.median(c[5] for c in chase):.1f} ブロック",
-                f"- ステップの間に {CLOSE_DIST:.0f} ブロック以内まで近づけた割合: "
+                f"- 次に考えるまでに {CLOSE_DIST:.0f} ブロック以内まで近づけた割合: "
                 f"{100 * sum(1 for c in chase if c[6] is not None and c[6] <= CLOSE_DIST) / len(chase):.0f}%",
                 f"- 尾行を終えてから次に考えるまで待たされた時間（中央値）: {statistics.median(c[7] for c in chase):.0f} tick",
                 ""]
@@ -228,12 +213,10 @@ def analyze(history_dir: Path, show_steps: int = 0) -> str:
         out += ["## インポスターの尾行", "", "KILL モードで相手のいる判断が見つからない", ""]
 
     if show_steps:
-        out += [f"## ステップごと（最初の {show_steps} 個。各人の 行動の長さ/待ち）", "",
-                "| 始まり | 長さ | " + " | ".join(f"{n}（{roles.get(n, '?')[:1]}）" for n in names) + " |",
-                "|---|---|" + "---|" * len(names)]
-        for row in rows[:show_steps]:
-            cells = [f"{row[n][0]}/{row[n][1]}" if n in row else "-" for n in names]
-            out.append(f"| {row['t0']} | {row['len']} | " + " | ".join(cells) + " |")
+        out += [f"## 区間ごと（最初の {show_steps} 個）", "",
+                "| 始まり | 名前 | 役職 | 区間の長さ | 行動の長さ | 待ち |", "|---|---|---|---|---|---|"]
+        for t0, n, ln, busy, idle in sorted(rows)[:show_steps]:
+            out.append(f"| {t0} | {n} | {roles.get(n, '?')} | {ln} | {busy} | {idle} |")
         out.append("")
     return "\n".join(out)
 
