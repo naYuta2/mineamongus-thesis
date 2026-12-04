@@ -571,6 +571,16 @@ if args.meeting == "brain" and not args.wander:
                  "floor_max_per_player": args.floor_max_per_player, "floor_quiet": args.floor_quiet,
                  "floor_first_round": args.floor_first_round},
     )
+if args.meeting == "brain" and brain_bridge is None and not args.wander:
+    print(f"\n{'!'*60}\n  会議サーバー（{args.brain_url}）につながらなかった。この試合の会議は Aria のまま行う\n"
+          f"  （会議サーバーを先に立ててから試合を始める）\n{'!'*60}\n")
+
+# ── 会議の発言と投票を必ず残す：mineland/aria/meeting_log.py（history/system/meetings.md） ──
+if not args.wander:
+    from mineland.aria import meeting_log
+    meeting_log.install(agents[:active_agents], history_dir, lambda: mland._last_tick,
+                        lambda: meeting_log.meeting_no_from(mland))
+
 if args.floor == "bid" and brain_bridge is None:
     print("[Floor] 挙手制は --meeting brain で会議サーバーにつながったときだけ使える。この試合は決まった順番で話す")
 

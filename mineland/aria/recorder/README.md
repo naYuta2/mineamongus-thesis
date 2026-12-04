@@ -276,6 +276,13 @@ python -m mineland.aria.llm_timing <ログ>/history
 モジュールごとの回数と秒（中央値・90%）、画像つきの割合、1回の判断の秒と LLM の回数、よくある呼び出しの並びが出る。
 1回の判断を速くする（計画の C）ときに、どこを削るかを決めるのに使う。
 
+## 会議の発言と投票（`mineland/aria/meeting_log.py`）
+
+`--meeting aria` でも `brain` でも、各エージェントの会議・投票のモジュールを包んで、発言と投票先を必ず残す。
+`history/system/meetings.md`（会議ごとの表）・`history/system/meetings.jsonl`・`main.log` の `[MeetingLog]` の行。
+会議サーバーの `system/brain/meetings_master.md` は、試合の始めにサーバーにつながったときしか残らない。
+つながらなかったときは、試合の始めに `!!!` で囲んだ警告を出し、会議は Aria のまま行う。
+
 ## 信頼度（`mineland/aria/trust_store.py`・`trust.py`）
 
 各エージェントが、生きているほかの全員それぞれをどれくらい信頼しているかを 0〜100 の整数で残す
