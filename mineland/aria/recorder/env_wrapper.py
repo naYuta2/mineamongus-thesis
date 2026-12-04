@@ -55,8 +55,11 @@ def _raw_corpses(obs: Any) -> list:
         except (TypeError, ValueError):
             pos = None
         d = get("distance")
-        out.append({"pos": pos, "dist": round(float(d), 1) if isinstance(d, (int, float)) else None,
-                    "in_sight": get("in_sight")})
+        rec = {"pos": pos, "dist": round(float(d), 1) if isinstance(d, (int, float)) else None,
+               "in_sight": get("in_sight")}
+        if get("sight") is not None:
+            rec["sight"] = get("sight")   # 直した observation_utils.js だけが出す、見えない理由
+        out.append(rec)
     return out
 
 

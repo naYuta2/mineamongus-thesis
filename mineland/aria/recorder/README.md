@@ -276,6 +276,22 @@ python -m mineland.aria.llm_timing <ログ>/history
 モジュールごとの回数と秒（中央値・90%）、画像つきの割合、1回の判断の秒と LLM の回数、よくある呼び出しの並びが出る。
 1回の判断を速くする（計画の C）ときに、どこを削るかを決めるのに使う。
 
+## 見え方の判定の修正（`mineland/sim/mineflayer/observation_utils.js`）
+
+人と死体が見えているか（`in_sight`）は、シミュレータの `observation_utils.js` が決める。公式の版には次の誤りがあり、
+試合で「Admin の外の死体を、壁の向こうの O2 側の廊下から見つけた」記録が出た
+（同じ観測で、死体の 3 ブロック横にいた Olivia は見えていない扱いだった）。直した版をこのリポジトリに置く。
+
+| | 公式 | 直した版 |
+|---|---|---|
+| 向き（左右 60°） | `atan2(-dx, dz)`。mineflayer の yaw（`bot.lookAt` は `atan2(-dx, -dz)`）と南北が逆。角度の差の折り返しも負の数で崩れる | mineflayer に合わせた |
+| 死体を狙う点 | 立つ位置 + 1.5。死体の armor_stand は床より 1.5 下にあるので、床の表面すれすれへの線になり、壁の下の隙間などを抜けうる | 立つ位置 + 2.0（床の 0.5 上、体の高さ） |
+| raycast の例外 | 見える扱い | 見えない扱い |
+
+見えない理由を `sight`（`ok` / `fov` / `blocked` / `error` / `no_eye`）として足した。記録係は `track.jsonl` の
+`raw_corpses` に、死体の `in_sight` と `sight` を残す。テストは `tests/test_observation_utils.py`（node で偽物の bot と壁を使う）。
+公式の Lies We Can See とは見え方が変わるので、比べるときは注意する。元のファイルの md5 は `98e3c83edd8a640a96aa7b6f04c8695b`。
+
 ## 会議の発言と投票（`mineland/aria/meeting_log.py`）
 
 `--meeting aria` でも `brain` でも、各エージェントの会議・投票のモジュールを包んで、発言と投票先を必ず残す。
