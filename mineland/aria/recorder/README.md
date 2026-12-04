@@ -348,3 +348,13 @@ python -m pytest tests/test_recorder.py -q
 
 座標の部屋の割り当て（`rooms.py`）は、公式実装（MIT License）の
 `mineland/aria/state/base.py` の `_pos_to_room` を移したもの。
+
+### human_view：LLM に見せる記憶と、探索の JS に渡す座標
+
+- `summarize_for_context` の「Alive players:」の行を、記憶の古さで書き分ける：
+  今見えている → 座標と部屋（in sight now）／600 tick 以内 → 座標と部屋（may have moved）／
+  それより前 → 部屋だけ（current position unknown）／最後に見た場所に来たのに見えない → not there anymore。
+- 探索の codegen（MoveModule）のプランの文に、狙う相手の記憶の座標と「JS で人を探さない」決まりを足す。
+  見えない人は bot のすり替えで見つからず、公式の例どおりの JS が黙って空回りしていた（棒立ち）。
+- 「not there anymore」の人は、キルの相手選び（nearest_recent）と尾行の JS（last_seen）でも追わない。
+- `--module-policy vlm` のときは、キルの JS の目撃者の確認を切る（`--witness-range` の既定が 0）。

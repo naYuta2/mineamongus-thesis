@@ -117,6 +117,26 @@ def recent_players(sb: Any, recent_ticks: int) -> Dict[str, Any]:
     return out
 
 
+def _in_sight_now(sb: Any) -> Dict[str, Any]:
+    """今のステップで見えている人 → 距離（privileged の state_builder の _current_visible。見え方の絞りの後）"""
+    out = {}
+    for v in _get(sb, "_current_visible", []) or []:
+        n = _get(v, "name")
+        if n:
+            out[n] = _get(v, "distance")
+    return out
+
+
+def is_gone(sb: Any, p: Any) -> bool:
+    """最後に見た位置のすぐそば（reacquire_range 以内）に自分が来ているのに、今は見えていない。
+    人間なら「もうここにはいない」とわかる。古い位置を追い続ける空回りを止めるために使う"""
+    own, pos = _get(sb, "own_position"), _get(p, "position")
+    if own is None or pos is None or _get(p, "name") in _in_sight_now(sb):
+        return False
+    d = sum((float(a) - float(b)) ** 2 for a, b in zip(pos, own)) ** 0.5
+    return d <= _cfg.reacquire_range
+
+
 def nearest_recent(sb: Any, recent_ticks: int) -> Optional[str]:
     own = _get(sb, "own_position")
     if own is None:
@@ -124,7 +144,7 @@ def nearest_recent(sb: Any, recent_ticks: int) -> Optional[str]:
     mate = _get(sb, "teammate")
     best, best_d = None, float("inf")
     for name, p in recent_players(sb, recent_ticks).items():
-        if name == mate:
+        if name == mate or is_gone(sb, p):
             continue
         pos = p.position
         d = sum((a - b) ** 2 for a, b in zip(pos, own)) ** 0.5
@@ -141,7 +161,150 @@ def last_seen(name: Optional[str], target: Optional[str]) -> Optional[tuple]:
     if sb is None:
         return None
     p = recent_players(sb, _cfg.recent_ticks).get(target)
-    return tuple(p.position) if p is not None else None
+    return tuple(p.position) if p is not None and not is_gone(sb, p) else None
+
+
+# ── 2b. LLM に見せる記憶 ───────────────────────────────────────────────
+#
+# 公式の privileged の state_builder は「Alive players:」の下に、全員の最後の座標と「何 tick 前に見たか」を
+# 期限なしで並べる。そのままだと、探索の判断が古い座標を「すぐ近くにいる」と読み続ける。そこで人の記憶に寄せて
+#   今見えている            → 座標と部屋、"in sight now"
+#   recent_ticks 以内に見た → 座標と部屋、"may have moved"
+#   それより前              → 部屋だけ、"current position unknown"
+#   最後に見た場所に来たのに見えない → "not there anymore"
+# と書き直す。キルの相手選び（nearest_recent）と尾行の JS（last_seen）も同じ区切りを使う。
+
+
+def _room(pos: Any) -> str:
+    from mineland.aria.recorder.rooms import room_of
+    return room_of(pos) or "?"
+
+
+def _xyz(pos: Any) -> str:
+    return f"({pos[0]:.1f}, {pos[1]:.1f}, {pos[2]:.1f})"
+
+
+def memory_of(sb: Any, name: str) -> Dict[str, Any]:
+    """name についての自分の記憶。kind は now / recent / old / gone / never"""
+    p = (_get(sb, "players", {}) or {}).get(name)
+    if p is None or _get(p, "position") is None or int(_get(p, "last_seen_tick", -1)) < 0:
+        return {"kind": "never"}
+    pos = tuple(_get(p, "position"))
+    age = max(0, int(_get(sb, "tick", 0) or 0) - int(_get(p, "last_seen_tick", -1)))
+    now = _in_sight_now(sb)
+    if name in now:
+        kind = "now"
+    elif is_gone(sb, p):
+        kind = "gone"
+    elif age <= _cfg.recent_ticks:
+        kind = "recent"
+    else:
+        kind = "old"
+    return {"kind": kind, "pos": pos, "age": age, "room": _room(pos), "dist": now.get(name)}
+
+
+def player_line(sb: Any, name: str) -> str:
+    m = memory_of(sb, name)
+    k = m["kind"]
+    if k == "never":
+        return f"  {name}: never seen"
+    if k == "now":
+        d = f", dist={m['dist']:.0f}" if m.get("dist") else ""
+        return f"  {name}: {_xyz(m['pos'])} [{m['room']}]  (in sight now{d})"
+    if k == "recent":
+        return f"  {name}: last seen {m['age']}t ago at {_xyz(m['pos'])} [{m['room']}]  (may have moved)"
+    if k == "gone":
+        return (f"  {name}: last seen {m['age']}t ago in {m['room']}  (you are at that spot and do not see "
+                f"{name}: not there anymore, current position unknown)")
+    return f"  {name}: last seen {m['age']}t ago in {m['room']}  (current position unknown)"
+
+
+def rewrite_player_lines(text: str, sb: Any) -> str:
+    """summarize_for_context の「Alive players:」の下の行を、player_line で書き直す"""
+    if not isinstance(text, str) or "Alive players:" not in text:
+        return text
+    names = set((_get(sb, "players", {}) or {}).keys())
+    lines = text.split("\n")
+    i = lines.index("Alive players:") if "Alive players:" in lines else -1
+    if i < 0:
+        return text
+    j = i + 1
+    shown = []
+    while j < len(lines) and lines[j].startswith("  ") and lines[j][2:].split(":", 1)[0] in names:
+        shown.append(lines[j][2:].split(":", 1)[0])
+        j += 1
+    lines[i + 1:j] = [player_line(sb, n) for n in shown]
+    return "\n".join(lines)
+
+
+def _wrap_summary(sb: Any) -> None:
+    orig = getattr(sb, "summarize_for_context", None)
+    if not callable(orig) or getattr(orig, "_human_view", False):
+        return
+
+    def summarize_for_context(*args, **kwargs):
+        text = orig(*args, **kwargs)
+        try:
+            return rewrite_player_lines(text, sb)
+        except Exception:
+            return text
+
+    summarize_for_context._human_view = True  # type: ignore[attr-defined]
+    sb.summarize_for_context = summarize_for_context
+
+
+# ── 2c. 探索の codegen に、相手の座標を記憶から渡す ──────────────────────
+#
+# 公式の codegen の例は「名前で bot.nearestEntity を引き、なければ固定の点 GoalXZ(90, 60) へ」。見えない人は
+# 5 のすり替えで見つからないので、黙って空回りしていた。人を JS で探させず、記憶の座標へ歩かせる。
+
+_MOVE_PLAN = __import__("re").compile(r"Navigate toward '([^']+)'")
+
+CODEGEN_RULE = (
+    "HUMAN-VIEW RULE: bot.nearestEntity / bot.players / bot.entities only return players that are in sight "
+    "right now. Do NOT look players up in code. Walk to the coordinates given below with "
+    "bot.pathfinder.goto(new GoalNear(x, y, z, 2)). If nobody is there when you arrive, simply finish: "
+    "you will decide again with fresh observations."
+)
+
+
+def codegen_hint(sb: Any, target: Optional[str]) -> str:
+    lines = [CODEGEN_RULE]
+    if target and target.lower() != "wander":
+        m = memory_of(sb, target)
+        k = m["kind"]
+        if k in ("now", "recent"):
+            when = "is in sight" if k == "now" else f"was last seen {m['age']} ticks ago"
+            x, y, z = m["pos"]
+            lines.append(f"{target} {when} at ({x:.1f}, {y:.1f}, {z:.1f}) [{m['room']}]: "
+                         f"go to GoalNear({x:.1f}, {y:.1f}, {z:.1f}, 2).")
+        elif k == "old":
+            x, y, z = m["pos"]
+            lines.append(f"{target}'s position is unknown (last seen in {m['room']} {m['age']} ticks ago). "
+                         f"To look around there, go to GoalNear({x:.1f}, {y:.1f}, {z:.1f}, 3).")
+        else:
+            lines.append(f"{target}'s position is unknown and they are not where you last saw them. "
+                         f"Walk to a different room to look for people.")
+    return "\n".join(lines)
+
+
+def _wrap_codegen(agent: Any, sb: Any) -> None:
+    mm = _get(agent, "move_module")
+    cg = _get(mm, "_codegen")
+    orig = getattr(cg, "generate", None)
+    if not callable(orig) or getattr(orig, "_human_view", False):
+        return
+
+    def generate(short_term_plan, *args, **kwargs):
+        try:
+            m = _MOVE_PLAN.search(str(short_term_plan))
+            short_term_plan = f"{short_term_plan}\n\n{codegen_hint(sb, m.group(1) if m else None)}"
+        except Exception:
+            pass
+        return orig(short_term_plan, *args, **kwargs)
+
+    generate._human_view = True  # type: ignore[attr-defined]
+    cg.generate = generate
 
 
 # ── 3・4. 尾行とキルの JS ──────────────────────────────────────────────
@@ -338,6 +501,8 @@ def install(agents: Sequence[Any], cfg: Optional[HumanViewConfig] = None, adapte
             _wrap_parse(a.env_adapter)
         if sb is not None:
             _wrap_nearest(sb)
+            _wrap_summary(sb)
+            _wrap_codegen(a, sb)
             if name:
                 _builders[name] = sb
         _wrap_run(a)

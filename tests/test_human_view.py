@@ -59,7 +59,7 @@ def test_corpses_untouched_when_raw_does_not_match():
 # ── 狙う相手 ─────────────────────────────────────────────────────────
 
 def test_nearest_only_among_recently_seen_alive_non_teammates():
-    sb = builder(players=[P("Steve", (30.0, 0, 0), 900), P("Noah", (5.0, 0, 0), 100),   # Noah は 900 tick 前
+    sb = builder(players=[P("Steve", (30.0, 0, 0), 900), P("Noah", (15.0, 0, 0), 100),   # Noah は 900 tick 前
                           P("Olivia", (2.0, 0, 0), 990), P("Jason", (3.0, 0, 0), 995, dead=True),
                           P("Ethan", None, -1)], mate="Olivia")
     assert hv.nearest_recent(sb, 600) == "Steve"
@@ -347,3 +347,74 @@ def test_install_wraps_run_and_raises_stalk_distance():
     assert hv._WRAP_MARK in agent.run().code and agent.kill_module.stalk_giveup_distance == 40.0
     hv.install([agent], adapter_cls=Adapter)                   # 2回呼んでも二重に包まない
     assert agent.run().code.count(hv._WRAP_MARK) == 1
+
+
+# ── LLM に見せる記憶と、探索の codegen に渡す座標 ─────────────────────────
+
+def mem_builder(own=(80.0, 0.0, 58.0), visible=()):
+    sb = builder(tick=2000, own=own, name="Olivia", players=[
+        P("Michael", (82.0, 0.0, 60.0), 1150),    # Weapons、850 tick 前
+        P("Steve", (100.0, 0.0, 80.0), 1900),     # Cafeteria、100 tick 前
+        P("Noah", (95.0, 0.0, 56.0), 2000),       # 今見えている
+        P("Ethan", None, -1),
+    ])
+    sb._current_visible = [{"name": n, "distance": 15.0} for n in visible]
+    return sb
+
+
+SUMMARY = ("Own position: (80.0, 0.0, 58.0) [Weapons]\nAlive players:\n"
+           "  Michael: (82.0, 0.0, 60.0)  (850t ago)\n  Steve: (100.0, 0.0, 80.0)  (100t ago)\n"
+           "  Noah: (95.0, 0.0, 56.0)  (0t ago)\n  Ethan: unknown  (never seen)\nRecent chat:\n  (none)")
+
+
+def test_player_lines_follow_how_old_the_memory_is():
+    sb = mem_builder(own=(120.0, 0.0, 80.0), visible=["Noah"])
+    out = hv.rewrite_player_lines(SUMMARY, sb)
+    assert "  Michael: last seen 850t ago in Weapons  (current position unknown)" in out
+    assert "(82.0" not in out                                   # 古い座標は見せない
+    assert "  Steve: last seen 100t ago at (100.0, 0.0, 80.0) [Cafeteria]  (may have moved)" in out
+    assert "  Noah: (95.0, 0.0, 56.0) [O2]  (in sight now, dist=15)" in out
+    assert "  Ethan: never seen" in out
+    assert out.startswith("Own position") and out.endswith("Recent chat:\n  (none)")
+
+
+def test_memory_is_gone_when_standing_on_the_spot_without_seeing_them():
+    sb = mem_builder(own=(83.0, 0.0, 59.0))                    # Michael を最後に見た場所に立っている
+    sb.players["Michael"].last_seen_tick = 1950                 # 最近でも
+    assert hv.memory_of(sb, "Michael")["kind"] == "gone"
+    assert "not there anymore" in hv.player_line(sb, "Michael")
+    assert hv.nearest_recent(sb, 600) != "Michael"              # キルの相手にも選ばない
+    hv._builders["Olivia"] = sb
+    assert hv.last_seen("Olivia", "Michael") is None
+    sb._current_visible = [{"name": "Michael", "distance": 2.0}]
+    assert hv.memory_of(sb, "Michael")["kind"] == "now"
+
+
+def test_codegen_hint_gives_coordinates_from_memory():
+    sb = mem_builder(own=(120.0, 0.0, 80.0))
+    assert "GoalNear(100.0, 0.0, 80.0, 2)" in hv.codegen_hint(sb, "Steve")
+    old = hv.codegen_hint(sb, "Michael")
+    assert "unknown" in old and "GoalNear(82.0, 0.0, 60.0, 3)" in old
+    assert "different room" in hv.codegen_hint(sb, "Ethan")
+    w = hv.codegen_hint(sb, "wander")
+    assert w == hv.CODEGEN_RULE and "Do NOT look players up" in w
+
+
+def test_install_wraps_summary_and_move_codegen():
+    sb = mem_builder(own=(120.0, 0.0, 80.0))
+    sb.summarize_for_context = lambda module_name, **k: SUMMARY
+    seen = {}
+
+    def gen(plan, obs="", **k):
+        seen["plan"] = plan
+        return "ACTION"
+    agent = NS(bot_name="Olivia", state_builder=sb, move_module=NS(_codegen=NS(generate=gen)),
+               run=lambda *a, **k: NS(code=""))
+    hv.install([agent], adapter_cls=type("A", (), {"build_kill_js": staticmethod(lambda *a, **k: "")}))
+    assert "(current position unknown)" in sb.summarize_for_context("move")
+    assert agent.move_module._codegen.generate("Navigate toward 'Steve' safely. reason", "ctx") == "ACTION"
+    assert seen["plan"].startswith("Navigate toward 'Steve' safely. reason\n\nHUMAN-VIEW RULE")
+    assert "GoalNear(100.0, 0.0, 80.0, 2)" in seen["plan"]
+    hv.install([agent], adapter_cls=type("A", (), {"build_kill_js": staticmethod(lambda *a, **k: "")}))
+    agent.move_module._codegen.generate("Navigate toward 'Steve' safely.")
+    assert seen["plan"].count("HUMAN-VIEW RULE") == 1          # 2回呼んでも二重に包まない

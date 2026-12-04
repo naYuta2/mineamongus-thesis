@@ -166,8 +166,9 @@ def parse_arguments():
                              "死亡は会議で知らせる。mineland/aria/human_view.py を参照")
     parser.add_argument("--human-recent-ticks", type=int, default=600,
                         help="--human-view のとき、狙う相手はこの tick 以内に見た人から選ぶ")
-    parser.add_argument("--witness-range", type=float, default=24.0,
-                        help="--human-view のとき、キルの直前にこの距離以内で見通しの通る人がいればキルしない")
+    parser.add_argument("--witness-range", type=float, default=None,
+                        help="--human-view のとき、キルの直前にこの距離以内で見通しの通る人がいればキルしない。"
+                             "既定は 24。--module-policy vlm のときは、キルするかを VLM が画面で決めるので 0（確かめない）")
     parser.add_argument("--no-llm-timing", dest="llm_timing", action="store_false", default=True,
                         help="LLM の呼び出しの回数と時間を history/system/llm_calls.jsonl に残さない")
     parser.add_argument("--no-trust", dest="trust", action="store_false", default=True,
@@ -540,10 +541,15 @@ if not args.vision:
 # ── 人間と同じ見え方（--human-view）：mineland/aria/human_view.py ──
 if args.human_view and not args.wander:
     from mineland.aria import human_view
+    if args.witness_range is None:
+        # キルするかの判断は一か所に：VLM のキルは画面で目撃者を見て決めるので、JS では確かめ直さない
+        args.witness_range = 0.0 if args.module_policy == "vlm" else 24.0
     human_view.install(agents[:active_agents], human_view.HumanViewConfig(
         recent_ticks=args.human_recent_ticks, witness_range=args.witness_range))
     print(f"[HumanView] 見えている人と死体だけを使う（狙うのは {args.human_recent_ticks} tick 以内に見た人、"
-          f"目撃者の確認 {args.witness_range:.0f} ブロック）")
+          + (f"目撃者の確認 {args.witness_range:.0f} ブロック）" if args.witness_range > 0
+             else "目撃者の確認は JS ではしない）")
+          + "。LLM に見せる位置は記憶の古さで書き分け、探索の JS には記憶の座標を渡す")
 
 # ── 探索中の信頼度：mineland/aria/trust.py（会議中の信頼度は会議サーバーが書く） ──
 trust_tracker = None
