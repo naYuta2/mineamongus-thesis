@@ -172,6 +172,8 @@ def parse_arguments():
                              "偽タスクの一覧と座標の修正はどちらでも入る。mineland/aria/fake_task.py を参照")
     parser.add_argument("--official-fake-task", action="store_true", default=False,
                         help="インポスターのタスクのふりを公式のまま（一覧が空で mission=none になる）にする")
+    parser.add_argument("--official-kill-flow", action="store_true", default=False,
+                        help="尾行（vlm_stalk）の後も、公式どおり次の1回を探索に変える。mineland/aria/kill_flow.py を参照")
     parser.add_argument("--human-view", action="store_true", default=False,
                         help="人間と同じ見え方：見えている人と死体だけを使い、尾行は最後に見た位置へ、キルの前に目撃者を確かめ、"
                              "死亡は会議で知らせる。mineland/aria/human_view.py を参照")
@@ -587,6 +589,12 @@ if args.human_view and not args.wander:
           + (f"目撃者の確認 {args.witness_range:.0f} ブロック）" if args.witness_range > 0
              else "目撃者の確認は JS ではしない）")
           + "。LLM に見せる位置は記憶の古さで書き分け、探索の JS には記憶の座標を渡す")
+
+# ── キルの流れ：尾行の後に探索へ変えない（mineland/aria/kill_flow.py） ──
+if not args.official_kill_flow and not args.wander:
+    from mineland.aria import kill_flow
+    _kf = kill_flow.install(agents[:active_agents])
+    print(f"[KillFlow] {', '.join(_kf) or '誰も'}：尾行の後は探索に変えない（目撃者・遠すぎ・見失ったときは公式どおり）")
 
 # ── 探索中の信頼度：mineland/aria/trust.py（会議中の信頼度は会議サーバーが書く） ──
 trust_tracker = None

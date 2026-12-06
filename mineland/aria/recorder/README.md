@@ -375,3 +375,11 @@ python -m pytest tests/test_recorder.py -q
 試合のたびに world にコピーされる元のほうを書き換え、初回だけ `*.orig` を残す）、インポスターの personal message、
 クルーのタスクの codegen の指示（「90 秒」）、記録係の `cooldown_ticks`。既定は公式の値なので、付けなければ論文どおり。
 amongus_2im は instance_id の違う試合でも共通なので、同時に違う値で回さないこと。
+
+### kill_flow：尾行の後に探索へ変えない（`--official-kill-flow` で公式のまま）
+
+公式の Aria は KillModule の結果が尾行（vlm_stalk）でも、次の1回を強制的に探索にする（`_vlm_kill_deferred`）。
+尾行で近づいた直後に別の方向へ歩き、次の kill でまた戻るので、CT が明けた後に往復していた。
+`mineland/aria/kill_flow.py` がインポスターの kill_module を包み、尾行の結果を `vlm_stalk_continue` に変えて
+切り替えの対象から外す。目撃者がいてやめた・遠すぎた・（`--human-view` で）相手を見失ったときは公式どおり。
+ログに `[KillFlow] James: Michael への尾行を続ける…` が出る。
