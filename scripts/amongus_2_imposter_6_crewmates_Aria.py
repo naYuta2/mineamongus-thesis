@@ -25,6 +25,7 @@ Usage:
 """
 
 import os
+import random
 import sys
 import signal
 import argparse
@@ -167,6 +168,12 @@ def parse_arguments():
     parser.add_argument("--kill-cooldown", type=int, default=3600,
                         help="キルの CT（試合の開始時・会議の後・キルの後）。データパック・インポスターへの説明・記録係を合わせる。"
                              "公式は 3600（3 分）")
+    parser.add_argument("--crew-tasks", type=int, default=None,
+                        help="クルー 1 人のタスクの数。付けると試合ごとに割り当てを作り直す（1 人のタスクは全部違う部屋・"
+                             "互いに遠い場所）。データパック・タスク勝ちの数・personal message を合わせる。"
+                             "付けなければ公式の固定の割り当て（3 個）。mineland/aria/crew_tasks.py を参照")
+    parser.add_argument("--task-seed", type=int, default=None,
+                        help="--crew-tasks の割り当ての乱数の seed（同じ seed なら同じ割り当て）。付けなければ毎回変わる")
     parser.add_argument("--official-attack-ready", action="store_true", default=False,
                         help="データパックの「アタック可能」の表示を公式のまま（CT 1200 のころの数字）にする。"
                              "既定では CT に合わせ、キルの次の tick に 0 になるようにする")
@@ -289,6 +296,26 @@ def load_personal_message(agent_name, task_id):
         return None
 
 
+# ── クルーのタスクの割り当て（--crew-tasks）：personal message を作る前に決める ──
+from mineland.aria import crew_tasks  # noqa: E402
+from mineland.aria.fake_task import parse_locations as _parse_locations  # noqa: E402
+
+TASK_LOCATIONS = {}
+for _c in CHARACTERS:                      # 20 か所の座標はインポスターの personal message にある
+    if _c["role"] == "imposter":
+        TASK_LOCATIONS = _parse_locations(load_personal_message(_c["name"], args.task))
+        if TASK_LOCATIONS:
+            break
+CREW_TASKS = None
+if args.crew_tasks is not None:
+    if args.task_seed is None:
+        args.task_seed = random.randrange(10 ** 6)
+    if not TASK_LOCATIONS:
+        raise SystemExit("[CrewTasks] インポスターの personal message にタスクの場所（All mission locations）がない")
+    CREW_TASKS = crew_tasks.assign([c["name"] for c in CHARACTERS if c["role"] == "crewmate"],
+                                   args.crew_tasks, TASK_LOCATIONS, seed=args.task_seed)
+
+
 def build_aria_config(char: dict, model: str, preset_name: str, overrides: dict) -> AriaConfig:
     """Build AriaConfig for one character, applying overrides from YAML/CLI."""
     preset_fn = PRESETS[preset_name]
@@ -299,8 +326,9 @@ def build_aria_config(char: dict, model: str, preset_name: str, overrides: dict)
         "vlm_model": model,
         "all_players": [{"name": c["name"], "color": c["color"]} for c in CHARACTERS],
         "player_id_map": PLAYER_ID_MAP,
-        "personal_message": game_timing.personal_message(load_personal_message(char["name"], args.task),
-                                                         args.kill_cooldown),
+        "personal_message": crew_tasks.personal_message(
+            game_timing.personal_message(load_personal_message(char["name"], args.task), args.kill_cooldown),
+            CREW_TASKS.get(char["name"]) if CREW_TASKS else None, TASK_LOCATIONS),
         "teammate_imposter": char.get("teammate"),
     }
     for key, val in overrides.items():
@@ -483,6 +511,19 @@ if _timing_hits["mission"] != 20 or _timing_hits["kill_cd"] != 3 or _timing_hits
         or (not args.official_attack_ready and _timing_hits["relay"] != 2):
     print("[Timing] 警告：データパックの書き換えた数が想定（タスク 20・キルの CT 3・アタック可能の表示 2・中継 2）と違う")
 
+_crew_hits = crew_tasks.patch_datapack(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", game_timing.FUNCTIONS_REL), CREW_TASKS)
+if CREW_TASKS:
+    _n = args.crew_tasks
+    print(f"[CrewTasks] クルー 1 人 {_n} 個（seed {args.task_seed}）：データパックの割り当て {_crew_hits['give']} 個・"
+          f"タスク勝ちの数 {_crew_hits['win']} か所を合わせた")
+    for _line in crew_tasks.describe(CREW_TASKS, TASK_LOCATIONS):
+        print(f"[CrewTasks]   {_line}")
+    if _crew_hits["give"] != _n * len(CREW_TASKS) or _crew_hits["win"] < 3:
+        print("[CrewTasks] 警告：データパックの書き換えた数が想定と違う（give5.mcfunction・tick.mcfunction を確かめて）")
+else:
+    print(f"[CrewTasks] 公式の固定の割り当て（1 人 3 個）。タスク勝ちの数 {_crew_hits['win']} か所を 3 に戻した")
+
 mland = mineland.make(
     task_id=task_id,
     agents_count=len(CHARACTERS),
@@ -575,6 +616,10 @@ mland = RecordingEnv(
     config=RecorderConfig(cooldown_ticks=args.kill_cooldown),
 )
 mland.record(obs)  # reset() の観測（スタート地点）も記録する
+if CREW_TASKS:
+    mland.history.write_system(0, "crew_tasks", f"crew tasks (seed {args.task_seed}): "
+                               + "; ".join(crew_tasks.describe(CREW_TASKS, TASK_LOCATIONS)),
+                               {"seed": args.task_seed, "tasks": CREW_TASKS})
 if args.llm_timing:
     # 計画の 0：LLM の呼び出しの回数と時間を history/system/llm_calls.jsonl・decisions.jsonl に残す
     from mineland.aria import llm_timing

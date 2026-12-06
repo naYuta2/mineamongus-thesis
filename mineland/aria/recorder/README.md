@@ -368,6 +368,20 @@ python -m pytest tests/test_recorder.py -q
 `--fake-task-ticks` にする（0 なら公式の 90 秒）。`--official-fake-task` で公式のままにできる。
 ログに `[FakeTask] James → mission7 (107, 65, 87)、200 tick` が出る。
 
+### crew_tasks：クルーのタスクの割り当て（`--crew-tasks N` / `--task-seed S`）
+
+公式は 1 人 3 個を名前の直書きで固定している（`missions/give5.mcfunction`。毎試合同じで、Noah は 3 つとも
+Communications・Storage 付近、Michael は 3 つとも上側の Hallway・Weapons と、区域が固まっている人が多い）。
+`--crew-tasks N` を付けると、試合ごとに `mineland/aria/crew_tasks.py` が割り当てを作る。
+- 1 人 N 個。1 人のタスクは全部違う部屋にし、互いに遠い場所を選ぶ。20 か所はなるべく偏りなく使う（共有は公式と同じく許す）
+- 同じ割り当てで 3 か所を書き換える：`give5.mcfunction` の直書きの行（`scoreboard players set <名前> missionN 0` と
+  `tag <名前> add mN_get`）、`tick.mcfunction` のタスク勝ちの数（`mission_done_count=3` などの 3 を N に）、
+  クルーの personal message の「Your missions are」「Mission Location」
+- Aria は自分のスコア `mission1`〜`mission20` の 0/1 だけを見るので、未完了の一覧は自動で合う
+- 割り当ては起動時に `[CrewTasks]` で出し、`history/system/truth.jsonl` にも `crew_tasks`（seed つき）で残す。
+  同じ割り当てで比べたいときは `--task-seed` を固定する
+- 付けなければ公式の固定の割り当て（`give5` を `.orig` に戻し、タスク勝ちの数も 3 に戻す）
+
 ### game_timing：タスクの時間とキルの CT（`--mission-ticks` 既定 1800 / `--kill-cooldown` 既定 3600）
 
 同じ値が4か所にあるので、`mineland/aria/game_timing.py` が1つの値から合わせる：
