@@ -115,6 +115,7 @@ class Vec3 {
   constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
   offset(dx, dy, dz) { return new Vec3(this.x + dx, this.y + dy, this.z + dz); }
   distanceTo(o) { return Math.hypot(this.x - o.x, this.y - o.y, this.z - o.z); }
+  clone() { return new Vec3(this.x, this.y, this.z); }
 }
 class GoalNear { constructor(x, y, z, r) { this.x = x; this.y = y; this.z = z; this.r = r; } }
 const log = { goto: [], attack: [], console: [] };
@@ -138,7 +139,9 @@ const bot = {
     for (const [n, p] of Object.entries(sc.after_goto || {})) players[n].entity.position = new Vec3(...p);
   } },
   lookAt: async () => {},
-  attack: (e) => log.attack.push(e.username),
+  attack: (e) => { log.attack.push(e.username); if (sc.fall) players[e.username].gamemode = 3; },
+  waitForTicks: async () => {},
+  entities: {},
 };
 const origLog = console.log;
 console.log = (...a) => log.console.push(a.join(' '));
@@ -171,6 +174,20 @@ def test_js_kills_visible_target_without_witnesses(tmp_path):
     res = run_js(tmp_path, code, name="James", me=[0, 0, 0], yaw=SOUTH, players={
         "Steve": {"pos": [0, 0, 6]}, "Olivia": {"pos": [1, 0, 1]}})
     assert res["attack"] == ["Steve", "Steve"]
+
+
+def test_js_writes_killed_only_when_target_fell(tmp_path, monkeypatch):
+    out = tmp_path / "hunt"
+    monkeypatch.setattr(hv, "KILL_OUT_DIR", str(out))
+    code = hv.build_kill_js_human("James", 30, True, target_name="Steve")
+    sc = dict(name="James", me=[0, 0, 0], yaw=SOUTH, players={"Steve": {"pos": [0, 0, 6]}})
+    res = run_js(tmp_path, code, **sc)
+    assert any("but not fallen" in c for c in res["console"]) and not (out / "James.json").exists()
+    res = run_js(tmp_path, code, fall=True, **sc)
+    rec = json.loads((out / "James.json").read_text())
+    assert any("Steve fell" in c for c in res["console"])
+    assert rec["result"] == "killed" and rec["target"] == "Steve" and rec["pos"] == [0, 0, 6]
+    assert rec["source"] == "vlm" and isinstance(rec["kill_ms"], (int, float))
 
 
 def test_js_calls_off_kill_when_someone_can_see(tmp_path):

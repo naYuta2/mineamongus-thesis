@@ -5,6 +5,10 @@
   combat_tick が次の tick に atk_ready を 0 にする（game_timing が combat_tick の数字を CT に合わせた場合）。
   会議の後（meeting_cleanup が CT を設定する）は、phase が 0 以外だったのが meeting_guard_ticks 以内なら除く。
   現場は、1→0 を見たときの自分の位置。狩りの JS（hunt.py）が倒したのを確かめたときは、その場所と相手で上書きする。
+補助：JS（狩りの JS と、VLM の確認からのキルの JS）は、叩いた後に相手が倒れた（観戦・透明・死体の armor_stand）のを
+  確かめると /tmp/aria_hunt/<名前>.json に killed と時刻（kill_ms）を書く。それを毎回の update で読み、
+  1→0 が届かなかったキルも記録する。さらに、そのキルから kill_cooldown の間は atk_ready を 0 として扱う
+  （死体の処理が右側の表示を ghost に替えると atk_ready の変化が届かなくなる問題の保険。本命は game_timing の relay）。
 
 キルの後にすること
   1. 逃げる：狩りの JS は倒したのを確かめたら、その JS の中で逃げ先へ歩く。それ以外のキル（VLM の確認からの
@@ -20,6 +24,7 @@ from __future__ import annotations
 import json
 import math
 import threading
+import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -33,6 +38,7 @@ class KillSiteConfig:
     escape_ticks: int = 180          # 逃げる JS の長さの上限
     meeting_guard_ticks: int = 200   # 会議の後、この間の 1→0 はキルとみなさない
     start_guard_ticks: int = 200     # 試合の始め、この間の 1→0 はキルとみなさない
+    kill_cooldown: int = 3600        # JS が倒したのを確かめたキルから、この間は atk_ready を 0 として扱う（0 で外す）
 
 
 @dataclass
@@ -51,6 +57,8 @@ class _Track:
     last_meeting_tick: int = -10 ** 9
     site: Optional[Site] = None
     locs: List[Tuple[float, float, float]] = field(default_factory=list)
+    seen_kill_ms: Optional[int] = None   # 読んだ JS の結果（kill_ms）。同じ結果を 2 回数えない
+    confirmed_tick: Optional[int] = None  # JS が倒したのを確かめたキルの tick（CT の見張りに使う）
 
 
 _cfg = KillSiteConfig()
@@ -96,7 +104,7 @@ def record_kill(name: str, pos, tick: int, victim: Optional[str] = None, escaped
     t = track(name)
     s = t.site
     if s is not None and not s.over and abs(tick - s.tick) <= 400 and _hdist(s.pos, pos) <= 8:
-        if source == "hunt":                 # 狩りの JS の方が、場所と相手が正確
+        if source in ("hunt", "vlm"):        # JS が確かめた方が、場所と相手が正確
             s.pos, s.victim = tuple(pos), victim or s.victim
         s.escaped = s.escaped or escaped
         return s
@@ -104,6 +112,30 @@ def record_kill(name: str, pos, tick: int, victim: Optional[str] = None, escaped
     who = f"{victim} を" if victim else ""
     print(f"[KillSite] {name} が {_room(pos)} {tuple(round(v, 1) for v in pos)} で{who}キルした（tick {tick}、{source}）")
     return t.site
+
+
+def on_outcome(name: str, game_state: Any, out: Optional[dict], now_ms: Optional[float] = None) -> Optional[Site]:
+    """JS（狩りの JS か、VLM の確認からのキルの JS）が書いた結果を読む。新しい「倒した」ならキルとして記録する。
+    atk_ready の 1→0 が mineflayer に届かなかったときも、キルを取りこぼさない"""
+    if not out or out.get("result") != "killed" or not out.get("pos") or out.get("kill_ms") is None:
+        return None
+    t = track(name)
+    kill_ms = int(out["kill_ms"])
+    if t.seen_kill_ms is not None and kill_ms <= t.seen_kill_ms:
+        return None
+    t.seen_kill_ms = kill_ms
+    tick = int(getattr(game_state, "tick", 0) or 0)
+    now = time.time() * 1000 if now_ms is None else float(now_ms)
+    est = max(0, tick - int(max(0.0, now - kill_ms) / 50))       # 1 tick = 50 ms
+    t.confirmed_tick = est
+    src = "hunt" if out.get("source", "hunt") == "hunt" else "vlm"
+    return record_kill(name, out["pos"], est, victim=out.get("target"), escaped=bool(out.get("escaped")), source=src)
+
+
+def in_cooldown(name: str, tick: int) -> bool:
+    """JS が確かめたキルから kill_cooldown の間か"""
+    c = track(name).confirmed_tick
+    return c is not None and _cfg.kill_cooldown > 0 and 0 <= tick - c < _cfg.kill_cooldown
 
 
 def active_site(name: str, tick: int) -> Optional[Site]:
@@ -161,7 +193,7 @@ def build_escape_js(name: str, point, room: str) -> str:
 
 # ── 取り付け ─────────────────────────────────────────────────────────
 
-def _wrap_update(name: str, sb: Any) -> None:
+def _wrap_update(name: str, sb: Any, hunt_outcome=None) -> None:
     orig = getattr(sb, "update", None)
     if not callable(orig) or getattr(orig, "_kill_site", False):
         return
@@ -170,6 +202,21 @@ def _wrap_update(name: str, sb: Any) -> None:
         res = orig(game_state, *a, **k)
         try:
             on_update(name, game_state)
+            if hunt_outcome is not None:
+                on_outcome(name, game_state, hunt_outcome(name))
+            tick = int(getattr(game_state, "tick", 0) or 0)
+            # CT の見張り：キルの直後に atk_ready が 1 のまま届いても、CT の間は 0 として扱う
+            if getattr(sb, "_attack_ready", False) and in_cooldown(name, tick):
+                sb._attack_ready = False
+                try:
+                    game_state.attack_ready = False
+                except Exception:
+                    pass
+                t = track(name)
+                if t.confirmed_tick is not None and getattr(t, "_warned", None) != t.confirmed_tick:
+                    t._warned = t.confirmed_tick  # type: ignore[attr-defined]
+                    print(f"[KillSite] {name}: キルの後なのに atk_ready=1 が届いた。CT の間（tick {t.confirmed_tick}"
+                          f"+{_cfg.kill_cooldown}）は 0 として扱う")
         except Exception as e:  # noqa: BLE001
             print(f"[KillSite] {name}: 検知に失敗した（{type(e).__name__}: {e}）")
         return res
@@ -257,7 +304,7 @@ def install(agents: Sequence[Any], cfg: Optional[KillSiteConfig] = None, hunt_ou
             continue
         pm = getattr(getattr(a, "mission_module", None), "personal_message", None)
         set_escape_points(name, [(x, y, z) for x, y, z in parse_locations(pm).values()])
-        _wrap_update(name, sb)
+        _wrap_update(name, sb, hunt_outcome)
         _wrap_summary(name, sb)
         _wrap_run(a, name, sb, hunt_outcome)
         done.append(name)

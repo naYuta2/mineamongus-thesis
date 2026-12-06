@@ -70,6 +70,7 @@ def patch_datapack(functions_dir: Path, mission_ticks: int, kill_cooldown: int,
     if ct.exists():
         out["ready"] += _rewrite(ct, _READY_RANGE, lambda m: f"{m.group(1)}{ready_cd - 1}{m.group(3)}")
         out["ready"] += _rewrite(ct, _READY_EXACT, lambda m: f"{m.group(1)}{ready_cd}{m.group(3)}")
+    out["relay"] = patch_score_relay(functions_dir / "tick.mcfunction", enable=fix_attack_ready)
     for f in sorted((functions_dir / "missions" / "start").glob("*_start.mcfunction")):
         out["mission"] += _rewrite(f, _MISSION_END, lambda m: f"{m.group(1)}{int(mission_ticks)}{m.group(2)}")
     for name in _CD_FILES:
@@ -77,6 +78,39 @@ def patch_datapack(functions_dir: Path, mission_ticks: int, kill_cooldown: int,
         if f.exists():
             out["kill_cd"] += _rewrite(f, _ATK_CD, lambda m: f"{m.group(1)}{int(kill_cooldown)}{m.group(3)}")
     return out
+
+
+# サーバーは「どこかの表示欄に出ているスコア」の変化しかクライアントに送らない。右側の表示（sidebar）は 1 つしか
+# 出せず、死体の処理（corpse/spawn）が ghost に切り替えると、atk_ready の変化が mineflayer に届かなくなる
+# （キルの後も atk_ready が 1 のまま残る）。誰も入っていないチームの色の表示欄（sidebar.team.<色>）に
+# atk_ready と ghost を毎 tick 出しておけば、変化はいつも送られ、画面には誰にも見えない。
+RELAY_BEGIN = "# [mineamongus] score relay begin"
+RELAY_END = "# [mineamongus] score relay end"
+RELAY_SLOTS = {"atk_ready": "sidebar.team.dark_purple", "ghost": "sidebar.team.dark_aqua"}
+_RELAY_BLOCK = re.compile(r"\n?" + re.escape(RELAY_BEGIN) + r".*?" + re.escape(RELAY_END) + r"\n?", re.S)
+
+
+def relay_block() -> str:
+    lines = [RELAY_BEGIN,
+             "# keep atk_ready/ghost in hidden team sidebar slots so score updates always reach clients"]
+    lines += [f"scoreboard objectives setdisplay {slot} {obj}" for obj, slot in RELAY_SLOTS.items()]
+    return "\n".join(lines + [RELAY_END]) + "\n"
+
+
+def patch_score_relay(tick_file: Path, enable: bool = True) -> int:
+    """tick.mcfunction の最後に relay_block を足す（enable=False なら取り除く）。入っている行の数を返す"""
+    tick_file = Path(tick_file)
+    if not tick_file.exists():
+        return 0
+    text = tick_file.read_text(encoding="utf-8")
+    base = _RELAY_BLOCK.sub("\n", text).rstrip("\n") + "\n"
+    new = base + "\n" + relay_block() if enable else base
+    if new != text:
+        orig = tick_file.with_name(tick_file.name + ".orig")
+        if not orig.exists():
+            orig.write_text(text, encoding="utf-8")
+        tick_file.write_text(new, encoding="utf-8")
+    return len(RELAY_SLOTS) if enable else 0
 
 
 _PM_CD = re.compile(r"approximately \d+ ticks \(about [^)]*\)")

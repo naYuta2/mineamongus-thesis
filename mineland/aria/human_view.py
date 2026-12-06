@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 CORPSE_NAME = "armor_stand"   # 公式の env_adapter.CORPSE_ENTITY_NAME
+KILL_OUT_DIR = "/tmp/aria_hunt"   # 倒したことを書く場所（hunt.py の HuntConfig.out_dir と同じ。kill_site.py が読む）
 
 
 @dataclass
@@ -384,8 +385,30 @@ def build_kill_js_human(bot_name: str, detection_range: int, kill_on_arrival: bo
         f"    console.log('[HumanView] ' + ME + ': kill on ' + target.username + ' called off, witnesses: ' + witnesses.join(','));\n"
         f"    return;\n"
         f"  }}\n"
+        f"  const vpos = target.position.clone();\n"
         f"  bot.attack(target);\n"
         f"  bot.attack(target);\n"
+        f"  // 倒れたか（スペクテイター・透明・足元の死体）を確かめ、倒れていたら狩りの JS と同じ所に書く（kill_site.py が読む）\n"
+        f"  const fallen = () => {{\n"
+        f"    const p = bot.players[target.username];\n"
+        f"    if (p && (p.gamemode === 3 || (p.entity && _invisible(p.entity)))) return true;\n"
+        f"    return Object.values(bot.entities || {{}}).some(e => e && e.name === 'armor_stand' && e.position\n"
+        f"      && Math.hypot(e.position.x - vpos.x, e.position.z - vpos.z) < 3);\n"
+        f"  }};\n"
+        f"  for (let k = 0; k < 8; k++) {{\n"
+        f"    await bot.waitForTicks(1);\n"
+        f"    if (fallen()) {{\n"
+        f"      try {{\n"
+        f"        fs.mkdirSync({json.dumps(KILL_OUT_DIR)}, {{ recursive: true }});\n"
+        f"        fs.writeFileSync({json.dumps(KILL_OUT_DIR)} + '/' + ME + '.json', JSON.stringify({{ seq: -1, result: 'killed',\n"
+        f"          target: target.username, pos: [vpos.x, vpos.y, vpos.z], kill_ms: Date.now(), ms: Date.now(),\n"
+        f"          escaped: false, source: 'vlm' }}));\n"
+        f"      }} catch (e) {{}}\n"
+        f"      console.log('[HumanView] ' + ME + ': ' + target.username + ' fell');\n"
+        f"      return;\n"
+        f"    }}\n"
+        f"  }}\n"
+        f"  console.log('[HumanView] ' + ME + ': hit ' + target.username + ' but not fallen');\n"
         f"}}\n"
         f"await humanHunt(bot);"
     )

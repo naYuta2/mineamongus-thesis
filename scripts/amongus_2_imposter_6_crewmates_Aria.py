@@ -477,10 +477,11 @@ _timing_hits = game_timing.patch_datapack(
     args.mission_ticks, args.kill_cooldown, fix_attack_ready=not args.official_attack_ready)
 print(f"[Timing] {game_timing.describe(args.mission_ticks, args.kill_cooldown)}："
       f"データパックのタスク {_timing_hits['mission']} か所・キルの CT {_timing_hits['kill_cd']} か所・"
-      f"アタック可能の表示 {_timing_hits['ready']} か所を合わせた"
-      + ("（アタック可能の表示は公式のまま）" if args.official_attack_ready else ""))
-if _timing_hits["mission"] != 20 or _timing_hits["kill_cd"] != 3 or _timing_hits["ready"] != 2:
-    print("[Timing] 警告：データパックの書き換えた数が想定（タスク 20・キルの CT 3・アタック可能の表示 2）と違う")
+      f"アタック可能の表示 {_timing_hits['ready']} か所を合わせた・スコアの中継 {_timing_hits['relay']} 行"
+      + ("（アタック可能の表示は公式のまま・中継なし）" if args.official_attack_ready else ""))
+if _timing_hits["mission"] != 20 or _timing_hits["kill_cd"] != 3 or _timing_hits["ready"] != 2 \
+        or (not args.official_attack_ready and _timing_hits["relay"] != 2):
+    print("[Timing] 警告：データパックの書き換えた数が想定（タスク 20・キルの CT 3・アタック可能の表示 2・中継 2）と違う")
 
 mland = mineland.make(
     task_id=task_id,
@@ -626,7 +627,8 @@ if args.kill_escape and not args.wander:
     from mineland.aria import hunt as _hunt_mod
     _ks = kill_site.install(agents[:active_agents],
                             kill_site.KillSiteConfig(avoid_ticks=args.kill_avoid_ticks,
-                                                     avoid_radius=args.kill_avoid_radius),
+                                                     avoid_radius=args.kill_avoid_radius,
+                                                     kill_cooldown=args.kill_cooldown),
                             hunt_outcome=_hunt_mod.last_outcome)
     print(f"[KillSite] {', '.join(_ks) or '誰も'}：キルの後は現場から {args.kill_avoid_radius:.0f} ブロック以上離れ、"
           f"{args.kill_avoid_ticks} tick か次の会議まで近づかない（キルは「アタック可能」の 1→0 で知る）")

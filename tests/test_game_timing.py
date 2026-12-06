@@ -33,7 +33,7 @@ def make_pack(root: Path) -> Path:
 
 def test_patch_datapack_rewrites_only_the_timers_and_is_repeatable(tmp_path):
     f = make_pack(tmp_path)
-    assert gt.patch_datapack(f, 600, 2400) == {"mission": 20, "kill_cd": 3, "ready": 0}
+    assert gt.patch_datapack(f, 600, 2400) == {"mission": 20, "kill_cd": 3, "ready": 0, "relay": 0}
     s7 = (f / "missions" / "start" / "7_start.mcfunction").read_text(encoding="utf-8")
     assert "mission7_end 600\n" in s7 and "1800" not in s7
     a = (f / "assign.mcfunction").read_text(encoding="utf-8")
@@ -88,3 +88,18 @@ def test_combat_tick_attack_ready_follows_the_cooldown(tmp_path):
     assert "atk_cd=1..2399}" in (f / "combat_tick.mcfunction").read_text(encoding="utf-8")
     gt.patch_datapack(f, 1800, 3600, fix_attack_ready=False)              # 公式の数字に戻す
     assert (f / "combat_tick.mcfunction").read_text(encoding="utf-8") == COMBAT
+
+
+def test_score_relay_is_added_once_and_removable(tmp_path):
+    f = make_pack(tmp_path)
+    tick = f / "tick.mcfunction"
+    tick.write_text("function mypack:crew_rules\nfunction mypack:combat_tick\n", encoding="utf-8")
+    assert gt.patch_datapack(f, 1800, 3600)["relay"] == 2
+    gt.patch_datapack(f, 1800, 3600)
+    t = tick.read_text(encoding="utf-8")
+    assert t.count(gt.RELAY_BEGIN) == 1
+    assert "scoreboard objectives setdisplay sidebar.team.dark_purple atk_ready" in t
+    assert "scoreboard objectives setdisplay sidebar.team.dark_aqua ghost" in t
+    assert t.isascii()                                                    # mcfunction には ASCII だけ書く
+    gt.patch_datapack(f, 1800, 3600, fix_attack_ready=False)
+    assert tick.read_text(encoding="utf-8") == "function mypack:crew_rules\nfunction mypack:combat_tick\n"

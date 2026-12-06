@@ -408,3 +408,14 @@ kill モジュールの記憶には `killable` 付きで残すので、記録係
 場所のうち現場から `--kill-avoid-radius` 以上離れた所で一番近いところ）。それ以外のキルは、次の新しい JS を
 逃げる JS に差し替える（自分で通報すると決めたときは差し替えない）。`--kill-avoid-ticks` か次の会議までは、
 状態の文に「現場に近づくな」を足し、偽タスクの場所選びから現場の近くを外す。
+
+**atk_ready が届かない問題と、その直し方。** サーバーは「どこかの表示欄に出ている得点」の変化しかクライアントに
+送らない。右側の表示（sidebar）は 1 つだけで、死体の処理（`corpse/spawn`）が `setdisplay sidebar ghost` で
+ghost に切り替えると、それ以降 atk_ready の変化が mineflayer に届かなくなる（試合の記録で、キルの後も
+atk_ready が 1 のまま 1000 tick 残り、空振りの狩りを 7 回していた）。
+- 本命：`game_timing` が tick.mcfunction の最後に、atk_ready と ghost を誰も入っていないチームの色の表示欄
+  （`sidebar.team.dark_purple`・`sidebar.team.dark_aqua`）に毎 tick 出す数行を足す（`[Timing]` の「スコアの中継 2 行」）。
+  画面には誰にも見えない。データパックがこの 2 色のチームを使っていないことが前提。`--official-attack-ready` で外れる
+- 保険：狩りの JS と VLM の確認からのキルの JS は、倒れたのを確かめると `/tmp/aria_hunt/<名前>.json` に
+  `killed` と時刻を書く。kill_site は毎回の update でこれを読み、1→0 が届かなくてもキルを記録し、
+  そのキルから `--kill-cooldown` の間は atk_ready を 0 として扱う（ログ `[KillSite] … キルの後なのに atk_ready=1 が届いた`）

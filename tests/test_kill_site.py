@@ -123,3 +123,45 @@ def test_self_report_is_not_overridden():
     sb.update(gs(300, True))
     sb.update(gs(320, False))
     assert agent.run().code == "REPORT_JS" and ks.track("James").site.escaped
+
+
+def test_js_confirmed_kill_is_recorded_even_without_ready_drop():
+    out = {"seq": -1, "result": "killed", "target": "Michael", "pos": [100.0, 65.0, 90.0],
+           "kill_ms": 10_000, "ms": 10_500, "escaped": False, "source": "vlm"}
+    s = ks.on_outcome("Olivia", gs(2000, True), out, now_ms=12_000)     # 2 秒前 = 40 tick 前
+    assert s is not None and s.tick == 1960 and s.victim == "Michael" and s.source == "vlm"
+    assert ks.on_outcome("Olivia", gs(2010, True), out, now_ms=12_500) is None   # 同じ結果は 1 回だけ
+    assert ks.in_cooldown("Olivia", 1960 + 3599) and not ks.in_cooldown("Olivia", 1960 + 3600)
+    assert ks.on_outcome("Olivia", gs(2000, True), {"result": "missed", "kill_ms": 20_000}) is None
+
+
+def test_update_wrapper_reads_outcome_and_guards_attack_ready():
+    outs = {}
+
+    class SB:
+        tick, phase, _attack_ready, own_position = 0, 0, False, (0.0, 65.0, 0.0)
+
+        def update(self, g):
+            self.tick, self._attack_ready = g.tick, g.attack_ready
+
+        def summarize_for_context(self):
+            return "s"
+
+    sb = SB()
+    agent = NS(role="imposter", bot_name="James", state_builder=sb,
+               mission_module=NS(personal_message=PM), run=lambda *a, **k: NS(code="x"))
+    ks.install([agent], ks.KillSiteConfig(kill_cooldown=600), hunt_outcome=lambda n: outs.get(n))
+    sb.update(gs(1000, True))
+    assert sb._attack_ready is True
+    import time as _t
+    outs["James"] = {"result": "killed", "target": "Martin", "pos": [107.0, 65.0, 125.0],
+                     "kill_ms": _t.time() * 1000, "escaped": True, "source": "hunt"}
+    g = gs(1010, True)                                                  # 1→0 が届かず 1 のまま
+    sb.update(g)
+    assert sb._attack_ready is False and g.attack_ready is False
+    site = ks.active_site("James", 1010)
+    assert site is not None and site.victim == "Martin" and site.escaped
+    sb.update(gs(1400, True))
+    assert sb._attack_ready is False
+    sb.update(gs(1700, True))                                           # CT 600 が明けた
+    assert sb._attack_ready is True
