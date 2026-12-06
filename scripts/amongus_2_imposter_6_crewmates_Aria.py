@@ -161,6 +161,12 @@ def parse_arguments():
                         help="--realtime のとき、1ステップで考え終わる人を待つ最長の秒数")
     parser.add_argument("--no-vision", dest="vision", action="store_false", default=True,
                         help="全員、LLM に画面の画像を渡さない（公式の use_vision=False）。見えている人と死体は文字で渡る")
+    parser.add_argument("--mission-ticks", type=int, default=1800,
+                        help="タスクの時間（ボタンを押してから完了まで）。データパック・クルーへの指示を合わせる。"
+                             "公式は 1800（90 秒）。mineland/aria/game_timing.py を参照")
+    parser.add_argument("--kill-cooldown", type=int, default=3600,
+                        help="キルの CT（試合の開始時・会議の後・キルの後）。データパック・インポスターへの説明・記録係を合わせる。"
+                             "公式は 3600（3 分）")
     parser.add_argument("--fake-task-ticks", type=int, default=200,
                         help="インポスターのタスクのふりで、ボタンを押したあとその場にいる tick。0 なら公式の 90 秒の指示のまま。"
                              "偽タスクの一覧と座標の修正はどちらでも入る。mineland/aria/fake_task.py を参照")
@@ -252,6 +258,9 @@ if args.imposter_model:
 # Config resolution
 # ──────────────────────────────────────────────────────────────
 
+from mineland.aria import game_timing  # タスクの時間とキルの CT を合わせる（--mission-ticks / --kill-cooldown）
+
+
 def load_personal_message(agent_name, task_id):
     """Load personal message from file."""
     path = os.path.join(os.path.dirname(__file__),
@@ -273,7 +282,8 @@ def build_aria_config(char: dict, model: str, preset_name: str, overrides: dict)
         "vlm_model": model,
         "all_players": [{"name": c["name"], "color": c["color"]} for c in CHARACTERS],
         "player_id_map": PLAYER_ID_MAP,
-        "personal_message": load_personal_message(char["name"], args.task),
+        "personal_message": game_timing.personal_message(load_personal_message(char["name"], args.task),
+                                                         args.kill_cooldown),
         "teammate_imposter": char.get("teammate"),
     }
     for key, val in overrides.items():
@@ -444,6 +454,15 @@ def free_instance_ports(instance_id: int) -> None:
 
 free_instance_ports(args.instance_id)
 
+# ── タスクの時間とキルの CT：試合のワールドにコピーされる前に、データパックの数字を書き換える ──
+_timing_hits = game_timing.patch_datapack(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", game_timing.FUNCTIONS_REL),
+    args.mission_ticks, args.kill_cooldown)
+print(f"[Timing] {game_timing.describe(args.mission_ticks, args.kill_cooldown)}："
+      f"データパックのタスク {_timing_hits['mission']} か所・キルの CT {_timing_hits['kill_cd']} か所を合わせた")
+if _timing_hits["mission"] != 20 or _timing_hits["kill_cd"] != 3:
+    print("[Timing] 警告：データパックの書き換えた数が想定（タスク 20・キルの CT 3）と違う")
+
 mland = mineland.make(
     task_id=task_id,
     agents_count=len(CHARACTERS),
@@ -525,6 +544,7 @@ active_agents = min(agents_count, len(agents))
 
 # ── 記録係：各エージェントの行動履歴を <ログ>/history/agents/<名前>/history.md に追記する ──
 from mineland.aria.recorder import RecordingEnv, RunHistory
+from mineland.aria.recorder.recorder import RecorderConfig
 
 history_dir = os.path.abspath(os.path.join(log_base_dir, "history"))
 mland = RecordingEnv(
@@ -532,6 +552,7 @@ mland = RecordingEnv(
     RunHistory(history_dir, roles={c["name"]: c["role"] for c in CHARACTERS}),
     names=agents_name[:active_agents],
     agents=agents[:active_agents],
+    config=RecorderConfig(cooldown_ticks=args.kill_cooldown),
 )
 mland.record(obs)  # reset() の観測（スタート地点）も記録する
 if args.llm_timing:
@@ -542,6 +563,10 @@ if args.llm_timing:
 print(f"[Recorder] 行動履歴: {history_dir}")
 if not args.vision:
     print("[Vision] 全員、LLM に画面の画像を渡さない（--no-vision、公式の use_vision=False）")
+
+# ── タスクの時間：クルーのタスクの指示の「90 秒」を --mission-ticks に合わせる ──
+if not args.wander:
+    game_timing.install_mission_plan(agents[:active_agents], args.mission_ticks)
 
 # ── インポスターのタスクのふり：mineland/aria/fake_task.py ──
 if not args.official_fake_task and not args.wander:

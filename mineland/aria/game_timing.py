@@ -1,0 +1,107 @@
+"""タスクの時間とキルの CT（--mission-ticks / --kill-cooldown）。
+
+同じ値が4か所に書かれているので、ここで1つの値から合わせる。
+  1. データパック（本当の値）：mineland/sim/server/amongus_2im/datapacks/my_pack/data/mypack/functions/
+       missions/start/N_start.mcfunction   scoreboard players add @s missionN_end 1800   （20 ファイル）
+       assign.mcfunction                   … set @s atk_cd 3600                          （試合の開始時）
+       meeting_cleanup.mcfunction          … set @s atk_cd 3600                          （会議の後）
+       imposter_on_hit.mcfunction          … set @s atk_cd 3600                          （キルの後）
+     試合のたびに公式の select_to_construction_world が amongus_2im を server/world にまるごとコピーするので、
+     コピー元の amongus_2im を書き換える（world を書き換えても次の試合で上書きされる）。毎回、指定の値で書き直す。
+     初めて書き換えるファイルは <名前>.orig に元を残す。
+     instance_id の違う試合も同じ amongus_2im を使う（シンボリックリンク）ので、同時に違う値で回さないこと。
+  2. インポスターへの説明：personal message の「approximately 3600 ticks (about 3 minutes)」
+  3. クルーのタスクの指示：MissionModule の codegen への「90 seconds (1800 ticks = 1 minute 30 seconds)」
+  4. 記録係：キルの犯人を後から確定する処理の cooldown_ticks（RecorderConfig と finalize）
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence
+
+OFFICIAL_MISSION_TICKS = 1800
+OFFICIAL_KILL_COOLDOWN = 3600
+
+FUNCTIONS_REL = Path("mineland/sim/server/amongus_2im/datapacks/my_pack/data/mypack/functions")
+_CD_FILES = ("assign.mcfunction", "meeting_cleanup.mcfunction", "imposter_on_hit.mcfunction")
+_MISSION_END = re.compile(r"^(scoreboard players add @s mission\d+_end )\d+([ \t\r]*)$", re.M)
+# 「atk_cd」を 0 以外にセットする行だけ（..0 の比較や、0 へのリセットは触らない）
+_ATK_CD = re.compile(r"(scoreboard players set @s atk_cd )([1-9]\d*)([ \t\r]*)$", re.M)
+
+
+def _minutes(ticks: int) -> str:
+    sec = ticks / 20
+    if sec < 60:
+        return f"{sec:g} seconds"
+    m = sec / 60
+    return f"{m:g} minute" + ("" if m == 1 else "s")
+
+
+def _rewrite(path: Path, pattern: re.Pattern, repl) -> int:
+    text = path.read_text(encoding="utf-8")
+    new, n = pattern.subn(repl, text)
+    if n and new != text:
+        orig = path.with_name(path.name + ".orig")
+        if not orig.exists():
+            orig.write_text(text, encoding="utf-8")
+        path.write_text(new, encoding="utf-8")
+    return n
+
+
+def patch_datapack(functions_dir: Path, mission_ticks: int, kill_cooldown: int) -> Dict[str, int]:
+    """データパックの数字を書き換える。書き換えた（値が同じでも当たった）行の数を返す"""
+    functions_dir = Path(functions_dir)
+    out = {"mission": 0, "kill_cd": 0}
+    for f in sorted((functions_dir / "missions" / "start").glob("*_start.mcfunction")):
+        out["mission"] += _rewrite(f, _MISSION_END, lambda m: f"{m.group(1)}{int(mission_ticks)}{m.group(2)}")
+    for name in _CD_FILES:
+        f = functions_dir / name
+        if f.exists():
+            out["kill_cd"] += _rewrite(f, _ATK_CD, lambda m: f"{m.group(1)}{int(kill_cooldown)}{m.group(3)}")
+    return out
+
+
+_PM_CD = re.compile(r"approximately \d+ ticks \(about [^)]*\)")
+
+
+def personal_message(text: Optional[str], kill_cooldown: int) -> Optional[str]:
+    """インポスターの personal message のキルの CT の説明を合わせる"""
+    if not text or kill_cooldown == OFFICIAL_KILL_COOLDOWN:
+        return text
+    return _PM_CD.sub(f"approximately {int(kill_cooldown)} ticks (about {_minutes(kill_cooldown)})", text)
+
+
+_PLAN_WAIT = re.compile(r"90 seconds \(1800 ticks = 1 minute 30 seconds\)")
+
+
+def mission_plan(plan_text: str, mission_ticks: int) -> str:
+    """MissionModule の codegen への指示の「90 秒」を合わせる"""
+    if not isinstance(plan_text, str) or mission_ticks == OFFICIAL_MISSION_TICKS:
+        return plan_text
+    return _PLAN_WAIT.sub(f"{_minutes(mission_ticks)} ({int(mission_ticks)} ticks)", plan_text)
+
+
+def install_mission_plan(agents: Sequence[Any], mission_ticks: int) -> List[str]:
+    """全員の mission_module の codegen を包む（インポスターは fake_task がこの文ごと差し替える）"""
+    done = []
+    if mission_ticks == OFFICIAL_MISSION_TICKS:
+        return done
+    for a in agents:
+        cg = getattr(getattr(a, "mission_module", None), "_codegen", None)
+        gen = getattr(cg, "generate", None)
+        if not callable(gen) or getattr(gen, "_game_timing", False):
+            continue
+
+        def generate(short_term_plan, *args, _gen=gen, **kwargs):
+            return _gen(mission_plan(short_term_plan, mission_ticks), *args, **kwargs)
+        generate._game_timing = True  # type: ignore[attr-defined]
+        cg.generate = generate
+        done.append(getattr(a, "bot_name", "?"))
+    return done
+
+
+def describe(mission_ticks: int, kill_cooldown: int) -> str:
+    return (f"タスク {mission_ticks} tick（{mission_ticks / 20:g} 秒）、"
+            f"キルの CT {kill_cooldown} tick（{kill_cooldown / 20:g} 秒）")

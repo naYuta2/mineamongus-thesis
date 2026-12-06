@@ -733,7 +733,8 @@ class RecordingEnv:
             except Exception:
                 self._warn(r.name)
         try:
-            self.history.finalize()
+            self.history.finalize(cooldown_ticks=self.config.cooldown_ticks,
+                                  cooldown_tol_ticks=self.config.cooldown_tol_ticks)
         except Exception:
             self._warn()
         close = getattr(self._env, "close", None)

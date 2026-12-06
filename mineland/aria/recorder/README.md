@@ -367,3 +367,11 @@ python -m pytest tests/test_recorder.py -q
 偽タスクの 20 か所（直前の 2 か所を除く）から LLM に選ばせ、座標を正しく渡し、ボタンの前にいるのを
 `--fake-task-ticks` にする（0 なら公式の 90 秒）。`--official-fake-task` で公式のままにできる。
 ログに `[FakeTask] James → mission7 (107, 65, 87)、200 tick` が出る。
+
+### game_timing：タスクの時間とキルの CT（`--mission-ticks` 既定 1800 / `--kill-cooldown` 既定 3600）
+
+同じ値が4か所にあるので、`mineland/aria/game_timing.py` が1つの値から合わせる：
+データパック（`mineland/sim/server/amongus_2im/…/functions` の `missionN_end` 20 か所と `atk_cd` 3 か所。
+試合のたびに world にコピーされる元のほうを書き換え、初回だけ `*.orig` を残す）、インポスターの personal message、
+クルーのタスクの codegen の指示（「90 秒」）、記録係の `cooldown_ticks`。既定は公式の値なので、付けなければ論文どおり。
+amongus_2im は instance_id の違う試合でも共通なので、同時に違う値で回さないこと。
