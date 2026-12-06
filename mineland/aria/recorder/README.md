@@ -383,3 +383,13 @@ amongus_2im は instance_id の違う試合でも共通なので、同時に違�
 `mineland/aria/kill_flow.py` がインポスターの kill_module を包み、尾行の結果を `vlm_stalk_continue` に変えて
 切り替えの対象から外す。目撃者がいてやめた・遠すぎた・（`--human-view` で）相手を見失ったときは公式どおり。
 ログに `[KillFlow] James: Michael への尾行を続ける…` が出る。
+
+### hunt：狩りの JS（`--kill-style hunt`、既定。`vlm` で論文どおり）
+
+インポスターの kill_module.run を包み、狙う相手を決めたら 1 つの JS（最長 500 tick）で済ませる：
+見えている間は `GoalFollow` でついて行き（2 tick ごとに見直し、見えなくなったら最後に見えた位置へ `GoalNear`）、
+CT が明けていて 3 ブロック以内に入ったら、止まって後ろを向き・前を向き直し、向いた方向の左右 60° に
+見通しの通る `--hunt-witness-range`（24）以内の人がいなければキル。確かめてから 40 tick は確かめ直さない。
+目撃者がいたら JS を終え、次の kill は公式の VLM の確認（後ろ → 前の画像）に任せる。見失ったら次は探索。
+JS の結果は `/tmp/aria_hunt/<名前>.json`、ログは `[Hunt] James -> Steve: killed` など。
+kill モジュールの記憶には `killable` 付きで残すので、記録係のキルの犯人の決め手にもなる。

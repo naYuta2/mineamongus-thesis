@@ -405,7 +405,8 @@ _OWN_JS_MARK = "async function humanHunt(bot)"
 
 
 def wrap_agent_js(code: str) -> str:
-    if not code or not code.strip() or _WRAP_MARK in code or _OWN_JS_MARK in code:
+    if (not code or not code.strip() or _WRAP_MARK in code or _OWN_JS_MARK in code
+            or "async function aiHunt(bot)" in code):   # 狩りの JS（hunt.py）も自分で見通しを判定する
         return code
     r = _cfg.reacquire_range
     return (

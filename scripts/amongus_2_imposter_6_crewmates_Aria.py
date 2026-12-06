@@ -172,6 +172,11 @@ def parse_arguments():
                              "偽タスクの一覧と座標の修正はどちらでも入る。mineland/aria/fake_task.py を参照")
     parser.add_argument("--official-fake-task", action="store_true", default=False,
                         help="インポスターのタスクのふりを公式のまま（一覧が空で mission=none になる）にする")
+    parser.add_argument("--kill-style", choices=["hunt", "vlm"], default="hunt",
+                        help="hunt：狙う相手を決めたら 1 つの JS で追いかけ（GoalFollow）、振り向いて目撃者を確かめてキルする"
+                             "（目撃者がいたら次は VLM の確認に任せる）。vlm：論文どおり。mineland/aria/hunt.py を参照")
+    parser.add_argument("--hunt-witness-range", type=float, default=24.0,
+                        help="--kill-style hunt のとき、振り向いてこの距離以内に見通しの通る人がいれば目撃者とみなす")
     parser.add_argument("--official-kill-flow", action="store_true", default=False,
                         help="尾行（vlm_stalk）の後も、公式どおり次の1回を探索に変える。mineland/aria/kill_flow.py を参照")
     parser.add_argument("--human-view", action="store_true", default=False,
@@ -595,6 +600,13 @@ if not args.official_kill_flow and not args.wander:
     from mineland.aria import kill_flow
     _kf = kill_flow.install(agents[:active_agents])
     print(f"[KillFlow] {', '.join(_kf) or '誰も'}：尾行の後は探索に変えない（目撃者・遠すぎ・見失ったときは公式どおり）")
+
+# ── 狩りの JS（--kill-style hunt）：mineland/aria/hunt.py ──
+if args.kill_style == "hunt" and not args.wander:
+    from mineland.aria import hunt
+    _hunters = hunt.install(agents[:active_agents], hunt.HuntConfig(witness_range=args.hunt_witness_range))
+    print(f"[Hunt] {', '.join(_hunters) or '誰も'}：狙う相手を GoalFollow で追い、振り向いて "
+          f"{args.hunt_witness_range:.0f} ブロック以内に誰もいなければキル（目撃者がいたら次は VLM の確認）")
 
 # ── 探索中の信頼度：mineland/aria/trust.py（会議中の信頼度は会議サーバーが書く） ──
 trust_tracker = None
