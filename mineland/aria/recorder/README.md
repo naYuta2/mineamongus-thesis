@@ -393,3 +393,18 @@ CT が明けていて 3 ブロック以内に入ったら、止まって後ろ�
 目撃者がいたら JS を終え、次の kill は公式の VLM の確認（後ろ → 前の画像）に任せる。見失ったら次は探索。
 JS の結果は `/tmp/aria_hunt/<名前>.json`、ログは `[Hunt] James -> Steve: killed` など。
 kill モジュールの記憶には `killable` 付きで残すので、記録係のキルの犯人の決め手にもなる。
+
+### キルの仕組みと、キルの後（kill_site、`--no-kill-escape` で外す）
+
+データパックのキルは `/kill` ではない：CT が明けたインポスターは攻撃力 20（CT 中は -100 と弱体化）で、
+1 発で HP が 5 以下になり、毎 tick の判定（tick.mcfunction）が `corpse/spawn` でゴースト（スペクテイター）にして
+足元に armor_stand の死体を置く。叩いた側は `imposter_hit`（player_hurt_entity）→ `imposter_on_hit` で CT が設定される。
+公式の combat_tick は「アタック可能」を 0 にする範囲が `1..1199`・`1200` の直書きで、CT 3600 だとキルや会議の後
+2400 tick の間、空振りしかできないのに atk_ready が 1 のまま残っていた。`game_timing` がこれを CT に合わせる
+（`--official-attack-ready` で公式のまま）。
+
+`mineland/aria/kill_site.py`：自分の「アタック可能」が会議以外で 1→0 になったらキルしたとみなし、現場を覚える。
+狩りの JS は叩いた後にスペクテイター・透明・死体を確かめ、倒れていたらその JS の中で逃げる（逃げ先は偽タスクの
+場所のうち現場から `--kill-avoid-radius` 以上離れた所で一番近いところ）。それ以外のキルは、次の新しい JS を
+逃げる JS に差し替える（自分で通報すると決めたときは差し替えない）。`--kill-avoid-ticks` か次の会議までは、
+状態の文に「現場に近づくな」を足し、偽タスクの場所選びから現場の近くを外す。

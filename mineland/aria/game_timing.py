@@ -13,6 +13,8 @@
   2. インポスターへの説明：personal message の「approximately 3600 ticks (about 3 minutes)」
   3. クルーのタスクの指示：MissionModule の codegen への「90 seconds (1800 ticks = 1 minute 30 seconds)」
   4. 記録係：キルの犯人を後から確定する処理の cooldown_ticks（RecorderConfig と finalize）
+あわせて combat_tick.mcfunction の「アタック可能（atk_ready）」を 0 にする範囲（公式は 1..1199 と 1200 の直書き）を
+CT に合わせる（公式の不具合。CT 3600 だとキルや会議の後 2400 tick の間、空振りしかできないのに atk_ready が 1）。
 """
 
 from __future__ import annotations
@@ -50,10 +52,24 @@ def _rewrite(path: Path, pattern: re.Pattern, repl) -> int:
     return n
 
 
-def patch_datapack(functions_dir: Path, mission_ticks: int, kill_cooldown: int) -> Dict[str, int]:
-    """データパックの数字を書き換える。書き換えた（値が同じでも当たった）行の数を返す"""
+# combat_tick.mcfunction の「アタック可能」の表示。公式は CT 1200 のころの数字のまま（1..1199 と 1200）で、
+# CT 3600 だとキルや会議の後 2400 tick の間、叩いても何も起きないのに atk_ready が 1 のまま残る
+_READY_RANGE = re.compile(r"(atk_cd=1\.\.)(\d+)(\})")
+_READY_EXACT = re.compile(r"(?<![.\d])(atk_cd=)(\d{2,})(\})")
+OFFICIAL_READY_CD = 1200   # 公式の combat_tick が前提にしている CT
+
+
+def patch_datapack(functions_dir: Path, mission_ticks: int, kill_cooldown: int,
+                   fix_attack_ready: bool = True) -> Dict[str, int]:
+    """データパックの数字を書き換える。書き換えた（値が同じでも当たった）行の数を返す。
+    fix_attack_ready が False なら、combat_tick の「アタック可能」の数字は公式（1199・1200）に戻す"""
     functions_dir = Path(functions_dir)
-    out = {"mission": 0, "kill_cd": 0}
+    out = {"mission": 0, "kill_cd": 0, "ready": 0}
+    ready_cd = int(kill_cooldown) if fix_attack_ready else OFFICIAL_READY_CD
+    ct = functions_dir / "combat_tick.mcfunction"
+    if ct.exists():
+        out["ready"] += _rewrite(ct, _READY_RANGE, lambda m: f"{m.group(1)}{ready_cd - 1}{m.group(3)}")
+        out["ready"] += _rewrite(ct, _READY_EXACT, lambda m: f"{m.group(1)}{ready_cd}{m.group(3)}")
     for f in sorted((functions_dir / "missions" / "start").glob("*_start.mcfunction")):
         out["mission"] += _rewrite(f, _MISSION_END, lambda m: f"{m.group(1)}{int(mission_ticks)}{m.group(2)}")
     for name in _CD_FILES:

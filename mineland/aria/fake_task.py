@@ -107,6 +107,16 @@ def _wrap(agent: Any, locs: Dict[int, Tuple[int, int, int]]) -> None:
     def run(raw_obs, game_state, state_builder, *args, **kwargs):
         keys = [f"mission{i}" for i in sorted(locs) if f"mission{i}" not in recent] or \
                [f"mission{i}" for i in sorted(locs)]
+        # キルの現場の近くは外す（kill_site.py。キルからしばらくの間・次の会議まで）
+        try:
+            from mineland.aria import kill_site
+            tick = int(getattr(state_builder, "tick", 0) or 0)
+            away = [k for k in keys if not kill_site.near_active_site(name, tick, locs[int(k[7:])])]
+            if len(away) < len(keys):
+                print(f"[FakeTask] {name}: キルの現場に近い {len(keys) - len(away)} か所を外す")
+            keys = away or keys
+        except Exception:
+            pass
         with _FakePending(state_builder, keys):
             res = orig_run(raw_obs, game_state, state_builder, *args, **kwargs)
         key = ((res or {}).get("metadata") or {}).get("mission")

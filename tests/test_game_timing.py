@@ -33,7 +33,7 @@ def make_pack(root: Path) -> Path:
 
 def test_patch_datapack_rewrites_only_the_timers_and_is_repeatable(tmp_path):
     f = make_pack(tmp_path)
-    assert gt.patch_datapack(f, 600, 2400) == {"mission": 20, "kill_cd": 3}
+    assert gt.patch_datapack(f, 600, 2400) == {"mission": 20, "kill_cd": 3, "ready": 0}
     s7 = (f / "missions" / "start" / "7_start.mcfunction").read_text(encoding="utf-8")
     assert "mission7_end 600\n" in s7 and "1800" not in s7
     a = (f / "assign.mcfunction").read_text(encoding="utf-8")
@@ -66,3 +66,25 @@ def test_install_mission_plan_wraps_once():
     gt.install_mission_plan([agent], 600)
     agent.mission_module._codegen.generate("for 90 seconds (1800 ticks = 1 minute 30 seconds).", "ctx")
     assert plans == ["for 30 seconds (600 ticks)."]
+
+
+COMBAT = """execute as @a[scores={role=1,atk_cd=1..}] run scoreboard players remove @s atk_cd 1
+execute as @a[scores={role=1,atk_cd=1..1199}] run scoreboard players set @s atk_ready 0
+execute as @a[scores={role=1,atk_cd=1200}] run scoreboard objectives setdisplay sidebar atk_ready
+execute as @a[scores={role=1,atk_cd=1}] unless score meeting meeting_phase matches 1 run tellraw @s {"text":"Attack READY!"}
+execute as @a[scores={role=1,atk_cd=..0}] run attribute @s minecraft:generic.attack_damage base set 20
+"""
+
+
+def test_combat_tick_attack_ready_follows_the_cooldown(tmp_path):
+    f = make_pack(tmp_path)
+    (f / "combat_tick.mcfunction").write_text(COMBAT, encoding="utf-8")
+    hits = gt.patch_datapack(f, 1800, 3600)
+    assert hits["ready"] == 2
+    c = (f / "combat_tick.mcfunction").read_text(encoding="utf-8")
+    assert "atk_cd=1..3599}" in c and "atk_cd=3600}" in c
+    assert "atk_cd=1..}" in c and "atk_cd=1}]" in c and "atk_cd=..0}" in c       # ほかは触らない
+    gt.patch_datapack(f, 1800, 2400)
+    assert "atk_cd=1..2399}" in (f / "combat_tick.mcfunction").read_text(encoding="utf-8")
+    gt.patch_datapack(f, 1800, 3600, fix_attack_ready=False)              # 公式の数字に戻す
+    assert (f / "combat_tick.mcfunction").read_text(encoding="utf-8") == COMBAT

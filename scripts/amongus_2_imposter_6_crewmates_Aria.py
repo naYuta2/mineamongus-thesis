@@ -167,6 +167,16 @@ def parse_arguments():
     parser.add_argument("--kill-cooldown", type=int, default=3600,
                         help="キルの CT（試合の開始時・会議の後・キルの後）。データパック・インポスターへの説明・記録係を合わせる。"
                              "公式は 3600（3 分）")
+    parser.add_argument("--official-attack-ready", action="store_true", default=False,
+                        help="データパックの「アタック可能」の表示を公式のまま（CT 1200 のころの数字）にする。"
+                             "既定では CT に合わせ、キルの次の tick に 0 になるようにする")
+    parser.add_argument("--no-kill-escape", dest="kill_escape", action="store_false", default=True,
+                        help="インポスターがキルの後に現場から逃げ、しばらく近づかないようにするのをやめる。"
+                             "mineland/aria/kill_site.py を参照")
+    parser.add_argument("--kill-avoid-ticks", type=int, default=1800,
+                        help="キルの後、この間（か次の会議まで）は現場に近づかない")
+    parser.add_argument("--kill-avoid-radius", type=float, default=25.0,
+                        help="キルの現場から、この距離以内を避ける。逃げ先もこれ以上離れた場所")
     parser.add_argument("--fake-task-ticks", type=int, default=200,
                         help="インポスターのタスクのふりで、ボタンを押したあとその場にいる tick。0 なら公式の 90 秒の指示のまま。"
                              "偽タスクの一覧と座標の修正はどちらでも入る。mineland/aria/fake_task.py を参照")
@@ -464,11 +474,13 @@ free_instance_ports(args.instance_id)
 # ── タスクの時間とキルの CT：試合のワールドにコピーされる前に、データパックの数字を書き換える ──
 _timing_hits = game_timing.patch_datapack(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", game_timing.FUNCTIONS_REL),
-    args.mission_ticks, args.kill_cooldown)
+    args.mission_ticks, args.kill_cooldown, fix_attack_ready=not args.official_attack_ready)
 print(f"[Timing] {game_timing.describe(args.mission_ticks, args.kill_cooldown)}："
-      f"データパックのタスク {_timing_hits['mission']} か所・キルの CT {_timing_hits['kill_cd']} か所を合わせた")
-if _timing_hits["mission"] != 20 or _timing_hits["kill_cd"] != 3:
-    print("[Timing] 警告：データパックの書き換えた数が想定（タスク 20・キルの CT 3）と違う")
+      f"データパックのタスク {_timing_hits['mission']} か所・キルの CT {_timing_hits['kill_cd']} か所・"
+      f"アタック可能の表示 {_timing_hits['ready']} か所を合わせた"
+      + ("（アタック可能の表示は公式のまま）" if args.official_attack_ready else ""))
+if _timing_hits["mission"] != 20 or _timing_hits["kill_cd"] != 3 or _timing_hits["ready"] != 2:
+    print("[Timing] 警告：データパックの書き換えた数が想定（タスク 20・キルの CT 3・アタック可能の表示 2）と違う")
 
 mland = mineland.make(
     task_id=task_id,
@@ -607,6 +619,20 @@ if args.kill_style == "hunt" and not args.wander:
     _hunters = hunt.install(agents[:active_agents], hunt.HuntConfig(witness_range=args.hunt_witness_range))
     print(f"[Hunt] {', '.join(_hunters) or '誰も'}：狙う相手を GoalFollow で追い、振り向いて "
           f"{args.hunt_witness_range:.0f} ブロック以内に誰もいなければキル（目撃者がいたら次は VLM の確認）")
+
+# ── キルの後：現場から逃げ、しばらく近づかない（mineland/aria/kill_site.py） ──
+if args.kill_escape and not args.wander:
+    from mineland.aria import kill_site
+    from mineland.aria import hunt as _hunt_mod
+    _ks = kill_site.install(agents[:active_agents],
+                            kill_site.KillSiteConfig(avoid_ticks=args.kill_avoid_ticks,
+                                                     avoid_radius=args.kill_avoid_radius),
+                            hunt_outcome=_hunt_mod.last_outcome)
+    print(f"[KillSite] {', '.join(_ks) or '誰も'}：キルの後は現場から {args.kill_avoid_radius:.0f} ブロック以上離れ、"
+          f"{args.kill_avoid_ticks} tick か次の会議まで近づかない（キルは「アタック可能」の 1→0 で知る）")
+    if args.official_attack_ready and args.kill_cooldown > 1200:
+        print("[KillSite] 警告：--official-attack-ready だと、キルから「アタック可能」が 0 になるまで遅れるので、"
+              "狩りの JS 以外のキルの検知が遅れる")
 
 # ── 探索中の信頼度：mineland/aria/trust.py（会議中の信頼度は会議サーバーが書く） ──
 trust_tracker = None

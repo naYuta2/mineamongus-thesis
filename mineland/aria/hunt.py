@@ -10,7 +10,10 @@
      着いても見えなければ「見失った」で終わる
   2. CT が明けていて、相手が attack_range 以内に入ったら、その場で止まって後ろを向き、前（相手）を向き直す。
      それぞれ、向いている方向の左右 60° に、見通しの通る witness_range 以内の人がいないか調べる（人間と同じ条件）。
-     誰もいなければキルする。確かめてから check_valid_ticks の間は、追いつき直したらすぐキルしてよい
+     誰もいなければキルする。確かめてから check_valid_ticks の間は、追いつき直したらすぐキルしてよい。
+     叩いた後 confirm_ticks の間に、相手がスペクテイター（gamemode 3）・透明になるか、足元に死体（armor_stand）が
+     出たら倒したとする（データパックは /kill ではなく、HP 5 以下でゴーストにして死体を置く）。倒れなければ追い直す
+  2b. 倒したら、その JS の中で逃げ先（kill_site.py：偽タスクの場所のうち現場から離れた所）へ歩く
   3. 目撃者がいたら JS を終える。次に kill を選んだときは、公式の VLM の確認（後ろ → 前の画像で判定）に任せる
   4. 自分の位置が一気に変わったら（会議で飛ばされた）すぐ終わる
 JS の結果は /tmp/aria_hunt/<名前>.json に書き、次の kill_module.run で読む（見失った → 公式どおり次は探索）。
@@ -31,7 +34,9 @@ HUNT_MARK = "async function aiHunt(bot)"
 
 @dataclass
 class HuntConfig:
-    limit_ticks: int = 500          # JS の長さの上限（bot_manager.js の 30 秒の打ち切りより短く）
+    limit_ticks: int = 400          # 追いかける長さの上限（逃げる分と合わせて bot_manager.js の 30 秒より短く）
+    confirm_ticks: int = 8          # 叩いた後、倒れた（スペクテイター・透明・死体）かをこの間確かめる
+    max_misses: int = 3             # 叩いても倒れないのがこの回数続いたらやめる
     attack_range: float = 3.0       # この距離以内でキルする
     witness_range: float = 24.0     # 振り向いたとき、この距離以内で見通しの通る人を目撃者とみなす
     check_valid_ticks: int = 40     # 振り向いて確かめてから、この間は確かめ直さずにキルしてよい
@@ -43,9 +48,11 @@ _cfg = HuntConfig()
 
 
 def build_hunt_js(bot_name: str, target: str, last: Optional[tuple], kill: bool, seq: int,
-                  teammate: Optional[str] = None, cfg: Optional[HuntConfig] = None) -> str:
+                  teammate: Optional[str] = None, cfg: Optional[HuntConfig] = None,
+                  escape: Sequence[Sequence[float]] = (), escape_min: float = 25.0, escape_ticks: int = 180) -> str:
     c = cfg or _cfg
     J = json.dumps
+    esc_js = json.dumps([[round(float(v), 1) for v in p] for p in escape])
     last_js = "null" if last is None else f"new Vec3({last[0]:.2f}, {last[1]:.2f}, {last[2]:.2f})"
     out = os.path.join(c.out_dir, f"{bot_name}.json")
     say = (f"I am hunting {target} to kill them as soon as nobody else can see"
@@ -59,6 +66,8 @@ def build_hunt_js(bot_name: str, target: str, last: Optional[tuple], kill: bool,
         f"  const AR = {c.attack_range}, WR = {c.witness_range}, VALID = {int(c.check_valid_ticks)};\n"
         f"  const DET = {c.detection_range}, NEAR = {hv._cfg.reacquire_range};\n"
         f"  const OUT_DIR = {J(c.out_dir)}, OUT = {J(out)};\n"
+        f"  const CONFIRM = {int(c.confirm_ticks)}, MAX_MISS = {int(c.max_misses)};\n"
+        f"  const ESC = {esc_js}, ESC_MIN = {float(escape_min)}, ESC_TICKS = {int(escape_ticks)};\n"
         f"  let last = {last_js};\n"
         "  const done = (result, extra) => {\n"
         "    try { bot.pathfinder.setGoal(null); } catch (e) {}\n"
@@ -78,7 +87,28 @@ def build_hunt_js(bot_name: str, target: str, last: Optional[tuple], kill: bool,
         "  const witnessesInView = () => _players()\n"
         "    .filter(e => e.username !== TARGET && e.username !== MATE && _dist(e) < WR && _canSee(e, true))\n"
         "    .map(e => e.username);\n"
-        "  let mode = '', checkedAt = -1e9, prev = bot.entity.position.clone();\n"
+        "  // 倒れたか：スペクテイター・透明になった、または足元に死体（armor_stand）が出た\n"
+        "  const fallen = (vpos) => {\n"
+        "    const p = bot.players[TARGET];\n"
+        "    if (p && p.gamemode === 3) return true;\n"
+        "    if (p && p.entity && _invisible(p.entity)) return true;\n"
+        "    return Object.values(bot.entities || {}).some(e => e && e.name === 'armor_stand' && e.position\n"
+        "      && Math.hypot(e.position.x - vpos.x, e.position.z - vpos.z) < 3);\n"
+        "  };\n"
+        "  // 現場から ESC_MIN 以上離れた逃げ先のうち、今いる場所から一番近いところへ歩く\n"
+        "  const escapeFrom = async (vpos) => {\n"
+        "    const hd = (a, b) => Math.hypot(a[0] - b.x, a[2] - b.z);\n"
+        "    let c = ESC.filter(q => hd(q, vpos) >= ESC_MIN);\n"
+        "    if (!c.length) c = ESC.slice().sort((a, b) => hd(b, vpos) - hd(a, vpos)).slice(0, 1);\n"
+        "    if (!c.length) return null;\n"
+        "    const me0 = bot.entity.position;\n"
+        "    const to = c.sort((a, b) => hd(a, me0) - hd(b, me0))[0];\n"
+        "    const g = bot.pathfinder.goto(new GoalNear(to[0], to[1], to[2], 2)).catch(() => {});\n"
+        "    await Promise.race([g, bot.waitForTicks(ESC_TICKS)]);\n"
+        "    try { bot.pathfinder.setGoal(null); } catch (e) {}\n"
+        "    return to;\n"
+        "  };\n"
+        "  let mode = '', checkedAt = -1e9, misses = 0, prev = bot.entity.position.clone();\n"
         "  for (let t = 0; t < LIMIT; t += 2) {\n"
         "    if (bot.entity.position.distanceTo(prev) > 8) { done('teleported'); return; }   // 会議で飛ばされた\n"
         "    prev = bot.entity.position.clone();\n"
@@ -104,9 +134,21 @@ def build_hunt_js(bot_name: str, target: str, last: Optional[tuple], kill: bool,
         "        const t3 = findTarget();\n"
         "        if (t3 && _dist(t3) <= AR + 0.5) {\n"
         "          await bot.lookAt(_eye(t3), true);\n"
+        "          const vpos = t3.position.clone();\n"
         "          bot.attack(t3);\n"
-        "          done('killed', { dist: _dist(t3) });\n"
-        "          return;\n"
+        "          let ok = false;\n"
+        "          for (let k = 0; k < CONFIRM && !ok; k++) { await bot.waitForTicks(1); t += 1; ok = fallen(vpos); }\n"
+        "          if (ok) {\n"
+        "            const pos = [vpos.x, vpos.y, vpos.z];\n"
+        "            console.log('[Hunt] ' + ME + ' -> ' + TARGET + ': fallen, escaping');\n"
+        "            const to = await escapeFrom(vpos);\n"
+        "            done('killed', { pos, escaped: !!to, escape_to: to });\n"
+        "            return;\n"
+        "          }\n"
+        "          misses += 1;\n"
+        "          console.log('[Hunt] ' + ME + ' -> ' + TARGET + ': hit but not fallen (' + misses + ')');\n"
+        "          if (misses >= MAX_MISS) { done('missed', { misses }); return; }\n"
+        "          bot.pathfinder.setGoal(new GoalFollow(t3, 1), true); mode = 'follow';\n"
         "        }\n"
         "      }\n"
         "    } else {\n"
@@ -122,14 +164,19 @@ def build_hunt_js(bot_name: str, target: str, last: Optional[tuple], kill: bool,
     )
 
 
-def read_outcome(bot_name: str, seq: int, cfg: Optional[HuntConfig] = None) -> Optional[dict]:
+def last_outcome(bot_name: str, cfg: Optional[HuntConfig] = None) -> Optional[dict]:
+    """狩りの JS の最後の結果（seq を問わない）"""
     c = cfg or _cfg
     try:
         with open(os.path.join(c.out_dir, f"{bot_name}.json"), encoding="utf-8") as f:
-            rec = json.load(f)
+            return json.load(f)
     except Exception:
         return None
-    return rec if rec.get("seq") == seq else None
+
+
+def read_outcome(bot_name: str, seq: int, cfg: Optional[HuntConfig] = None) -> Optional[dict]:
+    rec = last_outcome(bot_name, cfg)
+    return rec if rec is not None and rec.get("seq") == seq else None
 
 
 def _defer(target: Optional[str], why: str) -> dict:
@@ -182,7 +229,11 @@ def _wrap(agent: Any) -> None:
                         else f"FOLLOW {t} until attack is ready"),
         })
         print(f"[Hunt] {name} → {t}（{'キルまで' if ready else 'ついて行くだけ'}、最後に見た位置 {m.get('pos')}）")
-        js = build_hunt_js(name, t, m.get("pos"), ready, st["seq"], teammate=mate)
+        from mineland.aria import kill_site
+        ks = kill_site._cfg
+        js = build_hunt_js(name, t, m.get("pos"), ready, st["seq"], teammate=mate,
+                           escape=kill_site.track(name).locs, escape_min=ks.avoid_radius,
+                           escape_ticks=ks.escape_ticks)
         return {"code": js, "metadata": {"action": "hunt", "target": t}}
 
     run._hunt = True  # type: ignore[attr-defined]
@@ -196,6 +247,10 @@ def install(agents: Sequence[Any], cfg: Optional[HuntConfig] = None) -> List[str
     done = []
     for a in agents:
         if getattr(a, "role", None) == "imposter" and getattr(a, "kill_module", None) is not None:
+            try:   # 前の試合の結果を残さない
+                os.remove(os.path.join(_cfg.out_dir, f"{getattr(a, 'bot_name', '?')}.json"))
+            except OSError:
+                pass
             _wrap(a)
             done.append(getattr(a, "bot_name", "?"))
     return done

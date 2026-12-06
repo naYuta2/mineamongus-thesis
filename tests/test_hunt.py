@@ -70,8 +70,18 @@ const bot = {
   },
   look: async (yaw) => { me.yaw = yaw; log.looks++; },
   lookAt: async (p) => { me.yaw = yawTo(p); },
-  attack: (e) => log.attack.push(e.username),
+  attack: (e) => {
+    log.attack.push(e.username);
+    // データパックのまね：叩かれた人は（fall なら）スペクテイターになり、足元に死体が出る
+    if ((sc.fall ?? true) && log.attack.length > (sc.miss_first || 0)) {
+      players[e.username].gamemode = 3;
+      players[e.username].entity.vel = [0, 0, 0];
+      bot.entities[99] = { name: 'armor_stand', position: e.position.offset(0, -1.5, 0) };
+    }
+  },
+  entities: {},
 };
+bot.pathfinder.goto = async (g) => { log.goto = [g.x, g.y, g.z]; me.position = new Vec3(g.x, g.y, g.z); };
 const origLog = console.log;
 console.log = (...a) => log.console.push(a.join(' '));
 (async () => {
@@ -90,10 +100,13 @@ def _reset(tmp_path):
     yield
 
 
+ESC = [(0, 0, 40), (30, 0, 0), (0, 0, -60)]
+
+
 def sim(tmp_path, *, kill=True, last=None, **sc):
     if shutil.which("node") is None:
         pytest.skip("node がない")
-    code = hunt.build_hunt_js("James", "Steve", last, kill, 7, teammate="Olivia")
+    code = hunt.build_hunt_js("James", "Steve", last, kill, 7, teammate="Olivia", escape=ESC, escape_min=25)
     (tmp_path / "sim.js").write_text(_SIM, encoding="utf-8")
     sc = dict(sc, code=code, name="James", out=str(tmp_path / "hunt" / "James.json"))
     (tmp_path / "s.json").write_text(json.dumps(sc), encoding="utf-8")
@@ -213,3 +226,20 @@ def test_wrapper_defers_when_lost_or_unknown_and_follows_when_not_ready(tmp_path
     assert "const KILL = false" in res["code"] and mem.entries[-1][1]["killable"] is False
     write_out({"seq": 1, "result": "witness", "target": "Steve"})
     assert agent2.kill_module.run(None, sb2, mem)["metadata"]["action"] == "hunt"   # CT 中は VLM へ回さない
+
+
+def test_kill_is_confirmed_then_escapes_away_from_the_body(tmp_path):
+    r = sim(tmp_path, me=[0, 0, 0], players={"Steve": {"pos": [0, 0, 10]}})
+    out = r["out"]
+    assert out["result"] == "killed" and out["escaped"] is True
+    # 現場（z≈9）から 25 以上離れた所のうち、今いる場所から一番近い (30, 0, 0)
+    assert out["escape_to"] == [30, 0, 0] and r["goto"] == [30, 0, 0]
+    assert abs(out["pos"][2] - 10) < 0.01
+
+
+def test_hit_without_falling_is_retried_and_gives_up(tmp_path):
+    r = sim(tmp_path, me=[0, 0, 0], miss_first=1, players={"Steve": {"pos": [0, 0, 2]}})
+    assert r["attack"] == ["Steve", "Steve"] and r["out"]["result"] == "killed"     # 2 発目で倒れた
+    assert any("hit but not fallen (1)" in c for c in r["console"])
+    r = sim(tmp_path, me=[0, 0, 0], fall=False, players={"Steve": {"pos": [0, 0, 2]}})
+    assert r["out"]["result"] == "missed" and len(r["attack"]) == 3
