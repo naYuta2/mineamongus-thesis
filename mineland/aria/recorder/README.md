@@ -358,3 +358,12 @@ python -m pytest tests/test_recorder.py -q
   見えない人は bot のすり替えで見つからず、公式の例どおりの JS が黙って空回りしていた（棒立ち）。
 - 「not there anymore」の人は、キルの相手選び（nearest_recent）と尾行の JS（last_seen）でも追わない。
 - `--module-policy vlm` のときは、キルの JS の目撃者の確認を切る（`--witness-range` の既定が 0）。
+
+### fake_task：インポスターのタスクのふり（`--fake-task-ticks`、既定 200）
+
+公式の Aria では、インポスターの mode="mission" が壊れていた（タスクの一覧が観測から作られるので、
+タスクのないインポスターはいつも空 → mission=none。座標の読み取りも1行に4つ並ぶ偽タスクの書き方を読めない。
+指示はクルーと同じ「90 秒動くな」）。`mineland/aria/fake_task.py` がインポスターの mission_module だけを包み、
+偽タスクの 20 か所（直前の 2 か所を除く）から LLM に選ばせ、座標を正しく渡し、ボタンの前にいるのを
+`--fake-task-ticks` にする（0 なら公式の 90 秒）。`--official-fake-task` で公式のままにできる。
+ログに `[FakeTask] James → mission7 (107, 65, 87)、200 tick` が出る。

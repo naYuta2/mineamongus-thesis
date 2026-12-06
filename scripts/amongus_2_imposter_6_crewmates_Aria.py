@@ -161,6 +161,11 @@ def parse_arguments():
                         help="--realtime のとき、1ステップで考え終わる人を待つ最長の秒数")
     parser.add_argument("--no-vision", dest="vision", action="store_false", default=True,
                         help="全員、LLM に画面の画像を渡さない（公式の use_vision=False）。見えている人と死体は文字で渡る")
+    parser.add_argument("--fake-task-ticks", type=int, default=200,
+                        help="インポスターのタスクのふりで、ボタンを押したあとその場にいる tick。0 なら公式の 90 秒の指示のまま。"
+                             "偽タスクの一覧と座標の修正はどちらでも入る。mineland/aria/fake_task.py を参照")
+    parser.add_argument("--official-fake-task", action="store_true", default=False,
+                        help="インポスターのタスクのふりを公式のまま（一覧が空で mission=none になる）にする")
     parser.add_argument("--human-view", action="store_true", default=False,
                         help="人間と同じ見え方：見えている人と死体だけを使い、尾行は最後に見た位置へ、キルの前に目撃者を確かめ、"
                              "死亡は会議で知らせる。mineland/aria/human_view.py を参照")
@@ -537,6 +542,13 @@ if args.llm_timing:
 print(f"[Recorder] 行動履歴: {history_dir}")
 if not args.vision:
     print("[Vision] 全員、LLM に画面の画像を渡さない（--no-vision、公式の use_vision=False）")
+
+# ── インポスターのタスクのふり：mineland/aria/fake_task.py ──
+if not args.official_fake_task and not args.wander:
+    from mineland.aria import fake_task
+    _faked = fake_task.install(agents[:active_agents], fake_task.FakeTaskConfig(stay_ticks=args.fake_task_ticks))
+    print(f"[FakeTask] {', '.join(_faked) or '誰も'} のタスクのふりを直す（偽タスクの 20 か所から選ぶ、"
+          + (f"ボタンの前に {args.fake_task_ticks} tick）" if args.fake_task_ticks > 0 else "立ち止まりは公式どおり 1800 tick）"))
 
 # ── 人間と同じ見え方（--human-view）：mineland/aria/human_view.py ──
 if args.human_view and not args.wander:
