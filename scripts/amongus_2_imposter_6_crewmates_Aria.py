@@ -814,6 +814,13 @@ if args.floor == "free" and brain_bridge is not None:
         print(f"[Floor] 自由発言：議論 {args.meeting_time:g} 秒、話したあと {args.meeting_cooldown:g} 秒は話せない。"
               "全員が言うことがなくなったら早めに投票へ")
 
+# ── 行動の JS が 30 秒で打ち切られるときのログ（mineland/aria/js_watch.py）。ほかの包みを全部付けた後に付ける ──
+if not args.wander:
+    from mineland.aria import js_watch
+    js_watch.install(agents[:active_agents])
+    print("[JSTimeout] 行動の JS が 29 秒たっても終わらなければ、誰の・どのモードの・何の JS か（running / superseded / "
+          "aborted）をログに出す")
+
 print("agents_count:", agents_count)
 print("agents_name:", agents_name)
 

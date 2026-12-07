@@ -24,7 +24,7 @@ const cbs = [];
 global.setInterval = (f) => { cbs.push(f); return cbs.length };
 global.clearInterval = () => {};
 const out = {looks: [], yaws: []};
-const bot = {
+let bot = {
   entity: {position: new V(0, 65, 0), yaw: 0, pitch: 0},
   pathfinder: {isMoving: () => false},
   once(){},
@@ -33,11 +33,15 @@ const bot = {
 (async () => {
   for (let i = 0; i < SC.runs; i++) { __CODE__ }
   out.intervals = cbs.length;
+  const real = bot;
+  if (SC.abort) bot = undefined;            // bot_manager は中断した JS の bot を undefined にする
+  { const bot = real;
   for (let k = 0; k < SC.steps; k++) {
     if (SC.walk_until && k < SC.walk_until) bot.entity.position = bot.entity.position.clone(), bot.entity.position.x += 1;
     if (SC.turn_at === k) bot.entity.yaw += 1.0;
     cbs.forEach(f => f());
     out.yaws.push(+bot.entity.yaw.toFixed(3));
+  }
   }
   process.stdout.write(JSON.stringify(out));
 })();
@@ -45,7 +49,7 @@ const bot = {
 
 
 def glance(**sc):
-    base = {"runs": 1, "steps": 20, "walk_until": 0, "turn_at": -1}
+    base = {"runs": 1, "steps": 20, "walk_until": 0, "turn_at": -1, "abort": False}
     base.update(sc)
     js = HARNESS.replace("__SC__", json.dumps(base)).replace("__CODE__", cw.build_glance_js(cw.WatchConfig()))
     r = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=20)
@@ -63,6 +67,12 @@ def test_glance_turns_90_every_60_ticks_after_standing_40():
     assert out["looks"] == pytest.approx([1.571, 3.142, 4.712], abs=1e-3)
     assert out["yaws"][3] == pytest.approx(1.571, abs=1e-3)
     assert out["intervals"] == 1
+
+
+@needs_node
+def test_glance_keeps_working_after_the_js_is_aborted():
+    out = glance(steps=17, abort=True)
+    assert out["looks"] == pytest.approx([1.571, 3.142, 4.712], abs=1e-3)
 
 
 @needs_node

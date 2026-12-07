@@ -311,7 +311,9 @@ def _wrap_codegen(agent: Any, sb: Any) -> None:
 # ── 3・4. 尾行とキルの JS ──────────────────────────────────────────────
 
 _JS_HELPERS = """
-  const _eye = (e) => e.position.offset(0, 1.5, 0);
+  // 死体（armor_stand）は床に半分埋まっているので、床の表面すれすれ（+1.5）ではなく体の高さ（+2.0）を狙う。
+  // 観測の observation_utils.js と同じ高さ（ここだけ +1.5 のままで、視線が床に当たり死体が見えないことになっていた）
+  const _eye = (e) => e.position.offset(0, e.name === 'armor_stand' ? 2.0 : 1.5, 0);
   const _myEye = () => bot.entity.position.offset(0, 1.62, 0);
   const _invisible = (e) => !!(e.metadata && typeof e.metadata[0] === 'number' && (e.metadata[0] & 0x20));
   // 目と目の間をブロックがさえぎらないか。fov が true なら、向いている方向の左右 60° 以内だけ。
@@ -429,7 +431,10 @@ _OWN_JS_MARK = "async function humanHunt(bot)"
 
 def wrap_agent_js(code: str) -> str:
     if (not code or not code.strip() or _WRAP_MARK in code or _OWN_JS_MARK in code
-            or "async function aiHunt(bot)" in code):   # 狩りの JS（hunt.py）も自分で見通しを判定する
+            or "async function aiHunt(bot)" in code     # 狩りの JS（hunt.py）も自分で見通しを判定する
+            or "async function reportCorpse(bot)" in code):
+        # 通報の JS（report_fix.py）も包まない。通報するかは観測（人間と同じ見え方）で決めてあり、JS で見え方を
+        # 判定し直すと、観測では見えていた死体が bot.entities から消され「近くに死体がない」になっていた（game4・game5）
         return code
     r = _cfg.reacquire_range
     return (

@@ -55,26 +55,27 @@ def build_glance_js(cfg: Optional[WatchConfig] = None) -> str:
     return f"""{{
   if (!bot.__crewGlance) {{
     bot.__crewGlance = true;
+    const __b = bot;   // bot_manager は中断した JS の bot を undefined にするので、本体を握っておく
     let __last = null, __yaw = null, __still = 0;
     const __iv = setInterval(() => {{
       try {{
-        if (!bot.entity) return;
-        const p = bot.entity.position;
+        if (!__b.entity) return;
+        const p = __b.entity.position;
         const moving = (__last && p.distanceTo(__last) > 0.05)
-          || (bot.pathfinder && typeof bot.pathfinder.isMoving === 'function' && bot.pathfinder.isMoving());
-        const dy = __yaw === null ? 0 : bot.entity.yaw - __yaw;
+          || (__b.pathfinder && typeof __b.pathfinder.isMoving === 'function' && __b.pathfinder.isMoving());
+        const dy = __yaw === null ? 0 : __b.entity.yaw - __yaw;
         const turned = Math.abs(Math.atan2(Math.sin(dy), Math.cos(dy))) > 0.01;   // 他の JS（見張り・通報）が向いた
         __last = p.clone();
-        __yaw = bot.entity.yaw;
+        __yaw = __b.entity.yaw;
         if (moving || turned) {{ __still = 0; return; }}
         __still += 1;
         if (__still >= {still} && (__still - {still}) % {every} === 0) {{
-          __yaw = bot.entity.yaw + Math.PI / 2;
-          bot.look(__yaw, bot.entity.pitch, false);
+          __yaw = __b.entity.yaw + Math.PI / 2;
+          __b.look(__yaw, __b.entity.pitch, false);
         }}
       }} catch (e) {{}}
     }}, {period_ms});
-    bot.once('end', () => clearInterval(__iv));
+    __b.once('end', () => clearInterval(__iv));
   }}
 }}
 """

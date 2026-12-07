@@ -349,6 +349,12 @@ def test_wrap_skips_own_kill_js_and_empty_code(tmp_path):
     assert hv.wrap_agent_js(once) == once                     # 二重に包まない
 
 
+def test_wrap_skips_report_js():
+    from mineland.aria import report_fix
+    js = report_fix.build_report_js_fixed((1.0, 63.5, 2.0))
+    assert hv.wrap_agent_js(js) == js                         # 通報の JS は本物の bot で動かす
+
+
 def test_install_wraps_run_and_raises_stalk_distance():
     class Act:
         def __init__(self, code):
