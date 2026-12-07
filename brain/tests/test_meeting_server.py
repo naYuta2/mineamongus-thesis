@@ -365,10 +365,15 @@ def test_free_drops_speech_that_went_stale(game, monkeypatch):
         return orig(g, name, st, phase, head=head, commit=commit)
     monkeypatch.setattr(meeting_server, "run_turn", slow_turn)
 
+    injected = []
+
     def others_talk(tick, chat):
-        if calls and not gate.is_set():
-            chat += [("Steve", "Steve の割り込み1"), ("Jason", "Jason の割り込み2")]
+        # 割り込みを入れた次の問い合わせでサーバーに届くので、その後で 1 回目の発言を終わらせる
+        if injected and not gate.is_set():
             gate.set()
+        elif calls and not injected:
+            chat += [("Steve", "Steve の割り込み1"), ("Jason", "Jason の割り込み2")]
+            injected.append(tick)
     r, got, _ = run_free(client, ALIVE, on_poll=others_talk, polls=200)
     acts = [(x["who"], x["act"]) for x in free_recs(root) if x["who"] == "James"]
     assert ("James", "drop") in acts and acts.index(("James", "drop")) < acts.index(("James", "speak"))

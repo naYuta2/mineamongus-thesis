@@ -174,6 +174,9 @@ def parse_arguments():
                              "付けなければ公式の固定の割り当て（3 個）。mineland/aria/crew_tasks.py を参照")
     parser.add_argument("--task-seed", type=int, default=None,
                         help="--crew-tasks の割り当ての乱数の seed（同じ seed なら同じ割り当て）。付けなければ毎回変わる")
+    parser.add_argument("--official-task-bugs", action="store_true", default=False,
+                        help="データパックのタスクの不具合を公式のまま残す（キルで全員のタスクが止まる・3 番 4 番が始まらない）。"
+                             "付けなければ直す。mineland/aria/datapack_fixes.py を参照")
     parser.add_argument("--official-attack-ready", action="store_true", default=False,
                         help="データパックの「アタック可能」の表示を公式のまま（CT 1200 のころの数字）にする。"
                              "既定では CT に合わせ、キルの次の tick に 0 になるようにする")
@@ -528,6 +531,19 @@ if CREW_TASKS:
         print("[CrewTasks] 警告：データパックの書き換えた数が想定と違う（give5.mcfunction・tick.mcfunction を確かめて）")
 else:
     print(f"[CrewTasks] 公式の固定の割り当て（1 人 3 個）。タスク勝ちの数 {_crew_hits['win']} か所を 3 に戻した")
+
+# ── データパックのタスクの不具合（キルで全員のタスクが止まる・3 番 4 番が始まらない）を直す ──
+from mineland.aria import datapack_fixes  # noqa: E402
+_fix_hits = datapack_fixes.patch(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", game_timing.FUNCTIONS_REL),
+    enable=not args.official_task_bugs)
+if args.official_task_bugs:
+    print("[TaskFix] データパックのタスクの不具合は公式のまま（--official-task-bugs）")
+else:
+    print(f"[TaskFix] 死体の処理 {_fix_hits['spawn']} 行（@a→@s）・タスクの開始 {_fix_hits['start']} ファイル（3・4 番）・"
+          f"止まったタスクの後始末 {_fix_hits['tick']} 行を直した")
+    if _fix_hits["spawn"] != 20 or _fix_hits["start"] < 2 or _fix_hits["tick"] != 3:
+        print("[TaskFix] 警告：直した数が想定（死体の処理 20・タスクの開始 2・後始末 3）と違う")
 
 mland = mineland.make(
     task_id=task_id,

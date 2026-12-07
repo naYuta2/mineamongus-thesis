@@ -382,6 +382,17 @@ Communications・Storage 付近、Michael は 3 つとも上側の Hallway・Wea
   同じ割り当てで比べたいときは `--task-seed` を固定する
 - 付けなければ公式の固定の割り当て（`give5` を `.orig` に戻し、タスク勝ちの数も 3 に戻す）
 
+### datapack_fixes：データパックのタスクの不具合（既定で直す。`--official-task-bugs` で公式のまま）
+
+公式のデータパックには、タスクが終わらなくなる不具合が 2 つある。`mineland/aria/datapack_fixes.py` が試合の前に直す（起動時に `[TaskFix]` で数を出す）。
+- 死体の処理（`corpse/spawn.mcfunction`）が `tag @a remove waiting_finishN` で、キルのたびに**全員**のタスクを止めていた。
+  `doing_mission` は 1 のまま残るので、Aria はタスク中だと思って固まる（game1 で 3 人が 4000 tick 以上、game2 でも 1 人）。
+  → `@s` にし、死んだ本人の `doing_mission` も 0 にする（20 行）
+- `missions/start/3_start`・`4_start` の 1 行目（`tag @s[...] add mission3`/`4`）が、改行の抜けでコメントの行にくっついていた。
+  ボタンを押しても 7 コマンドで終わり、タスクが始まらない（リアクター・下部エンジンが終わらない原因）→ 2 行に分ける
+- 保険：`tick.mcfunction` の最後に、どの `waiting_finishN` も持たないのに `doing_mission=1` の人を 0 に戻し、移動速度を 0.1（バニラの既定）に戻す。
+  会議・サボタージュで止まった場合もここで拾う。`doing_mission` は誰も見えないチームの表示欄（`sidebar.team.dark_green`）に出し、変化を mineflayer に届ける
+
 ### game_timing：タスクの時間とキルの CT（`--mission-ticks` 既定 1800 / `--kill-cooldown` 既定 3600）
 
 同じ値が4か所にあるので、`mineland/aria/game_timing.py` が1つの値から合わせる：
