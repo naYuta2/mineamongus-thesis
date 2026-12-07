@@ -186,6 +186,12 @@ def parse_arguments():
     parser.add_argument("--official-surveillance", action="store_true", default=False,
                         help="見張りの向きを公式のまま（後ろを向いた後、前を見ずにもう一度後ろを見る）。"
                              "mineland/aria/surveillance_fix.py を参照")
+    parser.add_argument("--no-glance", action="store_true", default=False,
+                        help="クルーが立ち止まっている間（タスク中など）に時々振り返る見回しをやめる（公式は一方を向いたまま）。"
+                             "mineland/aria/crew_watch.py を参照")
+    parser.add_argument("--no-follow-watch", action="store_true", default=False,
+                        help="クルーが「同じ人がついてきている」と気づく仕組みをやめる（公式にはない）。"
+                             "mineland/aria/crew_watch.py を参照")
     parser.add_argument("--official-task-bugs", action="store_true", default=False,
                         help="データパックのタスクの不具合を公式のまま残す（キルで全員のタスクが止まる・3 番 4 番が始まらない）。"
                              "付けなければ直す。mineland/aria/datapack_fixes.py を参照")
@@ -711,6 +717,17 @@ if surveillance_fix.install(enable=not args.official_surveillance):
                                else "見張りは後ろを見てから元の向きに戻って前を見る"))
 else:
     print("[Surveillance] 警告：見張りの向きの表（_SCAN_DIRS）が想定と違うので触らなかった")
+
+# ── クルーの警戒：見回しと、つけられていることへの気づき（mineland/aria/crew_watch.py） ──
+if not args.wander and not (args.no_glance and args.no_follow_watch):
+    from mineland.aria import crew_watch
+    _watchers = crew_watch.install(agents[:active_agents],
+                                   crew_watch.WatchConfig(glance=not args.no_glance, follow=not args.no_follow_watch),
+                                   store=getattr(mland, "history", None))
+    print(f"[Watch] {', '.join(_watchers) or '誰も'}："
+          + "・".join(([] if args.no_glance else ["立ち止まって 2 秒たったら 3 秒ごとに 90° 振り返る"])
+                      + ([] if args.no_follow_watch else ["同じ人が 12 ブロック以内に 15 秒以上いて、その間に 20 ブロック"
+                                                          "歩いていたら「ついてきている」と LLM に見せ、history.md に残す"])))
 
 # ── インポスターの探索：タスクの場所を巡回する（mineland/aria/patrol.py） ──
 if not args.official_explore and not args.wander:
