@@ -177,6 +177,9 @@ def parse_arguments():
     parser.add_argument("--official-report", action="store_true", default=False,
                         help="死体の通報の JS を公式のまま（死体の真上まで歩けず右クリックしないことが多い）。"
                              "付けなければ 4 ブロック以内で右クリックし、成立するまで最大 3 回。mineland/aria/report_fix.py を参照")
+    parser.add_argument("--no-shadow", action="store_true", default=False,
+                        help="--kill-style hunt で目撃者がいたとき、尾行せずに JS を終え、公式の VLM の確認に任せる"
+                             "（付けなければ 6 ブロックあけて尾行し、相手が一人になったらキル。見失ったら終わり）")
     parser.add_argument("--official-explore", action="store_true", default=False,
                         help="インポスターの探索を公式のまま（行き先を LLM と codegen に任せる）。付けなければ、タスクの場所を"
                              "巡回の候補として LLM に見せ、選んだら決まった JS で回る。mineland/aria/patrol.py を参照")
@@ -692,9 +695,12 @@ if not args.official_kill_flow and not args.wander:
 # ── 狩りの JS（--kill-style hunt）：mineland/aria/hunt.py ──
 if args.kill_style == "hunt" and not args.wander:
     from mineland.aria import hunt
-    _hunters = hunt.install(agents[:active_agents], hunt.HuntConfig(witness_range=args.hunt_witness_range))
+    _hunters = hunt.install(agents[:active_agents], hunt.HuntConfig(witness_range=args.hunt_witness_range,
+                                                                    shadow=not args.no_shadow))
     print(f"[Hunt] {', '.join(_hunters) or '誰も'}：狙う相手を GoalFollow で追い、振り向いて "
-          f"{args.hunt_witness_range:.0f} ブロック以内に誰もいなければキル（目撃者がいたら次は VLM の確認）")
+          f"{args.hunt_witness_range:.0f} ブロック以内に誰もいなければキル"
+          + ("（目撃者がいたら次は VLM の確認）" if args.no_shadow
+             else "（目撃者がいたら 6 ブロックあけて尾行し、一人になったらキル。見失ったら終わり）"))
 
 # ── 見張りの向き（mineland/aria/surveillance_fix.py） ──
 from mineland.aria import surveillance_fix  # noqa: E402

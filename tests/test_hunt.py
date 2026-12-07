@@ -47,7 +47,7 @@ const bot = {
   } },
   pathfinder: { setGoal: (g) => {
     goal = g;
-    if (g) log.goals.push(g.kind === 'follow' ? ['follow', g.entity.username]
+    if (g) log.goals.push(g.kind === 'follow' ? ['follow', g.entity.username, g.r]
                                               : ['near', +g.x.toFixed(1), +g.z.toFixed(1)]);
   } },
   waitForTicks: async (n) => {
@@ -121,16 +121,44 @@ def test_follows_a_walking_target_and_kills_when_alone(tmp_path):
     # Steve は 12 ブロック南を、さらに南へ歩いている（毎 tick 0.15）。James は南向き
     r = sim(tmp_path, me=[0, 0, 0], players={"Steve": {"pos": [0, 0, 12], "vel": [0, 0, 0.15]}})
     assert r["attack"] == ["Steve"] and r["out"]["result"] == "killed" and r["out"]["seq"] == 7
-    assert r["goals"][0] == ["follow", "Steve"] and r["looks"] == 1        # 1 回振り向いた
+    assert r["goals"][0] == ["follow", "Steve", 1] and r["looks"] == 1        # 1 回振り向いた
     assert any("[ARIA_SAY:James]" in c for c in r["console"])
 
 
-def test_witness_behind_stops_without_killing(tmp_path):
+def test_witness_behind_stops_without_killing_when_shadow_is_off(tmp_path):
     # Noah は James の真後ろ（北）8 ブロック。前を向いているうちは見えないが、振り向くと見える
+    hunt._cfg.shadow = False
     r = sim(tmp_path, me=[0, 0, 0], players={"Steve": {"pos": [0, 0, 2]}, "Noah": {"pos": [0, 0, -8]},
                                               "Olivia": {"pos": [1, 0, 1]}})
     assert r["attack"] == [] and r["out"]["result"] == "witness"
     assert r["out"]["witnesses"] == ["Noah"] and r["out"]["behind"] == ["Noah"]   # 相方は数えない
+
+
+def test_witness_starts_shadowing_at_a_distance(tmp_path):
+    # 既定：目撃者がいたら JS を終えず、6 ブロックあけてついて行く。Noah がいる間はキルしない
+    r = sim(tmp_path, me=[0, 0, 0], players={"Steve": {"pos": [0, 0, 2], "vel": [0, 0, 0.1]},
+                                              "Noah": {"pos": [0, 0, -8], "vel": [0, 0, 0.1]},
+                                              "Olivia": {"pos": [1, 0, 1]}})
+    assert r["attack"] == [] and r["out"]["result"] == "timeout"
+    assert r["out"]["shadow"] is True and r["out"]["witnesses"] == ["Noah"]
+    assert ["follow", "Steve", 6.0] in r["goals"]
+    assert any("shadowing" in c for c in r["console"])
+
+
+def test_shadow_closes_in_and_kills_when_the_witness_leaves(tmp_path):
+    # Noah は北へ歩き去る（毎 tick 0.4）。24 ブロックより離れたら一人とみなし、近づいて確かめてからキル
+    r = sim(tmp_path, me=[0, 0, 0], players={"Steve": {"pos": [0, 0, 2]},
+                                              "Noah": {"pos": [0, 0, -8], "vel": [0, 0, -0.4]}})
+    assert r["attack"] == ["Steve"] and r["out"]["result"] == "killed"
+    assert any("alone, closing in" in c for c in r["console"]) and r["looks"] == 2   # 目撃者で 1 回、キルの前に 1 回
+
+
+def test_shadow_ends_as_lost_when_the_target_disappears(tmp_path):
+    # 尾行中に Steve が壁の向こうへ消える → 最後に見えた位置へ急ぎ、見えなければ「見失った」（尾行していたと残す）
+    r = sim(tmp_path, me=[0, 0, 0], yaw=-math.pi / 2, walls=[[9, 10]],
+            players={"Steve": {"pos": [2, 0, 0], "vel": [0.25, 0, 0]}, "Noah": {"pos": [-8, 0, 0]}})
+    assert r["out"]["result"] == "lost" and r["out"]["shadow"] is True and r["attack"] == []
+    assert r["goals"][-1][0] == "near"
 
 
 def test_people_behind_walls_or_far_or_ghosts_are_not_witnesses(tmp_path):
@@ -154,6 +182,7 @@ def test_switches_to_last_seen_spot_when_target_turns_a_corner(tmp_path):
 def test_follow_only_when_attack_is_not_ready_and_teleport_ends(tmp_path):
     r = sim(tmp_path, kill=False, me=[0, 0, 0], players={"Steve": {"pos": [0, 0, 2]}})
     assert r["attack"] == [] and r["out"]["result"] == "timeout" and r["looks"] == 0
+    assert r["goals"][0] == ["follow", "Steve", 6.0] and r["out"]["shadow"] is True   # CT の間も距離をあける
     r = sim(tmp_path, me=[0, 0, 0], teleport_at=20, players={"Steve": {"pos": [0, 0, 30], "vel": [0, 0, 0.3]}})
     assert r["out"]["result"] == "teleported"
 

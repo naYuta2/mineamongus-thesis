@@ -14,7 +14,11 @@
      叩いた後 confirm_ticks の間に、相手がスペクテイター（gamemode 3）・透明になるか、足元に死体（armor_stand）が
      出たら倒したとする（データパックは /kill ではなく、HP 5 以下でゴーストにして死体を置く）。倒れなければ追い直す
   2b. 倒したら、その JS の中で逃げ先（kill_site.py：偽タスクの場所のうち現場から離れた所）へ歩く
-  3. 目撃者がいたら JS を終える。次に kill を選んだときは、公式の VLM の確認（後ろ → 前の画像で判定）に任せる
+  3. 目撃者がいたら、JS を終えずに尾行に切り替える（shadow）：shadow_distance あけて GoalFollow でついて行き、
+     alone_every ごとに「相手と相棒のほかに、見通しの通る witness_range 以内の人がいないか」を確かめる。
+     一人になったら近づき、2 と同じく振り向いて確かめてからキルする。見えなくなったら、最後に見えた位置へ急ぎ、
+     着いても見えなければ「見失った」で終わる（次は探索）。CT が明けていないときも、同じ距離でついて行く。
+     shadow=False（--no-shadow）なら公式どおり JS を終え、次に kill を選んだときに VLM の確認（後ろ → 前の画像）に任せる
   4. 自分の位置が一気に変わったら（会議で飛ばされた）すぐ終わる
 JS の結果は /tmp/aria_hunt/<名前>.json に書き、次の kill_module.run で読む（見失った → 公式どおり次は探索）。
 CT が明けていないときは、2 のキルをせずについて行くだけ。
@@ -41,6 +45,9 @@ class HuntConfig:
     witness_range: float = 24.0     # 振り向いたとき、この距離以内で見通しの通る人を目撃者とみなす
     check_valid_ticks: int = 40     # 振り向いて確かめてから、この間は確かめ直さずにキルしてよい
     detection_range: float = 40.0   # 向いている方向で、相手を見つけられる距離
+    shadow: bool = True             # 目撃者がいたら、JS を終えずに距離をあけて尾行する（False で公式の VLM の確認へ）
+    shadow_distance: float = 6.0    # 尾行の距離（GoalFollow の範囲。6〜8 ブロックあけてついて行く）
+    alone_every: int = 10           # 尾行中、この tick ごとに相手が一人か確かめる
     out_dir: str = "/tmp/aria_hunt"
 
 
@@ -68,6 +75,8 @@ def build_hunt_js(bot_name: str, target: str, last: Optional[tuple], kill: bool,
         f"  const OUT_DIR = {J(c.out_dir)}, OUT = {J(out)};\n"
         f"  const CONFIRM = {int(c.confirm_ticks)}, MAX_MISS = {int(c.max_misses)};\n"
         f"  const ESC = {esc_js}, ESC_MIN = {float(escape_min)}, ESC_TICKS = {int(escape_ticks)};\n"
+        f"  const SHADOW_ON = {'true' if c.shadow else 'false'}, SH = {float(c.shadow_distance)}, "
+        f"ALONE_EVERY = {int(c.alone_every)};\n"
         f"  let last = {last_js};\n"
         "  const done = (result, extra) => {\n"
         "    try { bot.pathfinder.setGoal(null); } catch (e) {}\n"
@@ -83,6 +92,10 @@ def build_hunt_js(bot_name: str, target: str, last: Optional[tuple], kill: bool,
         "    const d = _dist(e);\n"
         "    return ((d < NEAR && _canSee(e, false)) || (d < DET && _canSee(e, true))) ? e : null;\n"
         "  };\n"
+        "  // 尾行中：向きを問わず、見通しの通る WR 以内にいる、相手と相方のほかの人\n"
+        "  const othersAround = () => _players()\n"
+        "    .filter(e => e.username !== TARGET && e.username !== MATE && _dist(e) < WR && _canSee(e, false))\n"
+        "    .map(e => e.username);\n"
         "  // 今向いている方向の左右 60° に見えている、相手と相方のほかの人\n"
         "  const witnessesInView = () => _players()\n"
         "    .filter(e => e.username !== TARGET && e.username !== MATE && _dist(e) < WR && _canSee(e, true))\n"
@@ -109,12 +122,25 @@ def build_hunt_js(bot_name: str, target: str, last: Optional[tuple], kill: bool,
         "    return to;\n"
         "  };\n"
         "  let mode = '', checkedAt = -1e9, misses = 0, prev = bot.entity.position.clone();\n"
+        "  let shadow = SHADOW_ON && !KILL, everShadow = shadow, shadowWit = [], aloneAt = -1e9;\n"
+        "  const why = () => (everShadow ? { shadow: true, witnesses: shadowWit.length ? shadowWit : undefined } : {});\n"
         "  for (let t = 0; t < LIMIT; t += 2) {\n"
         "    if (bot.entity.position.distanceTo(prev) > 8) { done('teleported'); return; }   // 会議で飛ばされた\n"
         "    prev = bot.entity.position.clone();\n"
         "    const tgt = findTarget();\n"
         "    if (tgt) {\n"
         "      last = tgt.position.clone();\n"
+        "      if (shadow) {\n"
+        "        // 尾行：SH あけてついて行き、相手が一人になったら近づく\n"
+        "        if (mode !== 'shadow') { bot.pathfinder.setGoal(new GoalFollow(tgt, SH), true); mode = 'shadow'; }\n"
+        "        if (KILL && t - aloneAt >= ALONE_EVERY) {\n"
+        "          aloneAt = t;\n"
+        "          if (!othersAround().length) {\n"
+        "            shadow = false; checkedAt = -1e9;\n"
+        "            console.log('[Hunt] ' + ME + ' -> ' + TARGET + ': alone, closing in');\n"
+        "          }\n"
+        "        }\n"
+        "      } else {\n"
         "      if (mode !== 'follow') { bot.pathfinder.setGoal(new GoalFollow(tgt, 1), true); mode = 'follow'; }\n"
         "      if (KILL && _dist(tgt) <= AR) {\n"
         "        if (t - checkedAt > VALID) {\n"
@@ -128,7 +154,13 @@ def build_hunt_js(bot_name: str, target: str, last: Optional[tuple], kill: bool,
         "          await bot.waitForTicks(4); t += 4;\n"
         "          const front = witnessesInView();\n"
         "          const w = Array.from(new Set(behind.concat(front)));\n"
-        "          if (w.length) { done('witness', { witnesses: w, behind, front }); return; }\n"
+        "          if (w.length) {\n"
+        "            if (!SHADOW_ON) { done('witness', { witnesses: w, behind, front }); return; }\n"
+        "            shadow = true; everShadow = true; shadowWit = w; aloneAt = t;\n"
+        "            console.log('[Hunt] ' + ME + ' -> ' + TARGET + ': witness (' + w.join(',') + '), shadowing');\n"
+        "            await bot.waitForTicks(2);\n"
+        "            continue;\n"
+        "          }\n"
         "          checkedAt = t;\n"
         "        }\n"
         "        const t3 = findTarget();\n"
@@ -151,14 +183,15 @@ def build_hunt_js(bot_name: str, target: str, last: Optional[tuple], kill: bool,
         "          bot.pathfinder.setGoal(new GoalFollow(t3, 1), true); mode = 'follow';\n"
         "        }\n"
         "      }\n"
+        "      }\n"
         "    } else {\n"
-        "      if (!last) { done('lost'); return; }\n"
+        "      if (!last) { done('lost', why()); return; }\n"
         "      if (mode !== 'last') { bot.pathfinder.setGoal(new GoalNear(last.x, last.y, last.z, 1)); mode = 'last'; }\n"
-        "      if (bot.entity.position.distanceTo(last) < 2) { done('lost'); return; }   // 着いても見えない\n"
+        "      if (bot.entity.position.distanceTo(last) < 2) { done('lost', why()); return; }   // 着いても見えない\n"
         "    }\n"
         "    await bot.waitForTicks(2);\n"
         "  }\n"
-        "  done('timeout');\n"
+        "  done('timeout', why());\n"
         "}\n"
         "await aiHunt(bot);"
     )
