@@ -177,6 +177,9 @@ def parse_arguments():
     parser.add_argument("--official-report", action="store_true", default=False,
                         help="死体の通報の JS を公式のまま（死体の真上まで歩けず右クリックしないことが多い）。"
                              "付けなければ 4 ブロック以内で右クリックし、成立するまで最大 3 回。mineland/aria/report_fix.py を参照")
+    parser.add_argument("--official-explore", action="store_true", default=False,
+                        help="インポスターの探索を公式のまま（行き先を LLM と codegen に任せる）。付けなければ、タスクの場所を"
+                             "巡回の候補として LLM に見せ、選んだら決まった JS で回る。mineland/aria/patrol.py を参照")
     parser.add_argument("--official-surveillance", action="store_true", default=False,
                         help="見張りの向きを公式のまま（後ろを向いた後、前を見ずにもう一度後ろを見る）。"
                              "mineland/aria/surveillance_fix.py を参照")
@@ -700,6 +703,13 @@ if surveillance_fix.install(enable=not args.official_surveillance):
                                else "見張りは後ろを見てから元の向きに戻って前を見る"))
 else:
     print("[Surveillance] 警告：見張りの向きの表（_SCAN_DIRS）が想定と違うので触らなかった")
+
+# ── インポスターの探索：タスクの場所を巡回する（mineland/aria/patrol.py） ──
+if not args.official_explore and not args.wander:
+    from mineland.aria import patrol
+    _patrollers = patrol.install(agents[:active_agents], log_path=os.path.join(history_dir, "system", "patrol.jsonl"))
+    print(f"[Patrol] {', '.join(_patrollers) or '誰も'}：探索の行き先の候補に、タスクの場所 3 か所（最近クルーを見た・"
+          "しばらく見ていない・近い・相棒のいない場所）を見せる。選んだら決まった JS で巡回（記録は system/patrol.jsonl）")
 
 # ── 死体の通報の JS（mineland/aria/report_fix.py） ──
 if not args.official_report:

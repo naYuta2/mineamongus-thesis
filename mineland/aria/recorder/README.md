@@ -413,6 +413,25 @@ game1・game2 で通報しようとした 11 回のうち会議になったの�
 - **キルの取り違え**（`kill_site`）：atk_ready の 1→0 は、直前 100 tick 以内に仲間以外が 5 ブロック以内に見えていたときだけ
   キルとみなす。game3 では会議の後にデータパックが CT を設定した 1→0 を、Olivia のキルと取り違え、現場から逃げていた。
 
+### patrol：インポスターの探索（タスクの場所の巡回。`--official-explore` で公式のまま）
+
+公式の探索は「近づく相手の名前」か「wander」を LLM が選び、codegen の LLM が JS を書く。game2・game3 では
+キルできる時間の 6 割以上が探索で、クルーが見えていたのは 1〜2 割だった。`mineland/aria/patrol.py` は、
+インポスターが personal message で知っている 20 か所のタスクの場所に点をつけ、上位 3 つを `patrol1〜3` として LLM に見せる。
+- 点：最近クルーを見た場所の近く（+）、しばらく見に行っていない（+）、遠い（−）、相棒を最近見た場所の近く（−）、
+  自分のキルの現場の近く（除く）。見たものは自分の目（human_view の視界）で見たものだけ（インポスター同士は話せない）
+- LLM が `patrolN` か `wander` を選んだら、codegen を呼ばずに決まった JS：その場所へ歩き、途中で仲間以外が見えたら止まる。
+  着いたら 90° ずつ 3 回見回す。名前を選んだら公式どおり
+- 選んだものは `[Patrol]` でログに出し、`history/system/patrol.jsonl` に候補と点を残す
+
+### imposter_stats：インポスターの探索の記録
+
+    python -m mineland.aria.recorder.imposter_stats <ログ>/history
+
+キルできる時間（探索中・アタック可能）、そのうちクルーが見えていた割合、モードの割合、キル数、
+アタック可能からキルまで・最初にクルーが見えるまでの tick（中央値）、巡回を選んだ回数を出す。
+巡回を入れる前（game3）：James 19%・Olivia 10% の時間しかクルーが見えておらず、最初に見えるまで約 1200 tick。
+
 ### game_timing：タスクの時間とキルの CT（`--mission-ticks` 既定 1800 / `--kill-cooldown` 既定 3600）
 
 同じ値が4か所にあるので、`mineland/aria/game_timing.py` が1つの値から合わせる：
