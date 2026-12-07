@@ -233,3 +233,29 @@ def test_floor_falls_back_when_server_is_gone(floor_game):
     bridge.client.url = "http://127.0.0.1:9"
     assert bridge.floor_next(builder(), "James") is None
     assert bridge.fallbacks == 1
+
+
+# ── 自由発言（--floor free） ─────────────────────────────────
+def test_free_poll_returns_speeches_until_done(server, tmp_path):
+    import time
+    meeting_server.GAMES.clear()
+    root = tmp_path / "history"
+    agents = [aria(n, r) for n, r in PLAYERS]
+    bridge = bm.install_brain(agents, server, "g4", str(root), adapter=Adapter,
+                              options={"floor": "free", "free_time": 20, "free_cooldown": 1})
+    log, tick, r = [], 5000, None
+    for _ in range(300):
+        sb = builder(log=log)
+        sb.get_tick = lambda t=tick: t
+        r = bridge.free_poll(sb, "James")
+        assert r is not None
+        for m in r["messages"]:
+            assert m["speaker"] in bridge.players
+            log.append(f"<{m['speaker']}> {m['message']}")   # 試合側がチャットに流したつもり
+        if r["done"]:
+            break
+        tick += 10
+        time.sleep(0.02)
+    assert r["done"] and r["reason"]
+    bridge.client.url = "http://127.0.0.1:9"
+    assert bridge.free_poll(builder(), "James") is None and bridge.fallbacks == 1

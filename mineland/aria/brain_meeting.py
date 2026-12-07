@@ -96,6 +96,10 @@ class BrainClient:
         """挙手制：会議サーバーが全員の話したい度を聞いて話す人を選び、その人の発言を返す（話したい度を聞く分だけ長く待つ）"""
         return self._post("/meeting/floor", dict(state, run_id=self.run_id, agent=""), self.timeout_speak + 60.0)
 
+    def free(self, state: dict, timeout: float = 15.0) -> dict:
+        """自由発言：毎 step 呼ぶ（すぐ返る）。できあがった発言（messages）と、議論が終わったか（done）"""
+        return self._post("/meeting/free", dict(state, run_id=self.run_id, agent=""), timeout)
+
     def result(self, text: str, meeting: Optional[int] = None) -> dict:
         return self._post("/meeting/result", {"run_id": self.run_id, "meeting": meeting, "text": text}, 10.0)
 
@@ -345,6 +349,41 @@ class BrainBridge:
         if r.get("nominated"):
             _log(f"{r['speaker']} → {r['nominated']} を指名")
         return r
+
+    def free_poll(self, state_builder: Any, requester: str) -> Optional[dict]:
+        """自由発言：今のチャットと tick を送り、流す発言を受け取る。聞けなかったら None
+        （試合側は、この会議を決まった順番の形に戻す）"""
+        st = self.state_for(requester, state_builder)
+        try:
+            r = self.client.free(st)
+        except Exception as e:  # noqa: BLE001
+            _log(f"自由発言を会議サーバーに聞けなかった（{type(e).__name__}: {e}）。この会議は順番どおりに話す")
+            self.fallbacks += 1
+            return None
+        msgs = [m for m in (r.get("messages") or []) if m.get("speaker") in self.players and m.get("message")]
+        for m in msgs:
+            _log(f"{m['speaker']}: {m['message']}")
+        r["messages"] = msgs
+        if r.get("done"):
+            _log(f"自由発言：議論を終える（{r.get('reason')}）")
+        return r
+
+    def free_speech_code(self, agent: Any, text: str) -> str:
+        """自由発言：会議サーバーが作った発言を、その人のボットにチャットさせる JS。本人の記録にも残す
+        （BrainMeetingModule が発言したときと同じ）"""
+        text = clean_chat(text)
+        sb = getattr(agent, "state_builder", None)
+        if sb is not None and hasattr(sb, "chat_log"):
+            sb.chat_log.append(f"{agent.bot_name}: {text}")
+        mem = getattr(agent, "memory", None)
+        if mem is not None and hasattr(mem, "add_module_entry"):
+            try:
+                tick = sb.get_tick() if sb is not None else 0
+            except Exception:  # noqa: BLE001
+                tick = 0
+            mem.add_module_entry("meeting", {"tick": tick, "said": text, "blamed": "none", "source": "brain",
+                                             "summary": f'said:"{text[:60]}" (brain, free)'})
+        return chat_js(self.adapter, text)
 
     def on_vote(self, v: dict) -> None:
         """RecordingEnv から投票の結果を受け取り、会議サーバーの会議の記録に書き足す"""

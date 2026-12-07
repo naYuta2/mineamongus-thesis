@@ -21,6 +21,12 @@
     POST /meeting/vote    投票の番。票を返す（全員から同時に来てもよい）
     POST /meeting/floor   挙手制（options.floor = "bid"）の次の発言。全員の話したい度を聞いて話す人を選び、その人の発言を返す。
                           話したい人がいなくなったら done を返す（試合側は投票に進む）
+    POST /meeting/free    自由発言（options.floor = "free"）。試合側が毎 step 呼ぶ（すぐ返る）。今のチャットと tick を受け取り、
+                          裏で全員が同時に「話すかどうか」（話したい度、短い呼び出し）→ 話すなら発言のターン、を進める。
+                          できあがった発言を返し、議論が終わったら done（時間切れ free_time 秒、または全員が
+                          最新の発言を見て「今は言うことがない」と決めた）。話したあと free_cooldown 秒は話せない。
+                          作っている間にほかの人の発言が free_stale 件以上来たら、その発言は捨てて、もう一度考える。
+                          時間は試合の tick で数える。判断の記録は system/brain/free.jsonl
     POST /meeting/result  投票の結果などを会議の記録に書き足す
     GET  /health
 
@@ -93,7 +99,7 @@ class GameOptions(BaseModel):
     max_wait: float = 60.0        # 429 の待ち時間がこれ（秒）を超えたらあきらめる（会議は実際の時間で進むため）
     tips_dir: Optional[str] = None
     # 挙手制（core.FloorRules）。floor = "order" なら試合側が決めた順番で話す（以前の動き）
-    floor: Literal["order", "bid"] = "order"
+    floor: Literal["order", "bid", "free"] = "order"
     floor_nominate_bonus: float = 3.0
     floor_repeat_penalty: float = 3.0
     floor_max_per_player: int = 4
@@ -101,6 +107,12 @@ class GameOptions(BaseModel):
     floor_quiet: float = 2.0
     floor_first_round: bool = True
     floor_last_call: bool = True
+    # 自由発言（floor = "free"）。時間は試合の tick で数える（20 tick = 1 秒）
+    free_time: float = 120.0       # 議論の時間（秒）。過ぎたら投票へ
+    free_cooldown: float = 10.0    # 話したあと、次に話せるまでの時間（秒）
+    free_threshold: float = 5.0    # 話したい度がこれ以上なら話す（0〜10）
+    free_stale: int = 2            # 発言を作っている間にほかの人の発言がこの数以上来たら、その発言は捨てる（0 で捨てない）
+    free_quiet_end: bool = True    # 全員が最新の発言を見て「今は言うことがない」と決めたら、時間の前でも投票へ
     # 信頼度（mineland/aria/trust_store.py）。false なら以前の update_belief（疑い 0.0〜1.0）を使う
     trust: bool = True
 
@@ -178,6 +190,20 @@ class FloorResponse(BaseModel):
     error: Optional[str] = None
 
 
+class FreeLine(BaseModel):
+    speaker: str
+    message: str
+
+
+class FreeResponse(BaseModel):
+    """自由発言：試合側が毎 step 聞きに来る。できあがった発言を返し、議論が終わったら done"""
+    messages: list[FreeLine] = Field(default_factory=list)   # 今回チャットに流す発言（できた順）
+    done: bool = False
+    reason: str = ""
+    left_sec: float = 0.0          # 議論の残り時間（秒）
+    thinking: list[str] = Field(default_factory=list)       # 考え中の人
+
+
 class ResultRequest(BaseModel):
     run_id: str
     meeting: Optional[int] = None
@@ -229,6 +255,7 @@ class Meeting:
     results: list[str] = field(default_factory=list)
     noms: dict = field(default_factory=dict)      # (話した人, 発言を詰めたもの) → 指名した人（挙手制）
     floor: dict = field(default_factory=dict)     # 挙手制の進み具合（counts・last・nominee・queue・total）
+    free: Any = None                              # 自由発言の進み具合（FreeFloor）
 
 
 class Game:
@@ -361,7 +388,9 @@ def system_prompt(g: Game, name: str, st: MeetingState, phase: str) -> str:
                                 trust=g.opts.trust)
     if phase == "vote":
         return text.replace(core.SPEAK_RULE, core.VOTE_RULE)
-    return text + core.FLOOR_RULE if g.opts.floor == "bid" else text
+    if g.opts.floor == "bid":
+        return text + core.FLOOR_RULE
+    return text + core.FREE_RULE if g.opts.floor == "free" else text
 
 
 def make_model(g: Game, name: str, st: MeetingState, phase: str):
@@ -373,8 +402,10 @@ def make_model(g: Game, name: str, st: MeetingState, phase: str):
                                 temperature=spec.temperature, extra_body=spec.extra_body)
 
 
-def run_turn(g: Game, name: str, st: MeetingState, phase: str, head: Optional[str] = None) -> dict:
-    """phase="speak" なら発言、"vote" なら票を決める。会議の記録を書き、本人の deepagents を1ターン動かす"""
+def run_turn(g: Game, name: str, st: MeetingState, phase: str, head: Optional[str] = None,
+             commit: bool = True) -> dict:
+    """phase="speak" なら発言、"vote" なら票を決める。会議の記録を書き、本人の deepagents を1ターン動かす。
+    commit=False なら発言を会議の記録に足さない（自由発言で、古くなった発言を捨てられるように。足すのは呼んだ側）"""
     with g.agent_locks[name]:
         m = g.meeting_for(st)
         g.sync_meetings(name)
@@ -469,7 +500,7 @@ def run_turn(g: Game, name: str, st: MeetingState, phase: str, head: Optional[st
         speech = g.book.spoken.pop(name, "") if phase != "vote" else ""
         ballot = g.book.voted.pop(name, None) if phase == "vote" else None
         nominated = g.book.nominated.pop(name, "") if speech else ""
-        if speech:
+        if speech and commit:
             with g.lock:
                 m.chat.append((name, cap_speech(speech)))
                 if nominated:
@@ -728,6 +759,158 @@ def _floor_done(g: Game, m: Meeting, why: str, t0: float, bids: Optional[dict] =
     print(f"[会議{m.no}] 議論を終える：{why}", flush=True)
     return FloorResponse(done=True, reason=why, bids=bids or {}, scores=scores or {},
                          elapsed_sec=round(time.time() - t0, 2))
+
+
+# ──────────────────────────────────────────────
+# 自由発言（floor = "free"）
+# ──────────────────────────────────────────────
+TICKS_PER_SEC = 20
+
+
+@dataclass
+class FreeAgent:
+    busy: bool = False
+    seen: int = -1               # 最後に「話すかどうか」を決めたときの、ほかの人の発言の数（-1 はまだ決めていない）
+    last_post: Optional[int] = None   # 最後に話した tick
+    posts: int = 0
+    passed: bool = False         # 最後の判断が「今は言うことがない」だった
+
+
+@dataclass
+class FreeFloor:
+    start_tick: int
+    deadline: int
+    cooldown: int
+    tick: int
+    alive: list
+    agents: dict = field(default_factory=dict)     # 名前 → FreeAgent
+    outbox: list = field(default_factory=list)     # (話した人, 発言)。試合側がまだ受け取っていない
+    done: bool = False
+    reason: str = ""
+    ready: bool = False          # 会議の始めの信頼度を聞き終えた
+    lock: Any = field(default_factory=threading.Lock)
+
+
+def _others(m: Meeting, name: str) -> int:
+    return sum(1 for who, _ in m.chat if who != name)
+
+
+def free_log(g: Game, rec: dict) -> None:
+    with g.lock, open(g.root / "system" / "brain" / "free.jsonl", "a", encoding="utf-8") as fp:
+        fp.write(json.dumps(dict(time=time.strftime("%H:%M:%S"), **rec), ensure_ascii=False) + "\n")
+
+
+def free_worker(g: Game, m: Meeting, ff: FreeFloor, name: str, st: MeetingState) -> None:
+    """1人分：話したい度を聞き、高ければ発言を作る。作っている間に話が進みすぎたら、その発言は捨てる"""
+    a = ff.agents[name]
+    t0 = time.time()
+    try:
+        with g.lock:
+            seen = _others(m, name)
+            lines = [f"{who}：{t}" for who, t in m.chat]
+        notes = (core.trust_notes(g.agent_dir(name)) if g.opts.trust
+                 else core.belief_notes(g.agent_dir(name) / "beliefs.jsonl"))
+        hist = g.agent_dir(name) / "history.md"
+        history_md = hist.read_text(encoding="utf-8") if hist.exists() else ""
+        system, user = core.bid_messages(name, g.roles[name], lines, a.posts, None, g.teammate(name), notes,
+                                         history_md=history_md, free=True)
+        want, why, bid_sec = core.ask_bid(bid_model(g, name, st), system, user)
+        if want is None or want < g.opts.free_threshold or ff.done:
+            with ff.lock:
+                a.seen, a.passed = seen, True
+            free_log(g, dict(meeting=m.no, tick=ff.tick, who=name, act="pass", want=want, reason=why,
+                             sec=round(time.time() - t0, 2)))
+            print(f"[会議{m.no}] {name}：黙る（話したい度 {want}）", flush=True)
+            return
+        head = (f"会議{m.no}。自由に話せる議論の途中で、あなた（{name}）は今話すことにした"
+                f"（理由：{why}）。発言して。")
+        r = run_turn(g, name, st.model_copy(update={"agent": name, "tick": ff.tick, "chat": []}), "speak", head=head,
+                     commit=False)
+        text = cap_speech(r["speech"]) if r["speech"] else ""
+        with g.lock:
+            moved = _others(m, name) - seen
+        stale = g.opts.free_stale > 0 and moved >= g.opts.free_stale
+        if not text or stale or ff.done:
+            why_drop = "発言なし" if not text else ("時間切れ" if ff.done else f"作っている間に {moved} 件の発言があった")
+            with ff.lock:
+                if not text:
+                    a.seen, a.passed = seen, True
+            free_log(g, dict(meeting=m.no, tick=ff.tick, who=name, act="drop", want=want, reason=why_drop,
+                             text=text, sec=round(time.time() - t0, 2)))
+            print(f"[会議{m.no}] {name}：発言を捨てた（{why_drop}）", flush=True)
+            return
+        with g.lock:
+            m.chat.append((name, text))
+            seen_now = _others(m, name)
+        g.sync_master()
+        with ff.lock:
+            ff.outbox.append((name, text))
+            a.seen, a.passed = seen_now, False
+            a.last_post, a.posts = ff.tick, a.posts + 1
+        free_log(g, dict(meeting=m.no, tick=ff.tick, who=name, act="speak", want=want, reason=why, text=text,
+                         sec=round(time.time() - t0, 2), bid_sec=round(bid_sec, 2)))
+    except Exception as e:  # noqa: BLE001  1人の失敗で会議は止めない（その人は黙ったことにする）
+        with ff.lock:
+            a.passed = True
+        print(f"[会議{m.no}] {name}：自由発言でエラー（{type(e).__name__}: {e}）", flush=True)
+    finally:
+        with ff.lock:
+            a.busy = False
+
+
+def _free_prepare(g: Game, ff: FreeFloor, st: MeetingState) -> None:
+    try:
+        start_trust(g, st)
+    finally:
+        ff.ready = True
+
+
+@app.post("/meeting/free", response_model=FreeResponse)
+def free(st: MeetingState) -> FreeResponse:
+    """自由発言。試合側が毎 step 呼ぶ（すぐ返る）。話す人の判断と発言は裏のスレッドで進み、できた発言をここで渡す"""
+    g = get_game(st)
+    m = g.meeting_for(st)
+    alive = [p for p in (st.alive or [x for x in g.players if x not in st.dead and x not in st.ejected])
+             if p in g.roles]
+    with g.floor_lock:
+        ff = m.free
+        if ff is None:
+            ff = m.free = FreeFloor(start_tick=st.tick, deadline=st.tick + int(g.opts.free_time * TICKS_PER_SEC),
+                                    cooldown=int(g.opts.free_cooldown * TICKS_PER_SEC), tick=st.tick, alive=alive,
+                                    agents={p: FreeAgent() for p in alive})
+            threading.Thread(target=_free_prepare, args=(g, ff, st), daemon=True).start()
+            print(f"[会議{m.no}] 自由発言を始める（{g.opts.free_time:g} 秒・クールダウン {g.opts.free_cooldown:g} 秒・"
+                  f"{len(alive)} 人）", flush=True)
+    with ff.lock:
+        ff.tick = max(ff.tick, st.tick)
+        ff.alive = [p for p in alive if p in ff.agents]
+        if not ff.done and ff.tick >= ff.deadline:
+            ff.done, ff.reason = True, "時間切れ"
+        with g.lock:
+            others = {p: _others(m, p) for p in ff.alive}
+        if (not ff.done and g.opts.free_quiet_end and ff.ready and not ff.outbox
+                and all(not ff.agents[p].busy and ff.agents[p].seen == others[p] for p in ff.alive)
+                and any(ff.agents[p].passed for p in ff.alive)):
+            ff.done, ff.reason = True, "全員が今は言うことがないと決めた"
+        start = []
+        if not ff.done and ff.ready:
+            for p in ff.alive:
+                a = ff.agents[p]
+                cool = a.last_post is not None and ff.tick - a.last_post < ff.cooldown
+                if not a.busy and not cool and a.seen < others[p]:
+                    a.busy = True
+                    start.append(p)
+        out, ff.outbox = list(ff.outbox), []
+        if ff.done and not getattr(ff, "_announced", False):
+            ff._announced = True
+            print(f"[会議{m.no}] 議論を終える：{ff.reason}", flush=True)
+            free_log(g, dict(meeting=m.no, tick=ff.tick, who="", act="end", reason=ff.reason))
+        resp = FreeResponse(messages=[FreeLine(speaker=w, message=t) for w, t in out], done=ff.done, reason=ff.reason,
+                            left_sec=max(0.0, (ff.deadline - ff.tick) / TICKS_PER_SEC),
+                            thinking=sorted(p for p in ff.alive if ff.agents[p].busy))
+    for p in start:
+        threading.Thread(target=free_worker, args=(g, m, ff, p, st), daemon=True).start()
+    return resp
 
 
 @app.post("/meeting/result")

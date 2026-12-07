@@ -275,3 +275,111 @@ def test_order_mode_speak_has_no_nominate(game):
     client.post("/meeting/speak", json=state("Steve"))
     md = (root / "system" / "brain" / "meetings_master.md").read_text(encoding="utf-8")
     assert "を指名した" not in md
+
+
+# ── 自由発言（/meeting/free） ─────────────────────────────────
+import threading  # noqa: E402
+import time  # noqa: E402
+
+from langchain_core.messages import AIMessage  # noqa: E402
+
+
+def free_game(game, **opts):
+    client, root = game
+    r = client.post("/game/start", json={
+        "run_id": "t1", "history_root": str(root),
+        "players": [{"name": n, "role": r} for n, r in PLAYERS],
+        "options": dict({"floor": "free", "free_time": 10, "free_cooldown": 1}, **opts),
+    })
+    assert r.status_code == 200
+    return client, root
+
+
+def want(monkeypatch, fn):
+    monkeypatch.setattr(meeting_server.FakeBidModel, "invoke",
+                        lambda self, msgs: AIMessage(content=json.dumps({"want": fn(self.name), "reason": "テスト"})))
+
+
+def run_free(client, alive, tick=5000, step=5, polls=400, chat=None, on_poll=None):
+    """試合側のつもり：毎 step 聞きに行き、返ってきた発言をチャットに流す"""
+    chat = chat if chat is not None else []
+    got = []
+    r = None
+    for _ in range(polls):
+        r = client.post("/meeting/free", json=state("", chat=chat, alive=alive, tick=tick)).json()
+        for m in r["messages"]:
+            chat.append((m["speaker"], m["message"]))
+            got.append((tick, m["speaker"]))
+        if r["done"]:
+            break
+        if on_poll:
+            on_poll(tick, chat)
+        tick += step
+        time.sleep(0.02)
+    return r, got, tick
+
+
+def free_recs(root):
+    p = root / "system" / "brain" / "free.jsonl"
+    return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()] if p.exists() else []
+
+
+ALIVE = ["James", "Steve", "Jason", "Olivia"]
+
+
+def test_free_ends_on_time_and_keeps_cooldown(game, monkeypatch):
+    client, root = free_game(game)
+    want(monkeypatch, lambda n: 9)
+    r, got, tick = run_free(client, ALIVE)
+    assert r["done"] and r["reason"] == "時間切れ" and tick >= 5000 + 200
+    assert len(got) >= 4 and {w for _, w in got} == set(ALIVE)
+    speaks = [x for x in free_recs(root) if x["act"] == "speak"]
+    for p in ALIVE:
+        ts = [x["tick"] for x in speaks if x["who"] == p]
+        assert all(b - a >= 20 for a, b in zip(ts, ts[1:])), (p, ts)   # クールダウン 1 秒 = 20 tick
+    assert all(x["tick"] < 5000 + 200 for x in speaks)                   # 時間切れの後の発言は流さない
+    md = (root / "system" / "brain" / "meetings_master.md").read_text(encoding="utf-8")
+    # 偽物のモデルは毎回同じ文なので、同じ人が続けて話すと1つにまとまることがある
+    assert all(f"| {p} | {p} です。" in md for p in ALIVE) and md.count("偽物のモデルの発言") <= len(got)
+
+
+def test_free_ends_early_when_everyone_is_quiet(game, monkeypatch):
+    client, root = free_game(game)
+    want(monkeypatch, lambda n: 0)
+    r, got, tick = run_free(client, ALIVE)
+    assert r["done"] and r["reason"] == "全員が今は言うことがないと決めた" and got == [] and tick < 5000 + 200
+    assert sorted(x["who"] for x in free_recs(root) if x["act"] == "pass") == sorted(ALIVE)
+
+
+def test_free_drops_speech_that_went_stale(game, monkeypatch):
+    client, root = free_game(game, free_time=30)
+    want(monkeypatch, lambda n: 9 if n == "James" else 0)
+    gate = threading.Event()
+    calls = []
+    orig = meeting_server.run_turn
+
+    def slow_turn(g, name, st, phase, head=None, commit=True):
+        calls.append(name)
+        if len(calls) == 1:
+            gate.wait(5)         # 1回目の発言を作っている間に、ほかの人が 2 回話す
+        return orig(g, name, st, phase, head=head, commit=commit)
+    monkeypatch.setattr(meeting_server, "run_turn", slow_turn)
+
+    def others_talk(tick, chat):
+        if calls and not gate.is_set():
+            chat += [("Steve", "Steve の割り込み1"), ("Jason", "Jason の割り込み2")]
+            gate.set()
+    r, got, _ = run_free(client, ALIVE, on_poll=others_talk, polls=200)
+    acts = [(x["who"], x["act"]) for x in free_recs(root) if x["who"] == "James"]
+    assert ("James", "drop") in acts and acts.index(("James", "drop")) < acts.index(("James", "speak"))
+    drop = next(x for x in free_recs(root) if x["act"] == "drop")
+    assert "2 件の発言" in drop["reason"]
+    assert [w for _, w in got].count("James") >= 1
+
+
+def test_free_mode_prompt_and_no_nominate(game, monkeypatch):
+    client, root = free_game(game)
+    want(monkeypatch, lambda n: 9 if n == "Steve" else 0)
+    run_free(client, ALIVE, polls=60)
+    t = turns(root, "Steve")[0]
+    assert "自由に話せる議論の途中" in t["prompt"] and t["nominated"] == ""

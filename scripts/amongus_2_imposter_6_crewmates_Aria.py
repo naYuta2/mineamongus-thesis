@@ -221,9 +221,14 @@ def parse_arguments():
                         help="会議サーバーのインポスターのプロンプト（tips なら嘘のつき方を足す）")
     parser.add_argument("--max-meeting-speaks", type=int, default=3,
                         help="Per-agent speak turns in meeting (default 3 for 7 players)")
-    parser.add_argument("--floor", choices=["order", "bid"], default="order",
+    parser.add_argument("--floor", choices=["order", "bid", "free"], default="order",
                         help="会議の発言の決め方（--meeting brain のとき）。order：決まった順番（公式）、"
-                             "bid：挙手制（会議サーバーが全員の話したい度と指名で次の人を選ぶ）")
+                             "bid：挙手制（会議サーバーが全員の話したい度と指名で次の人を選ぶ）、"
+                             "free：自由発言（全員が同時に考え、話したい人がいつでも話す。議論は --meeting-time で終わる）")
+    parser.add_argument("--meeting-time", type=float, default=120.0,
+                        help="自由発言（--floor free）：議論の時間（秒、試合の tick で数える）。過ぎたら投票へ")
+    parser.add_argument("--meeting-cooldown", type=float, default=10.0,
+                        help="自由発言（--floor free）：1 人が話したあと、次に話せるまでの時間（秒）")
     parser.add_argument("--floor-max-total", type=int, default=16, help="挙手制：1回の会議の発言の数の上限")
     parser.add_argument("--floor-max-per-player", type=int, default=4, help="挙手制：1人が話せる回数の上限")
     parser.add_argument("--floor-quiet", type=float, default=2.0, help="挙手制：一番高い点数がこれ以下なら議論を終える")
@@ -713,7 +718,8 @@ if args.meeting == "brain" and not args.wander:
         options={"crew_style": args.brain_crew_style, "imposter_style": args.brain_imposter_style,
                  "floor": args.floor, "floor_max_total": args.floor_max_total,
                  "floor_max_per_player": args.floor_max_per_player, "floor_quiet": args.floor_quiet,
-                 "floor_first_round": args.floor_first_round, "floor_last_call": args.floor_last_call},
+                 "floor_first_round": args.floor_first_round, "floor_last_call": args.floor_last_call,
+                 "free_time": args.meeting_time, "free_cooldown": args.meeting_cooldown},
     )
 if args.meeting == "brain" and brain_bridge is None and not args.wander:
     print(f"\n{'!'*60}\n  会議サーバー（{args.brain_url}）につながらなかった。この試合の会議は Aria のまま行う\n"
@@ -725,8 +731,15 @@ if not args.wander:
     meeting_log.install(agents[:active_agents], history_dir, lambda: mland._last_tick,
                         lambda: meeting_log.meeting_no_from(mland))
 
-if args.floor == "bid" and brain_bridge is None:
-    print("[Floor] 挙手制は --meeting brain で会議サーバーにつながったときだけ使える。この試合は決まった順番で話す")
+if args.floor in ("bid", "free") and brain_bridge is None:
+    print(f"[Floor] {'挙手制' if args.floor == 'bid' else '自由発言'}は --meeting brain で会議サーバーにつながったときだけ使える。"
+          "この試合は決まった順番で話す")
+if args.floor == "free" and brain_bridge is not None:
+    if args.parallel:
+        print("[Floor] 自由発言は --no-parallel のときだけ使える（--parallel では公式の会議のまま）")
+    else:
+        print(f"[Floor] 自由発言：議論 {args.meeting_time:g} 秒、話したあと {args.meeting_cooldown:g} 秒は話せない。"
+              "全員が言うことがなくなったら早めに投票へ")
 
 print("agents_count:", agents_count)
 print("agents_name:", agents_name)
@@ -762,6 +775,7 @@ meeting_speaker_idx = 0
 MAX_MEETING_SPEAKS = args.max_meeting_speaks
 meeting_speak_counts = {name: 0 for name in agents_name[:active_agents]}
 floor_failed = False  # 挙手制で会議サーバーに聞けなかった会議は、決まった順番に戻す
+free_queue = {}       # 自由発言：会議サーバーから受け取って、まだチャットに流していない発言（名前 → [発言]）
 prev_phase = 0
 # Voting state: armed when all have spoken (timer set to 750), tally injected
 # once every alive agent's vote_module._has_voted is True. Reset on next
@@ -1191,7 +1205,53 @@ try:
                 if agent_alive.get(agents_name[i], True)
             )
 
-            if not args.parallel and _is_meeting_talk(obs) and not all_spoke_done:
+            if (args.floor == "free" and brain_bridge is not None and not floor_failed and not args.parallel
+                    and _is_meeting_talk(obs) and not all_spoke_done):
+                # 自由発言（--floor free）：全員の判断と発言は会議サーバーの裏で進む。毎 step、今のチャットと tick を送り、
+                # できた発言をその人のボットにチャットさせる。LLM を待たずに step を進める
+                for _i in range(active_agents):
+                    _sb = getattr(agents[_i], "state_builder", None)
+                    if _sb is None:
+                        continue
+                    try:
+                        _sb.update(agents[_i].env_adapter.parse_obs(obs[_i]))
+                    except Exception as _e:
+                        if args.verbose:
+                            print(f"[Meeting] state_builder drain failed for {agents_name[_i]}: {_e}")
+                _req = next((i for i in range(active_agents) if agent_alive.get(agents_name[i], True)), 0)
+                _fr = brain_bridge.free_poll(agents[_req].state_builder, agents_name[_req])
+                if _fr is None:
+                    floor_failed = True   # 次の step から、この会議は決まった順番で話す
+                else:
+                    for _m in _fr["messages"]:
+                        free_queue.setdefault(_m["speaker"], []).append(_m["message"])
+                actions = mineland.Action.no_op(agents_count)
+                for _i in range(active_agents):
+                    _n = agents_name[_i]
+                    if not free_queue.get(_n) or not agent_alive.get(_n, True):
+                        continue
+                    _ci = code_info[_i]
+                    _running = (_ci.get("is_running", False) if isinstance(_ci, dict)
+                                else getattr(_ci, "is_running", False)) if _ci is not None else False
+                    if _running:
+                        continue   # 前の発言（長い発言を分けて流している途中）が終わってから
+                    actions[_i] = mineland.Action(type=mineland.Action.NEW,
+                                                  code=brain_bridge.free_speech_code(agents[_i], free_queue[_n].pop(0)))
+                obs, code_info, event, done, task_info = mland.step(actions)
+                if _fr is not None and _fr.get("done") and not any(free_queue.values()):
+                    for _n in meeting_speak_counts:
+                        meeting_speak_counts[_n] = MAX_MEETING_SPEAKS
+                    for _ in range(2):
+                        obs, code_info, event, done, task_info = mland.step(mineland.Action.no_op(agents_count))
+                    print(f"[Meeting] 自由発言の議論が終わった（{_fr.get('reason')}）— VOTE transition")
+                    mland.server_manager.execute("scoreboard players set meeting meeting_timer 750")
+                    for agent in agents:
+                        if hasattr(agent, 'state_builder'):
+                            agent.state_builder._force_all_spoke = True
+                    vote_phase_armed = True
+                    vote_result_injected = False
+
+            elif not args.parallel and _is_meeting_talk(obs) and not all_spoke_done:
                 # 挙手制（--floor bid）：次に話す人を会議サーバーに聞く。議論が終わったら全員の発言の数を上限にして投票へ
                 floor_pick = None
                 if args.floor == "bid" and brain_bridge is not None and not floor_failed:
@@ -1405,6 +1465,7 @@ try:
                 meeting_speaker_idx = 0
                 meeting_speak_counts = {name: 0 for name in agents_name[:active_agents]}
                 floor_failed = False
+                free_queue = {}
                 vote_phase_armed = False
                 vote_result_injected = False
                 for agent in agents:

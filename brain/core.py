@@ -529,6 +529,10 @@ FLOOR_RULE = ("この会議には決まった発言順がない。話したい�
               "あなたの番が来たら speak で発言する。誰かに答えてほしいときは、speak の nominate にその人の名前を入れて指名できる"
               "（指名された人は次に選ばれやすくなる）。")
 
+FREE_RULE = ("この会議には決まった発言順がない。誰でも好きなときに話せ、ほかの人も同時に考えている"
+             "（話したあと少しの間は話せない。議論の時間は決まっていて、過ぎたら投票に移る）。"
+             "いまは自分が話すと決めたところなので、speak で短く発言する。")
+
 
 @dataclass
 class FloorRules:
@@ -554,10 +558,14 @@ def history_tail(history_md: str, n: int = BID_HISTORY_ROWS) -> str:
 
 
 def bid_messages(name: str, role: str, chat_lines: list[str], spoke: int, nominated_by: Optional[str] = None,
-                 mate: str = "", notes: str = "", history_md: str = "", last_call: bool = False) -> tuple[str, str]:
-    """発言したい度を聞く (system, user)。chat_lines はこの会議のここまでの発言（「名前：発言」）"""
+                 mate: str = "", notes: str = "", history_md: str = "", last_call: bool = False,
+                 free: bool = False) -> tuple[str, str]:
+    """発言したい度を聞く (system, user)。chat_lines はこの会議のここまでの発言（「名前：発言」）。
+    free なら自由発言の会議（手を挙げるのではなく、今すぐ自分から話すかどうか）"""
     who = f"Among Us の{_ROLE_JA.get(role, role)} {name}" + (f"（相方のインポスターは {mate}）" if role == "imposter" and mate else "")
-    system = (f"あなたは {who}。今は会議の議論の途中で、決まった発言順はなく、話したい人が手を挙げる。"
+    how = ("決まった発言順はなく、誰でも好きなときに話せる。いま自分から話すかどうかを決める。"
+           if free else "決まった発言順はなく、話したい人が手を挙げる。")
+    system = (f"あなたは {who}。今は会議の議論の途中で、{how}"
               "ここまでの議論を見て、次に自分が話したい度合いを 0〜10 の整数で答える"
               "（0：今は言うことがない、5：言いたいことがある、10：今すぐ反論や説明をしないとまずい）。"
               "自分の記録に、まだ会議で出ていない目撃（誰をいつどこで見たか、死体の場所）があるときや、"
