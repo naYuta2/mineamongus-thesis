@@ -722,7 +722,7 @@ if not args.official_explore and not args.wander:
 # ── 死体の通報の JS（mineland/aria/report_fix.py） ──
 if not args.official_report:
     from mineland.aria import report_fix
-    report_fix.install()
+    report_fix.install(agents=agents[:active_agents])
     print("[Report] 通報の JS を直す：足の高さで死体に近づき、3.5 ブロック以内で REPORT を右クリック（成立するまで最大 3 回）")
 else:
     print("[Report] 通報の JS は公式のまま（--official-report）")
