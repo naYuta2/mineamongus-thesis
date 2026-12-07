@@ -39,6 +39,8 @@ class KillSiteConfig:
     meeting_guard_ticks: int = 200   # 会議の後、この間の 1→0 はキルとみなさない
     start_guard_ticks: int = 200     # 試合の始め、この間の 1→0 はキルとみなさない
     kill_cooldown: int = 3600        # JS が倒したのを確かめたキルから、この間は atk_ready を 0 として扱う（0 で外す）
+    near_range: float = 5.0          # atk_ready の 1→0 をキルとみなすのは、仲間以外がこの距離以内にいたときだけ
+    near_ticks: int = 100            # 「いた」は、この tick 以内に見えていたこと（倒れた相手はすぐ見えなくなる）
 
 
 @dataclass
@@ -59,6 +61,7 @@ class _Track:
     locs: List[Tuple[float, float, float]] = field(default_factory=list)
     seen_kill_ms: Optional[int] = None   # 読んだ JS の結果（kill_ms）。同じ結果を 2 回数えない
     confirmed_tick: Optional[int] = None  # JS が倒したのを確かめたキルの tick（CT の見張りに使う）
+    last_near_tick: int = -10 ** 9        # 仲間以外が near_range 以内に見えていた最後の tick
 
 
 _cfg = KillSiteConfig()
@@ -80,12 +83,34 @@ def track(name: str) -> _Track:
         return _tracks.setdefault(name, _Track())
 
 
-def on_update(name: str, game_state: Any) -> Optional[Site]:
-    """state_builder.update の後に呼ぶ。新しいキルを見つけたら Site を返す"""
+def _someone_near(game_state: Any, mate: Optional[str]) -> Optional[bool]:
+    """仲間以外が near_range 以内に見えているか。見えている人の一覧がなければ None（確かめられない）"""
+    players = getattr(game_state, "visible_players", None)
+    if players is None:
+        return None
+    me = getattr(game_state, "own_position", None)
+    for p in players:
+        if getattr(p, "name", None) in (None, mate):
+            continue
+        d = getattr(p, "distance", None)
+        if d is None and me is not None and getattr(p, "position", None) is not None:
+            d = _hdist(me, p.position)
+        if d is not None and float(d) <= _cfg.near_range:
+            return True
+    return False
+
+
+def on_update(name: str, game_state: Any, mate: Optional[str] = None) -> Optional[Site]:
+    """state_builder.update の後に呼ぶ。新しいキルを見つけたら Site を返す。
+    atk_ready の 1→0 は、直前に仲間以外が近くにいたときだけキルとみなす（会議の後にデータパックが CT を
+    設定したときの 1→0 を、キルと取り違えないため。見えている人の一覧がない呼び方では確かめない）"""
     t = track(name)
     tick = int(getattr(game_state, "tick", 0) or 0)
     phase = getattr(game_state, "phase", 0) or 0
     ready = bool(getattr(game_state, "attack_ready", False))
+    near = _someone_near(game_state, mate)
+    if near:
+        t.last_near_tick = tick
     found = None
     if phase != 0:
         t.last_meeting_tick = tick
@@ -93,7 +118,10 @@ def on_update(name: str, game_state: Any) -> Optional[Site]:
             t.site.over = True
     elif (t.prev_ready and not ready and tick - t.last_meeting_tick > _cfg.meeting_guard_ticks
           and tick > _cfg.start_guard_ticks and getattr(game_state, "own_position", None) is not None):
-        found = record_kill(name, tuple(game_state.own_position), tick, source="atk_ready")
+        if near is None or tick - t.last_near_tick <= _cfg.near_ticks:
+            found = record_kill(name, tuple(game_state.own_position), tick, source="atk_ready")
+        else:
+            print(f"[KillSite] {name}: atk_ready が 1→0 になったが、近くに誰もいなかったのでキルとみなさない（tick {tick}）")
     t.prev_ready = ready
     return found
 
@@ -201,7 +229,7 @@ def _wrap_update(name: str, sb: Any, hunt_outcome=None) -> None:
     def update(game_state, *a, **k):
         res = orig(game_state, *a, **k)
         try:
-            on_update(name, game_state)
+            on_update(name, game_state, getattr(sb, "teammate", None))
             if hunt_outcome is not None:
                 on_outcome(name, game_state, hunt_outcome(name))
             tick = int(getattr(game_state, "tick", 0) or 0)

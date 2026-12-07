@@ -177,6 +177,9 @@ def parse_arguments():
     parser.add_argument("--official-report", action="store_true", default=False,
                         help="死体の通報の JS を公式のまま（死体の真上まで歩けず右クリックしないことが多い）。"
                              "付けなければ 4 ブロック以内で右クリックし、成立するまで最大 3 回。mineland/aria/report_fix.py を参照")
+    parser.add_argument("--official-surveillance", action="store_true", default=False,
+                        help="見張りの向きを公式のまま（後ろを向いた後、前を見ずにもう一度後ろを見る）。"
+                             "mineland/aria/surveillance_fix.py を参照")
     parser.add_argument("--official-task-bugs", action="store_true", default=False,
                         help="データパックのタスクの不具合を公式のまま残す（キルで全員のタスクが止まる・3 番 4 番が始まらない）。"
                              "付けなければ直す。mineland/aria/datapack_fixes.py を参照")
@@ -689,6 +692,14 @@ if args.kill_style == "hunt" and not args.wander:
     _hunters = hunt.install(agents[:active_agents], hunt.HuntConfig(witness_range=args.hunt_witness_range))
     print(f"[Hunt] {', '.join(_hunters) or '誰も'}：狙う相手を GoalFollow で追い、振り向いて "
           f"{args.hunt_witness_range:.0f} ブロック以内に誰もいなければキル（目撃者がいたら次は VLM の確認）")
+
+# ── 見張りの向き（mineland/aria/surveillance_fix.py） ──
+from mineland.aria import surveillance_fix  # noqa: E402
+if surveillance_fix.install(enable=not args.official_surveillance):
+    print("[Surveillance] " + ("見張りの向きは公式のまま（--official-surveillance）" if args.official_surveillance
+                               else "見張りは後ろを見てから元の向きに戻って前を見る"))
+else:
+    print("[Surveillance] 警告：見張りの向きの表（_SCAN_DIRS）が想定と違うので触らなかった")
 
 # ── 死体の通報の JS（mineland/aria/report_fix.py） ──
 if not args.official_report:

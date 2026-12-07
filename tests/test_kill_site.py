@@ -165,3 +165,15 @@ def test_update_wrapper_reads_outcome_and_guards_attack_ready():
     assert sb._attack_ready is False
     sb.update(gs(1700, True))                                           # CT 600 が明けた
     assert sb._attack_ready is True
+
+
+def test_ready_drop_with_nobody_near_is_not_a_kill():
+    far = [NS(name="Steve", distance=12.0), NS(name="Olivia", distance=1.0)]     # Olivia は仲間
+    near = [NS(name="Steve", distance=2.0)]
+    st = lambda tick, ready, players: NS(tick=tick, attack_ready=ready, phase=0, own_position=(80.0, 65.0, 66.0),
+                                         visible_players=players)
+    ks.on_update("James", st(1000, True, far), mate="Olivia")
+    assert ks.on_update("James", st(1010, False, far), mate="Olivia") is None         # 会議の後の CT など
+    ks.on_update("James", st(2000, True, near), mate="Olivia")
+    ks.on_update("James", st(2040, True, []), mate="Olivia")                          # 倒れて見えなくなった
+    assert ks.on_update("James", st(2050, False, []), mate="Olivia") is not None

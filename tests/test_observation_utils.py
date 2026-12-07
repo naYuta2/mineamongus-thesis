@@ -88,3 +88,16 @@ def test_raycast_error_means_not_seen(tmp_path):
     ents = [{"kind": "armor_stand", "pos": [106.5, 63.5, 60.9]}]
     assert run(tmp_path, me=[98.5, 65, 60.3], yaw=EAST, throws=True, entities=ents)["armor_stand"]["sight"] == "error"
     assert run(tmp_path, me=[98.5, 65, 60.3], yaw=EAST, no_world=True, entities=ents)["armor_stand"]["sight"] == "error"
+
+
+def test_corpse_behind_within_report_range_is_seen(tmp_path):
+    # game3 の Martin：背中側、水平 1.5 の死体に 250 tick 気づかなかった。4 以内なら向きを問わない（見通しは確かめる）
+    me = [0.5, 65, 0]                                                   # 北を向いて、南に死体
+    near = run(tmp_path, me=me, yaw=0, entities=[{"kind": "armor_stand", "pos": [0.5, 63.5, 1.5]},
+                                                 {"kind": "player", "name": "S", "pos": [0.5, 65, 2.5]}])
+    assert near["armor_stand"]["in_sight"] and near["S"]["sight"] == "fov"     # 人は今までどおり
+    far = run(tmp_path, me=me, yaw=0, entities=[{"kind": "armor_stand", "pos": [0.5, 63.5, 6.5]}])
+    assert far["armor_stand"]["sight"] == "fov"
+    wall = run(tmp_path, me=me, yaw=0, walls=[[-5, 5, 0.8, 1.0, 64, 70]],
+               entities=[{"kind": "armor_stand", "pos": [0.5, 63.5, 1.5]}])
+    assert wall["armor_stand"]["sight"] == "blocked"

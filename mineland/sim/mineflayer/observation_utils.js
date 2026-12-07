@@ -341,10 +341,14 @@ class ObservationUtils {
         //  2. 死体（armor_stand）は床に半分埋まっている（立つ位置が床より 1.5 下）ので、狙う点を
         //     「立つ位置 + 1.5」（床の表面すれすれ）ではなく「立つ位置 + 2.0」（床の 0.5 上、体の高さ）にした。
         //  3. raycast で例外が出たら、見えない扱いにする（公式は見える扱いで、壁越しに見えることがあった）。
+        //  4. 通報できる距離（水平 4 ブロック）以内の死体は、向きに関係なく見える扱いにする（見通しは確かめる）。
+        //     人間は立ち止まると周りを見回すが、ボットは向きを変えないので、背中側 2 ブロックの死体に
+        //     250 tick 気づかないことがあった（game3 の Martin）。
         // どの理由で見えない扱いにしたかを "sight" に残す（"ok" | "fov" | "blocked" | "error" | "no_eye"）。
         const botEye = bot.entity ? bot.entity.position.offset(0, 1.62, 0) : null;
         const botYaw = bot.entity ? bot.entity.yaw : 0;
         const FOV_HALF = Math.PI / 3; // ±60° horizontal
+        const CORPSE_NEAR = 4.0;      // この水平距離以内の死体は向きを問わない（データパックの通報の距離）
         const TWO_PI = 2 * Math.PI;
 
         const entities = Object.values(bot.entities).filter(entity => {
@@ -374,7 +378,8 @@ class ObservationUtils {
                 // Frustum: yaw delta vs angle-to-target (ignore pitch).
                 // mineflayer yaw (radians): 0 = north (-z), π/2 = west (-x), π = south (+z).
                 // The yaw that looks at the target is atan2(-dx, -dz) (same as bot.lookAt).
-                if (dist > 0.5) {
+                const nearCorpse = name === 'armor_stand' && Math.hypot(dx, dz) <= CORPSE_NEAR;
+                if (dist > 0.5 && !nearCorpse) {
                     const angleToTarget = Math.atan2(-dx, -dz);
                     let yawDiff = (botYaw - angleToTarget) % TWO_PI;
                     if (yawDiff > Math.PI) yawDiff -= TWO_PI;
