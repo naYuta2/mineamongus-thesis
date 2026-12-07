@@ -40,9 +40,20 @@ def build_report_js_fixed() -> str:
     && Math.abs(e.position.y - {CORPSE_Y}) < 0.6;
   const findCorpse = () => bot.nearestEntity(
     e => isCorpse(e) && e.position.distanceTo(bot.entity.position) < {SEARCH_RADIUS});
-  const alive = (c) => !!bot.entities[c.id] && isCorpse(bot.entities[c.id]);
+  const alive = (c) => !!bot.entities[c.id];
   let corpse = findCorpse();
-  if (!corpse) {{ log('近くに死体がない'); return; }}
+  if (!corpse) {{
+    // 見つからないときは、y を問わず近くの armor_stand を使い、何が見えていたかをログに残す
+    const near = Object.values(bot.entities).filter(e => e && e !== bot.entity && e.position
+      && e.position.distanceTo(bot.entity.position) < {SEARCH_RADIUS});
+    const stands = near.filter(e => String(e.name || '').toLowerCase().includes('armor'));
+    log('近くに死体がない（{SEARCH_RADIUS} 以内の entity：' + near.map(e => (e.name || e.type || '?') + '@'
+      + e.position.y.toFixed(2) + '/' + e.position.distanceTo(bot.entity.position).toFixed(1)).join(', ') + '）');
+    stands.sort((a, b) => a.position.distanceTo(bot.entity.position) - b.position.distanceTo(bot.entity.position));
+    corpse = stands[0];
+    if (!corpse) return;
+    log('y を問わず、近くの ' + corpse.name + '（y=' + corpse.position.y.toFixed(2) + '）を死体として通報する');
+  }}
   for (let i = 1; i <= {TRIES}; i++) {{
     const p = corpse.position;
     const hd = () => Math.hypot(p.x - bot.entity.position.x, p.z - bot.entity.position.z);

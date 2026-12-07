@@ -554,8 +554,10 @@ if args.official_task_bugs:
 else:
     print(f"[TaskFix] 死体の処理 {_fix_hits['spawn']} 行（@a→@s）・タスクの開始 {_fix_hits['start']} ファイル（3・4 番）・"
           f"止まったタスクの後始末 {_fix_hits['tick']} 行を直した")
-    if _fix_hits["spawn"] != 20 or _fix_hits["start"] < 2 or _fix_hits["tick"] != 3:
-        print("[TaskFix] 警告：直した数が想定（死体の処理 20・タスクの開始 2・後始末 3）と違う")
+    _left = datapack_fixes.remaining_merged(os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", game_timing.FUNCTIONS_REL, "missions", "start"))
+    if _fix_hits["spawn"] != 20 or _left or _fix_hits["tick"] != 3:
+        print(f"[TaskFix] 警告：想定（死体の処理 20・後始末 3・コメントにくっついたコマンドの残り 0）と違う（残り {_left}）")
 
 mland = mineland.make(
     task_id=task_id,

@@ -62,3 +62,10 @@ def test_works_together_with_game_timing(tmp_path):
     gt.patch_datapack(f, 600, 3600)
     tick = (f / "tick.mcfunction").read_text(encoding="utf-8")
     assert tick.count(df.FIX_BEGIN) == 1 and tick.count(gt.RELAY_BEGIN) == 1
+
+
+def test_remaining_merged_counts_unfixed_files(tmp_path):
+    f = make(tmp_path)
+    assert df.remaining_merged(f / "missions" / "start") == 1
+    df.patch(f)
+    assert df.remaining_merged(f / "missions" / "start") == 0

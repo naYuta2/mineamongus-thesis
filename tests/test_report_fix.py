@@ -87,3 +87,9 @@ def test_install_replaces_build_report_js_once():
     assert report_fix.install(Adapter) is True
     assert Adapter.build_report_js() == report_fix.build_report_js_fixed()
     assert report_fix.install(Adapter) is False
+
+
+def test_falls_back_to_any_nearby_armor_stand_and_logs_what_it_saw():
+    out = run(corpse=[100.5, 62.0, 50.5], dummy=[140, 66, 50])        # y が想定（63.5）と違う
+    assert out["uses"] == 1 and any("y を問わず" in x for x in out["logs"])
+    assert any("armor_stand@62.00" in x for x in out["logs"])

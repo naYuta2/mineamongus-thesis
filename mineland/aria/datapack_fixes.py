@@ -93,6 +93,11 @@ def fix_starts(start_dir: Path, enable: bool = True) -> int:
     return count
 
 
+def remaining_merged(start_dir: Path) -> int:
+    """コメントにくっついたままのコマンドが残っているファイルの数（0 なら 3・4 番は直っている）"""
+    return sum(1 for f in Path(start_dir).glob("*_start.mcfunction") if _MERGED.search(_read(f)))
+
+
 def task_fix_block() -> str:
     not_waiting = ",".join(f"tag=!waiting_finish{i}" for i in range(1, MISSIONS + 1))
     sel = f"@a[scores={{doing_mission=1}},{not_waiting}]"
