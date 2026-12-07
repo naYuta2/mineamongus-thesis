@@ -393,6 +393,17 @@ Communications・Storage 付近、Michael は 3 つとも上側の Hallway・Wea
 - 保険：`tick.mcfunction` の最後に、どの `waiting_finishN` も持たないのに `doing_mission=1` の人を 0 に戻し、移動速度を 0.1（バニラの既定）に戻す。
   会議・サボタージュで止まった場合もここで拾う。`doing_mission` は誰も見えないチームの表示欄（`sidebar.team.dark_green`）に出し、変化を mineflayer に届ける
 
+### report_fix：死体の通報の JS（既定で直す。`--official-report` で公式のまま）
+
+データパックの通報は「8 番の REPORT（人参付きの棒）を右クリックしたとき、4 ブロック以内に死体があれば成立」。
+公式の JS は `GoalNear(死体, 2)` で歩いてから右クリックするが、死体の armor_stand は床の中（y=63.5）にあり、
+高さの差だけで 2 になるので、死体の真上のマスに立たないと着かない。2〜3 ブロックで goto が止まって右クリックまで行かず、
+game1・game2 で通報しようとした 11 回のうち会議になったのは 2 回だけだった（クルーの Martin、インポスターの自己通報の失敗もこれ）。
+`mineland/aria/report_fix.py` が `build_report_js` を差し替える：
+足の高さで水平 1.5 まで近づく（goto の失敗は受け止める）→ 3.5 以内なら 8 番の棒を確かめて死体を向いて右クリック →
+死体が消えたら成立、消えなければ最大 3 回。各段階を `[Report] 名前: …` でログに出す。
+死体は y がほぼ 63.5 の armor_stand だけ（CCTV の armor_stand と取り違えない）。
+
 ### game_timing：タスクの時間とキルの CT（`--mission-ticks` 既定 1800 / `--kill-cooldown` 既定 3600）
 
 同じ値が4か所にあるので、`mineland/aria/game_timing.py` が1つの値から合わせる：

@@ -174,6 +174,9 @@ def parse_arguments():
                              "付けなければ公式の固定の割り当て（3 個）。mineland/aria/crew_tasks.py を参照")
     parser.add_argument("--task-seed", type=int, default=None,
                         help="--crew-tasks の割り当ての乱数の seed（同じ seed なら同じ割り当て）。付けなければ毎回変わる")
+    parser.add_argument("--official-report", action="store_true", default=False,
+                        help="死体の通報の JS を公式のまま（死体の真上まで歩けず右クリックしないことが多い）。"
+                             "付けなければ 4 ブロック以内で右クリックし、成立するまで最大 3 回。mineland/aria/report_fix.py を参照")
     parser.add_argument("--official-task-bugs", action="store_true", default=False,
                         help="データパックのタスクの不具合を公式のまま残す（キルで全員のタスクが止まる・3 番 4 番が始まらない）。"
                              "付けなければ直す。mineland/aria/datapack_fixes.py を参照")
@@ -686,6 +689,14 @@ if args.kill_style == "hunt" and not args.wander:
     _hunters = hunt.install(agents[:active_agents], hunt.HuntConfig(witness_range=args.hunt_witness_range))
     print(f"[Hunt] {', '.join(_hunters) or '誰も'}：狙う相手を GoalFollow で追い、振り向いて "
           f"{args.hunt_witness_range:.0f} ブロック以内に誰もいなければキル（目撃者がいたら次は VLM の確認）")
+
+# ── 死体の通報の JS（mineland/aria/report_fix.py） ──
+if not args.official_report:
+    from mineland.aria import report_fix
+    report_fix.install()
+    print("[Report] 通報の JS を直す：足の高さで死体に近づき、3.5 ブロック以内で REPORT を右クリック（成立するまで最大 3 回）")
+else:
+    print("[Report] 通報の JS は公式のまま（--official-report）")
 
 # ── キルの後：現場から逃げ、しばらく近づかない（mineland/aria/kill_site.py） ──
 if args.kill_escape and not args.wander:
