@@ -192,6 +192,10 @@ def parse_arguments():
     parser.add_argument("--no-follow-watch", action="store_true", default=False,
                         help="クルーが「同じ人がついてきている」と気づく仕組みをやめる（公式にはない）。"
                              "mineland/aria/crew_watch.py を参照")
+    parser.add_argument("--official-progress", action="store_true", default=False,
+                        help="インポスターに見せるクルー全体のタスクの進み具合を、公式どおり正確な数（5/30 など）にする。"
+                             "付けなければ大まかな段階（early / mid / late。本物の Among Us のタスクバーに近い）。"
+                             "どちらも数は --crew-tasks に合わせて正しく数える。mineland/aria/mission_progress.py を参照")
     parser.add_argument("--official-task-bugs", action="store_true", default=False,
                         help="データパックのタスクの不具合を公式のまま残す（キルで全員のタスクが止まる・3 番 4 番が始まらない）。"
                              "付けなければ直す。mineland/aria/datapack_fixes.py を参照")
@@ -729,6 +733,15 @@ if not args.wander and not (args.no_glance and args.no_follow_watch):
                       + ([] if args.no_follow_watch else ["同じ人が 12 ブロック以内に 15 秒以上いて、その間に 20 ブロック"
                                                           "歩いていたら「ついてきている」と LLM に見せ、history.md に残す"])))
 
+# ── インポスターに見せるタスクの進み具合（mineland/aria/mission_progress.py） ──
+if not args.wander:
+    from mineland.aria import mission_progress
+    _mp = mission_progress.install(agents[:active_agents], args.crew_tasks, exact=args.official_progress)
+    print(f"[Progress] {', '.join(_mp) or '誰も'}：クルー全体のタスクの進み具合を "
+          + ("正確な数で見せる（--official-progress）" if args.official_progress
+             else "大まかな段階（early / mid / late）で見せる")
+          + f"（全体はクルーの数 × {args.crew_tasks or 3} 個）")
+
 # ── インポスターの探索：タスクの場所を巡回する（mineland/aria/patrol.py） ──
 if not args.official_explore and not args.wander:
     from mineland.aria import patrol
@@ -865,27 +878,19 @@ vote_result_injected = False
 dead_players_at_last_meeting = set()
 
 INITIAL_CREW_COUNT = sum(1 for c in CHARACTERS if c["role"] == "crewmate")
-MISSIONS_PER_CREW = 3
+MISSIONS_PER_CREW = args.crew_tasks or 3      # --crew-tasks（公式は 3 の決め打ち）
 
 
 def sync_global_mission_progress():
     """Aggregate crewmates' pending missions and inject into imposters' state.
 
-    Before mission scoreboard packets arrive, crewmates' mission_status is
-    empty — `len(pending_missions())` returns 0, which would falsely read as
-    "all done". Fall back to the initial full count until every crewmate has
-    received their assignment.
+    割り当てがまだ届いていないクルーは、その人の分だけ MISSIONS_PER_CREW 個残っているとみなす
+    （公式は 1 人でも届いていなければ全員分を「最初の数」に戻していた）。見せる行は mineland/aria/mission_progress.py が
+    1 人のタスクの数に合わせて書き直す。
     """
-    total_pending = 0
-    populated = 0
-    for ag in agents:
-        sb = getattr(ag, "state_builder", None)
-        if sb is not None and sb.role == "crewmate":
-            total_pending += len(sb.pending_missions())
-            if len(sb.mission_status) > 0:
-                populated += 1
-    if populated < INITIAL_CREW_COUNT:
-        total_pending = INITIAL_CREW_COUNT * MISSIONS_PER_CREW
+    from mineland.aria.mission_progress import remaining_of
+    total_pending = remaining_of([getattr(ag, "state_builder", None) for ag in agents
+                                  if getattr(ag, "state_builder", None) is not None], MISSIONS_PER_CREW)
     for ag in agents:
         sb = getattr(ag, "state_builder", None)
         if sb is not None and sb.role == "imposter":
