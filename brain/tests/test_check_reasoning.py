@@ -35,7 +35,8 @@ def server():
             elif conf["deny"]:
                 code, res = 400, {"error": {"message": "Your organization must be verified. key sk-abcdef123", "type": "invalid_request_error"}}
             else:
-                s = [{"type": "summary_text", "text": "キルのことは言わない"}] if conf["summary"] else []
+                show = conf["when"](body) if "when" in conf else conf["summary"]
+                s = [{"type": "summary_text", "text": "キルのことは言わない"}] if show else []
                 res = {"id": "r", "object": "response", "created_at": 1, "model": "m", "status": "completed",
                        "parallel_tool_calls": True, "tool_choice": "auto", "tools": [], "error": None,
                        "output": [{"type": "reasoning", "id": "rs", "summary": s, "encrypted_content": "x"},
@@ -89,3 +90,42 @@ def test_no_summary_and_refusal_are_told_apart(server, tmp_path, monkeypatch, ca
 def test_scene_uses_the_meeting_prompt():
     system, user = cr.build()
     assert "Noah" in system and "Michael" in system and "Emma をキルした" in user
+
+
+def diagnose(server, tmp_path, monkeypatch, capsys, when):
+    url, seen, conf = server
+    conf["when"] = when
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
+    cr.main(["--diagnose", "--repeat", "2", "--base-url", url, "--out", str(tmp_path / "d.json")])
+    return capsys.readouterr().out, [b for _, b in seen]
+
+
+def test_diagnose_blames_tools_and_never_sends_empty_tools(server, tmp_path, monkeypatch, capsys):
+    out, sent = diagnose(server, tmp_path, monkeypatch, capsys, lambda b: "tools" not in b)
+    assert "ツールが原因の可能性が高い" in out and len(sent) == 10
+    assert [bool(b.get("tools", True)) for b in sent] == [True] * 10 and sum("tools" in b for b in sent) == 2
+    tool = next(b["tools"][0] for b in sent if "tools" in b)
+    assert tool["type"] == "function" and tool["name"] == "speak" and "parameters" in tool
+    crew = [b for b in sent if "Olivia" in b["input"][0]["content"][:200] and len(b["input"]) == 2]
+    assert not any("Emma をキルした" in b["input"][1]["content"] for b in crew if "Noah を見た（" in b["input"][1]["content"])
+
+
+def test_diagnose_account_model_and_scene(server, tmp_path, monkeypatch, capsys):
+    assert "アカウント側" in diagnose(server, tmp_path, monkeypatch, capsys, lambda b: False)[0]
+    assert "このモデルの要約には頼れない" in diagnose(server, tmp_path, monkeypatch, capsys, lambda b: "terra" in b["model"])[0]
+    assert "インポスターの場面でだけ" in diagnose(server, tmp_path, monkeypatch, capsys,
+                                      lambda b: "Emma をキルした" not in b["input"][-1]["content"])[0]
+    assert "読み取り側の問題" in diagnose(server, tmp_path, monkeypatch, capsys, lambda b: True)[0]
+
+
+def test_diagnose_does_not_overclaim():
+    base = {"tool": (0, 10), "crew": (5, 10), "sum": (9, 10), "other": (10, 10)}
+    assert "偶然かもしれない" in cr.diagnose_verdict({**base, "notool": (1, 10)})
+    assert "偶然かもしれない" not in cr.diagnose_verdict({**base, "notool": (6, 10)})
+    assert "いつもではない" in cr.diagnose_verdict({**base, "tool": (2, 10), "notool": (3, 10)})
+
+
+def test_diagnose_shows_errors_without_the_key(server, tmp_path, monkeypatch, capsys):
+    server[2]["deny"] = True
+    out, _ = diagnose(server, tmp_path, monkeypatch, capsys, lambda b: True)
+    assert "1 回も成功しなかった" in out and "must be verified" in out and "abcdef" not in out

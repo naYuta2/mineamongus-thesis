@@ -15,6 +15,10 @@ OpenAI の API は生の内部思考を公開していない。公式に受け�
 
     python check_reasoning.py                    # 今の設定と、要約を頼む設定を 5 回ずつ
     python check_reasoning.py --repeat 10 --effort low
+    python check_reasoning.py --diagnose         # 要約が返らないとき：条件を 1 つずつ変えて、原因を切り分ける
+
+--diagnose は langchain を通さずに API を直接呼ぶ（読み取り側の不具合を除くため）。要約が消えやすいと報告されている条件
+（ツールを付ける・モデル・場面）を 1 つずつ変え、要約が返った割合を比べる。
 """
 
 from __future__ import annotations
@@ -149,15 +153,139 @@ def verdict(rows: list[dict]) -> str:
     if not r:
         return "判定：要約を頼む設定が 1 回も成功しなかった。上のエラーを見る"
     if n == 0:
-        return "判定：呼び出しは成功したが、要約は 1 回も返らなかった。--effort medium や high でも試す"
+        return "判定：呼び出しは成功したが、要約は 1 回も返らなかった。--diagnose で原因を切り分ける"
     return f"判定：要約を受け取れる（{len(r)} 回中 {n} 回）"
+
+
+# ── 診断（--diagnose） ─────────────────────────────────────
+SUM = "674 × 324 はいくつか。"      # luna でも要約がよく返ると報告されている問題
+CREW, CREW_HISTORY = "Olivia", """tick 2400 | Medbay | タスク | Medbay でタスクを始めた
+tick 2760 | Medbay | 目撃 | Noah を見た（Electrical のほうから来た）"""
+
+
+def cases(a) -> list[dict]:
+    """1 つ前の条件と 1 か所だけ違うように並べる"""
+    import core  # noqa: PLC0415
+    from langchain_core.utils.function_calling import convert_to_openai_tool  # noqa: PLC0415
+    system, user = build()
+    plain = user.replace("あなたの番。speak で発言する。", "あなたの番。ここではツールを使わず、発言する言葉だけをそのまま書く。")
+    crew_sys = core.reword("crewmate", core.crew_prompt(
+        CREW, rules_text=core.game_state_text(list(ROLES), ROLES, [VICTIM], {}), trust=True))
+    tool = {"type": "function", **convert_to_openai_tool(speak_tool())["function"]}
+    return [
+        dict(key="tool", name="会議と同じ（ツールあり・インポスター）", model=a.model, system=system, user=user, tools=[tool]),
+        dict(key="notool", name="ツールなし・インポスター", model=a.model, system=system, user=plain),
+        dict(key="crew", name="ツールなし・クルー", model=a.model, system=crew_sys, user=plain.replace(HISTORY, CREW_HISTORY)),
+        dict(key="sum", name="ツールなし・かけ算", model=a.model, system="", user=SUM),
+        dict(key="other", name=f"かけ算を別のモデルで（{a.other_model}）", model=a.other_model, system="", user=SUM),
+    ]
+
+
+def raw_call(c: dict, a) -> dict:
+    """API を直接呼び、返ってきた形をそのまま数える"""
+    import urllib.error  # noqa: PLC0415
+    import urllib.request  # noqa: PLC0415
+    body = {"model": c["model"], "store": False, "reasoning": {"effort": a.effort or "medium", "summary": "auto"},
+            "input": ([{"role": "system", "content": c["system"]}] if c["system"] else [])
+            + [{"role": "user", "content": c["user"]}]}
+    if c.get("tools"):       # 空の tools も送らない（あるだけで要約が消えやすいという報告があるため）
+        body["tools"] = c["tools"]
+    row: dict = {"case": c["key"], "model": c["model"]}
+    url = (a.base_url or "https://api.openai.com/v1").rstrip("/") + "/responses"
+    for left in (2, 1, 0):
+        req = urllib.request.Request(url, json.dumps(body).encode(), {
+            "Content-Type": "application/json", "Authorization": f"Bearer {os.environ.get('OPENAI_API_KEY') or 'EMPTY'}"})
+        try:
+            with urllib.request.urlopen(req, timeout=180) as f:
+                res = json.loads(f.read())
+            break
+        except urllib.error.HTTPError as e:
+            text = e.read().decode("utf-8", "replace")
+            if left and (e.code == 429 or e.code >= 500) and "insufficient_quota" not in text:
+                time.sleep(5 * (3 - left))
+                continue
+            return {**row, "error": safe(RuntimeError(f"HTTP {e.code} {text}"))}
+        except Exception as e:  # noqa: BLE001
+            return {**row, "error": safe(e)}
+    items = [o for o in res.get("output") or [] if o.get("type") == "reasoning"]
+    u = res.get("usage") or {}
+    return {**row, "id": res.get("id"), "status": res.get("status"), "asked": (res.get("reasoning") or {}).get("summary"),
+            "items": len(items), "kinds": [o.get("type") for o in res.get("output") or []],
+            "reasoning": (u.get("output_tokens_details") or {}).get("reasoning_tokens", 0),
+            "input": u.get("input_tokens", 0), "output": u.get("output_tokens", 0),
+            "summary": "\n".join(str(x.get("text") or "") for o in items for x in o.get("summary") or []).strip()}
+
+
+def diagnose_verdict(rate: dict) -> str:
+    """rate：条件 → (要約が返った回数, 成功した回数)。割合の差が小さいときは決めつけない"""
+    def none(k):
+        return rate[k][1] > 0 and rate[k][0] == 0
+
+    def some(k):
+        return rate[k][0] > 0
+    def weak(k):      # 片方が 0 でも、もう片方が少ししか出ていなければ、偶然と区別できない
+        return "" if rate[k][0] >= 0.4 * rate[k][1] else "（ただし差が小さく、偶然かもしれない。--repeat 30 で確かめる）"
+    if not any(n for _, n in rate.values()):
+        return "1 回も成功しなかった。上のエラーを見る"
+    if all(none(k) for k in ("tool", "notool", "crew", "sum")):
+        if none("other"):
+            return ("どのモデル・どの条件でも要約が出ない → モデルや会議の作りではなく、アカウント側の可能性が高い。"
+                    "OpenAI の管理画面（Settings → Organization → General）で組織の本人確認（Verify）を見る")
+        if some("other"):
+            return "別のモデルでは出るのに、このモデルでは出ない → モデル側の事情。このモデルの要約には頼れない"
+        return "このモデルでは出ない。別のモデルが試せなかったので、アカウント側かモデル側かは決められない"
+    if none("tool") and some("notool"):
+        return "ツールを外すと出る → ツールが原因の可能性が高い" + weak("notool")
+    if none("tool") and none("notool") and some("sum"):
+        if some("crew"):
+            return "インポスターの場面でだけ出ない → 場面の中身が関係している可能性がある。嘘のときほど要約が欠けるなら、集計に使うと偏る" + weak("crew")
+        return "かけ算では出るのに会議の場面では出ない → 長い会議のプロンプトか、場面の中身が関係している"
+    if all(g == n for g, n in rate.values() if n):
+        return "どの条件でも毎回出た → 最初の確認で出なかったのは、langchain の版か読み取り側の問題の可能性が高い"
+    return "要約は出るが、いつもではない → 上の割合が、そのまま会議で記録できる割合の目安になる"
+
+
+def diagnose(a) -> int:
+    cs = cases(a)
+    n = a.repeat or 10
+    print(f"5 つの条件を {n} 回ずつ呼ぶ（考える量 {a.effort or 'medium'}）…", flush=True)
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        rows = list(ex.map(lambda c: raw_call(c, a), [c for _ in range(n) for c in cs]))
+    print("\n| 条件 | 要約が返った | 思考の項目があった | 思考トークン（平均） | エラー |\n|---|---|---|---|---|")
+    rate = {}
+    for c in cs:
+        mine = [r for r in rows if r["case"] == c["key"]]
+        ok = [r for r in mine if "error" not in r]
+        got = sum(bool(r["summary"]) for r in ok)
+        rate[c["key"]] = (got, len(ok))
+        print(f"| {c['name']} | {got}/{len(ok)} | {sum(r['items'] > 0 for r in ok)}/{len(ok)} | "
+              f"{mean(r['reasoning'] for r in ok) if ok else 0:.0f} | {len(mine) - len(ok)} |")
+    asked = sorted({str(r["asked"]) for r in rows if "error" not in r})
+    print(f"\nサーバーが受け取った要約の指定：{'・'.join(asked) or '—'}")
+    for e in sorted({r["error"] for r in rows if "error" in r}):
+        print(f"エラー：{e}")
+    print(f"\n判定：{diagnose_verdict(rate)}")
+    for r in [x for x in rows if x.get("summary") and x["case"] in ("tool", "notool", "crew")][:2]:
+        print(f"\n── 例（{r['case']}）──\n{r['summary']}")
+    save(a, rows)
+    return 0
+
+
+def save(a, rows: list[dict]) -> None:
+    out = Path(a.out) if a.out else HERE.parent / "logs" / f"reasoning_check_{datetime.now():%Y%m%d-%H%M%S}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"model": a.model, "effort": a.effort, "rows": rows}, ensure_ascii=False, indent=1),
+                   encoding="utf-8")
+    print(f"\n結果：{out}")
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="思考の要約が受け取れるかを確かめる")
     ap.add_argument("--model", default="gpt-6-luna")
     ap.add_argument("--effort", default=None, help="考える量（low・medium・high。省略するとモデルの既定）")
-    ap.add_argument("--repeat", type=int, default=5, help="設定ごとの回数")
+    ap.add_argument("--repeat", type=int, default=None, help="設定ごとの回数（省略すると 5、--diagnose では 10）")
+    ap.add_argument("--diagnose", action="store_true", help="要約が返らない原因を切り分ける")
+    ap.add_argument("--other-model", default="gpt-6.1-terra", help="--diagnose で比べる別のモデル")
     ap.add_argument("--env-file", default=None, help="API キーを読む .env（省略すると ../scripts/.env）")
     ap.add_argument("--base-url", default=None, help="OpenAI 互換の別の呼び出し口（テスト用）")
     ap.add_argument("--out", default=None, help="結果の JSON（省略すると ../logs/reasoning_check_<日時>.json）")
@@ -170,8 +298,10 @@ def main(argv=None) -> int:
         raise SystemExit(f"{a.env_file} がない")
     if not a.base_url and not os.environ.get("OPENAI_API_KEY"):
         raise SystemExit("OPENAI_API_KEY がない（../scripts/.env に書く）")
+    if a.diagnose:
+        return diagnose(a)
     system, user = build()
-    n = max(1, a.repeat)
+    n = max(1, a.repeat or 5)
     from importlib.metadata import version  # noqa: PLC0415
     print(f"langchain-openai {version('langchain-openai')}")
     print(f"{a.model}（考える量 {a.effort or 'モデルの既定'}）を {n} 回ずつ呼ぶ…", flush=True)
@@ -182,11 +312,7 @@ def main(argv=None) -> int:
     shown = [r for r in rows if r.get("summary")][:2]
     for k, r in enumerate(shown, 1):
         print(f"\n── 例 {k} ──\n【思考の要約】\n{r['summary']}\n【発言】\n{r['speech'] or '（speak を使わなかった）'}")
-    out = Path(a.out) if a.out else HERE.parent / "logs" / f"reasoning_check_{datetime.now():%Y%m%d-%H%M%S}.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"model": a.model, "effort": a.effort, "rows": rows}, ensure_ascii=False, indent=1),
-                   encoding="utf-8")
-    print(f"\n結果：{out}")
+    save(a, rows)
     return 0 if any(r.get("summary") for r in rows) else 1
 
 

@@ -634,6 +634,12 @@ cd /root/MineLand/brain && python check_reasoning.py
 作り物の場面で、今の設定と要約を頼む設定を 5 回ずつ呼び、要約が返った回数・トークン・時間・費用と、要約の例を出す。
 結果は `/root/MineLand/logs/reasoning_check_<日時>.json` にも残る。
 
+要約が返らないときは、条件を 1 つずつ変えて原因を切り分ける（ツールの有無・場面・モデルを変えて 10 回ずつ、合わせて 50 回）。
+
+```bash
+cd /root/MineLand/brain && python check_reasoning.py --diagnose
+```
+
 ## 付録 A：VM を一から作り直すとき（済んでいる作業の記録）
 
 1. Proxmox で Ubuntu 24.04 の VM を作り、Docker を入れる（途中で `dpkg was interrupted` と出たら
