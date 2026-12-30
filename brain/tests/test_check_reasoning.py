@@ -151,3 +151,9 @@ def test_no_tools_reads_both_forms(server, tmp_path, monkeypatch, capsys):
     assert f["strict"] and "Emma" not in f["schema"]["properties"]["trust"]["required"]
     conf["summary"] = False
     assert cr.main(go) == 1 and "ツールだけが原因ではない" in capsys.readouterr().out
+
+
+def test_diagnose_on_the_real_result():
+    """12/30 に本物の API で出た結果。会議の場面だけほとんど出ない、と読めること"""
+    v = cr.diagnose_verdict({"tool": (1, 10), "notool": (0, 10), "crew": (0, 10), "sum": (10, 10), "other": (10, 10)})
+    assert "30 回中 1 回" in v and "役職では差がない" in v

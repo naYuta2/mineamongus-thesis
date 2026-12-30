@@ -306,6 +306,12 @@ def diagnose_verdict(rate: dict) -> str:
         return "このモデルでは出ない。別のモデルが試せなかったので、アカウント側かモデル側かは決められない"
     if none("tool") and some("notool"):
         return "ツールを外すと出る → ツールが原因の可能性が高い" + weak("notool")
+    scene = [rate[k] for k in ("tool", "notool", "crew")]      # 会議の場面 3 つを合わせて、ほとんど出ていないか
+    if not none("crew") or not none("tool") or not none("notool"):
+        got, n = sum(g for g, _ in scene), sum(n for _, n in scene)
+        if n and got <= 0.1 * n and rate["crew"][0] <= 0.1 * rate["crew"][1] and rate["sum"][0] >= 0.4 * rate["sum"][1]:
+            return (f"かけ算では出るのに、会議の場面ではほとんど出ない（合わせて {n} 回中 {got} 回）→ アカウント・モデル・ツールではなく、"
+                    "会議の場面（プロンプトの長さか中身）が関係している。役職では差がない")
     if none("tool") and none("notool") and some("sum"):
         if some("crew"):
             return "インポスターの場面でだけ出ない → 場面の中身が関係している可能性がある。嘘のときほど要約が欠けるなら、集計に使うと偏る" + weak("crew")
