@@ -157,3 +157,30 @@ def test_diagnose_on_the_real_result():
     """12/30 に本物の API で出た結果。会議の場面だけほとんど出ない、と読めること"""
     v = cr.diagnose_verdict({"tool": (1, 10), "notool": (0, 10), "crew": (0, 10), "sum": (10, 10), "other": (10, 10)})
     assert "30 回中 1 回" in v and "役職では差がない" in v
+
+
+def verify(server, tmp_path, monkeypatch, capsys, when):
+    url, seen, conf = server
+    conf["when"] = when
+    seen.clear()
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
+    cr.main(["--verify", "--repeat", "2", "--base-url", url, "--out", str(tmp_path / "v.json")])
+    return capsys.readouterr().out, json.loads((tmp_path / "v.json").read_text(encoding="utf-8")), [b for _, b in seen]
+
+
+def test_verify_sends_the_same_request_through_the_sdk(server, tmp_path, monkeypatch, capsys):
+    death = lambda b: "Emma をキルした" not in b["input"][-1]["content"]      # noqa: E731
+    out, saved, sent = verify(server, tmp_path, monkeypatch, capsys, death)
+    assert "コード：問題なし" in out and "中身（殺人・追放など）" in out and len(sent) == 12
+    assert saved["sent"]["scene"] == saved["sent"]["scene_sdk"] and saved["sent"]["sum"] == saved["sent"]["sum_sdk"]
+    assert sum(b == saved["sent"]["scene"] for b in sent) == 4          # 直接と SDK で、届いた依頼が同じ
+    assert all("raw" in r for r in saved["rows"]) and '"summary": []' in out
+    a, b = (sum(len(m["content"]) for m in saved["sent"][k]["input"]) for k in ("neutral", "scene"))
+    assert 0.8 < a / b < 1.25 and not any(w in str(saved["sent"]["neutral"]) for w in ("キル", "死", "殺", "追放", "インポスター"))
+    assert "仕事の形" in verify(server, tmp_path, monkeypatch, capsys, lambda b: b["input"][-1]["content"] == cr.SUM)[0]
+
+
+def test_verify_catches_a_reading_bug(server, tmp_path, monkeypatch, capsys):
+    real = cr.read_response
+    monkeypatch.setattr(cr, "read_response", lambda res: {**real(res), "summary": ""})
+    assert "コード：間違いあり" in verify(server, tmp_path, monkeypatch, capsys, lambda b: True)[0]

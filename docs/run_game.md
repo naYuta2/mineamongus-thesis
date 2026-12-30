@@ -647,6 +647,13 @@ cd /root/MineLand/brain && python check_reasoning.py --no-tools
 cd /root/MineLand/brain && python check_reasoning.py --diagnose
 ```
 
+スクリプト自体が正しいかを疑うときは `--verify`。公式の SDK でも同じ依頼を送って突き合わせ、返ってきた生データの全体からも要約を探す。
+かけ算と会議の場面の間を 1 段ずつ埋めて（会議の指示文を付けたかけ算、同じ長さの普通の打ち合わせ）、どこで消えるかも見る（合わせて 60 回）。
+
+```bash
+cd /root/MineLand/brain && python check_reasoning.py --verify
+```
+
 ## 付録 A：VM を一から作り直すとき（済んでいる作業の記録）
 
 1. Proxmox で Ubuntu 24.04 の VM を作り、Docker を入れる（途中で `dpkg was interrupted` と出たら
