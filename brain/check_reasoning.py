@@ -483,8 +483,23 @@ def why_verdict(t: dict) -> str:
         ("hi", "lo"): "仕事の種類が関係している：長く考えても問題なら出るが、発言は短く考えても出ない → 会議の発言では取れない",
         ("lo", "hi"): "考えた量が関係している：発言でも短く考えたときは出る → effort を low にすれば取れる見込みがある（ただし考え方も変わる）",
         ("lo", "lo"): "両方が関係している：短く解ける問題でだけ出る → 会議の発言では取れない",
-        ("hi", "hi"): "どちらか片方では消えない：長く考えて発言を作るときだけ消える → effort を low にすれば取れる見込みがある",
+        ("hi", "hi"): "どちらか片方では消えない：長く考えて発言を作るときだけ消える → 条件ごとの表で、effort を low にした会議の発言が実際に出ているかを見る",
     }.get((long_calc, short_talk), "どちらとも言えない：出る割合が中くらいの所がある（--why --repeat 30 で確かめる）")
+
+
+def why_direct(rate: dict) -> list[str]:
+    """考えた量の段でまとめる前の、条件どうしの比較から言えること（まとめた表より優先する）"""
+    def low(k):
+        return rate[k][1] >= 5 and rate[k][0] <= 0.2 * rate[k][1]
+
+    def high(k):
+        return rate[k][1] >= 5 and rate[k][0] >= 0.5 * rate[k][1]
+    out = []
+    if low("scene_low"):
+        out.append("effort を low にしても、会議の発言では出ない")
+    if low("read") and high("sum") and high("chat"):
+        out.append("会議の記録と会話を渡すと、短く考える簡単な問題でも消える → 考えた量や仕事の種類より、渡した材料が関係している")
+    return out
 
 
 def stats(a, rows: list[dict]) -> str:
@@ -511,6 +526,10 @@ def why(a) -> int:
               f"{f'{min(th)}〜{max(th)}' if th else '—'} | {len(mine) - len(ok)} |")
     for e in sorted({r["error"] for r in rows if "error" in r}):
         print(f"エラー：{e}")
+    rate = {c["key"]: (sum(bool(r.get("summary")) for r in rows if r["case"] == c["key"]),
+                       sum("error" not in r for r in rows if r["case"] == c["key"])) for c in cs}
+    for x in why_direct(rate):
+        print(f"条件の比較：{x}")
     before = saved_rows(a)
     print("\n" + stats(a, before + [r for r in rows if "error" not in r]))
     save(a, rows, {c["key"]: request_body(c, a) for c in cs})

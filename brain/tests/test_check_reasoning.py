@@ -217,3 +217,11 @@ def test_stats_counts_saved_results_without_calling_the_api(tmp_path, monkeypatc
     assert cr.main(["--stats", "--logs", str(tmp_path)]) == 0
     out = capsys.readouterr().out
     assert "合わせて 8 回" in out and "| 問題を解く | 3/3 | — | — |" in out and "| 発言を作る | — | 0/1 | 0/4 |" in out and "まだ言えない" in out
+
+
+def test_why_direct_on_the_real_result():
+    """12/30 の結果。まとめた表だけだと「low にすれば取れる」と読めたが、実際に low で 0/10 だった"""
+    real = {"sum": (10, 10), "hard": (7, 10), "read": (1, 10), "chat": (8, 10), "scene_low": (0, 10), "scene": (0, 10)}
+    out = cr.why_direct(real)
+    assert len(out) == 2 and "low にしても" in out[0] and "渡した材料" in out[1]
+    assert cr.why_direct({**real, "scene_low": (8, 10), "read": (9, 10)}) == []
