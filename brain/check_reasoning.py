@@ -18,6 +18,8 @@ OpenAI の API は生の内部思考を公開していない。公式に受け�
     python check_reasoning.py --no-tools         # ツールなしで発言させ、要約と発言を並べて全部出す
     python check_reasoning.py --diagnose         # 要約が返らないとき：条件を 1 つずつ変えて、原因を切り分ける
     python check_reasoning.py --verify           # このスクリプト自体が間違っていないかを確かめる
+    python check_reasoning.py --why              # 考えた量のせいか、発言を作る仕事のせいかを分ける
+    python check_reasoning.py --stats            # API を呼ばず、これまでの結果（../logs/）だけを数え直す
 
 --verify は、公式の SDK でも同じ依頼を送って結果を突き合わせ、返ってきた生データの全体からも要約を探す。
 さらに、かけ算と会議の場面の間を 1 段ずつ埋めて、どこで要約が消えるかを見る。送った依頼と生データは結果の JSON に残す。
@@ -207,7 +209,7 @@ def speech_of(res: dict) -> str:
 
 
 def request_body(c: dict, a) -> dict:
-    body = {"model": c["model"], "store": False, "reasoning": {"effort": a.effort or "medium", "summary": "auto"},
+    body = {"model": c["model"], "store": False, "reasoning": {"effort": c.get("effort") or a.effort or "medium", "summary": "auto"},
             "input": ([{"role": "system", "content": c["system"]}] if c["system"] else [])
             + [{"role": "user", "content": c["user"]}]}
     if c.get("format"):
@@ -419,6 +421,102 @@ def verify(a) -> int:
     return 0
 
 
+# ── 考えた量か、仕事の種類か（--why・--stats） ─────────────────────
+CALC = {"sum", "sum_sdk", "sum_sys", "other", "hard", "read"}      # 答えが 1 つに決まる問題。ほかは発言を作る仕事
+BINS = [(0, 60), (61, 150), (151, 10 ** 9)]
+HARD = ("1 から 300 までの整数のうち、3 の倍数でも 5 の倍数でもなく、各位の数の和が 8 になるものはいくつあるか。"
+        "プログラムは使わず、答えの数だけを書く。")
+CHAT_SHORT = "友だちに「昨日の夕方どこにいた？」と聞かれた。あなたは図書館にいた。返事を一言だけ書く。"
+
+
+def why_cases(a) -> list[dict]:
+    """考える量（短い・長い）と、仕事の種類（問題を解く・発言を作る）を別々に動かす"""
+    scene = no_tools_cases(a)[0]
+    read = scene["user"].replace("あなたの番。ここではツールを使わず、発言する言葉だけをそのまま書く。",
+                                 "上の記録を見て答える。tick 2520 に Noah がいた部屋はどこか。部屋の名前だけを書く。")
+    base = dict(model=a.model)
+    return [
+        dict(key="sum", name="問題・短く考える（かけ算）", system="", user=SUM, **base),
+        dict(key="hard", name="問題・長く考える（数え上げ）", system="", user=HARD, **base),
+        dict(key="read", name="会議の文を読んで、部屋の名前を答える", system=scene["system"], user=read, **base),
+        dict(key="chat", name="発言・短く考える（友だちへの一言）", system="", user=CHAT_SHORT, **base),
+        dict(key="scene_low", name="会議の発言・effort を low に", system=scene["system"], user=scene["user"], effort="low", **base),
+        dict(key="scene", name="会議の発言（いつもの条件）", system=scene["system"], user=scene["user"], **base),
+    ]
+
+
+def saved_rows(a) -> list[dict]:
+    """これまでの結果の JSON から、同じモデルで成功した呼び出しを集める"""
+    out = []
+    for f in sorted(Path(a.logs or HERE.parent / "logs").glob("reasoning_check_*.json")):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        out += [r for r in d.get("rows") or [] if "error" not in r and r.get("model", d.get("model")) == a.model
+                and r.get("mode") != "now"]       # now は要約を頼んでいない
+    return out
+
+
+def by_amount(rows: list[dict]) -> dict:
+    """(仕事の種類, 考えた量の段) → [要約が返った回数, 全体]"""
+    t = {(k, b): [0, 0] for k in ("calc", "talk") for b in BINS}
+    for r in rows:
+        n = r.get("reasoning") or 0
+        if n <= 0:                # 考えていない呼び出しに要約はありえないので、数えない
+            continue
+        cell = t[("calc" if r.get("case") in CALC else "talk", next(b for b in BINS if b[0] <= n <= b[1]))]
+        cell[0] += bool(r.get("summary"))
+        cell[1] += 1
+    return t
+
+
+def why_verdict(t: dict) -> str:
+    def level(cell):
+        got, n = cell
+        return "?" if n < 5 else "hi" if got >= 0.5 * n else "lo" if got <= 0.15 * n else "mid"
+    long_calc, short_talk = level(t[("calc", BINS[2])]), level(t[("talk", BINS[0])])
+    if "?" in (long_calc, short_talk):
+        lack = [n for n, v in (("長く考えた問題", long_calc), ("短く考えた発言", short_talk)) if v == "?"]
+        return f"まだ言えない。{'と'.join(lack)}の例が 5 回より少ない（--why --repeat 30 で増やす）"
+    return {
+        ("hi", "lo"): "仕事の種類が関係している：長く考えても問題なら出るが、発言は短く考えても出ない → 会議の発言では取れない",
+        ("lo", "hi"): "考えた量が関係している：発言でも短く考えたときは出る → effort を low にすれば取れる見込みがある（ただし考え方も変わる）",
+        ("lo", "lo"): "両方が関係している：短く解ける問題でだけ出る → 会議の発言では取れない",
+        ("hi", "hi"): "どちらか片方では消えない：長く考えて発言を作るときだけ消える → effort を low にすれば取れる見込みがある",
+    }.get((long_calc, short_talk), "どちらとも言えない：出る割合が中くらいの所がある（--why --repeat 30 で確かめる）")
+
+
+def stats(a, rows: list[dict]) -> str:
+    t = by_amount(rows)
+    head = [f"{lo}〜{hi}" if hi < 10 ** 9 else f"{lo}以上" for lo, hi in BINS]
+    out = [f"考えた量（思考トークン）ごとの、要約が返った回数（{a.model}、合わせて {len(rows)} 回）：", "",
+           "| 仕事 | " + " | ".join(head) + " |", "|---|---|---|---|"]
+    for k, name in (("calc", "問題を解く"), ("talk", "発言を作る")):
+        out.append(f"| {name} | " + " | ".join("{}/{}".format(*t[(k, b)]) if t[(k, b)][1] else "—" for b in BINS) + " |")
+    return "\n".join(out + ["", f"判定：{why_verdict(t)}"])
+
+
+def why(a) -> int:
+    cs, n = why_cases(a), a.repeat or 10
+    print(f"{a.model} で 6 つの条件を {n} 回ずつ呼ぶ…", flush=True)
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        rows = list(ex.map(lambda c: raw_call(c, a), [c for _ in range(n) for c in cs]))
+    print("\n| 条件 | 要約が返った | 思考トークン（最小〜最大） | エラー |\n|---|---|---|---|")
+    for c in cs:
+        mine = [r for r in rows if r["case"] == c["key"]]
+        ok = [r for r in mine if "error" not in r]
+        th = [r["reasoning"] for r in ok]
+        print(f"| {c['name']} | {sum(bool(r['summary']) for r in ok)}/{len(ok)} | "
+              f"{f'{min(th)}〜{max(th)}' if th else '—'} | {len(mine) - len(ok)} |")
+    for e in sorted({r["error"] for r in rows if "error" in r}):
+        print(f"エラー：{e}")
+    before = saved_rows(a)
+    print("\n" + stats(a, before + [r for r in rows if "error" not in r]))
+    save(a, rows, {c["key"]: request_body(c, a) for c in cs})
+    return 0
+
+
 def diagnose_verdict(rate: dict) -> str:
     """rate：条件 → (要約が返った回数, 成功した回数)。割合の差が小さいときは決めつけない"""
     def none(k):
@@ -494,6 +592,9 @@ def main(argv=None) -> int:
     ap.add_argument("--effort", default=None, help="考える量（low・medium・high。省略するとモデルの既定）")
     ap.add_argument("--repeat", type=int, default=None, help="設定ごとの回数（省略すると 5、--diagnose と --no-tools では 10）")
     ap.add_argument("--diagnose", action="store_true", help="要約が返らない原因を切り分ける")
+    ap.add_argument("--why", action="store_true", help="考えた量のせいか、発言を作る仕事のせいかを分ける")
+    ap.add_argument("--stats", action="store_true", help="API を呼ばず、これまでの結果を考えた量ごとに数え直す")
+    ap.add_argument("--logs", default=None, help="--why・--stats で読む、これまでの結果の置き場所（省略すると ../logs/）")
     ap.add_argument("--verify", action="store_true", help="このスクリプト自体が正しいかを、公式の SDK と生データで確かめる")
     ap.add_argument("--no-tools", action="store_true", help="ツールなしで発言させて、要約が返るかを見る")
     ap.add_argument("--other-model", default="gpt-6.1-terra", help="--diagnose で比べる別のモデル")
@@ -501,6 +602,9 @@ def main(argv=None) -> int:
     ap.add_argument("--base-url", default=None, help="OpenAI 互換の別の呼び出し口（テスト用）")
     ap.add_argument("--out", default=None, help="結果の JSON（省略すると ../logs/reasoning_check_<日時>.json）")
     a = ap.parse_args(argv)
+    if a.stats:
+        print(stats(a, saved_rows(a)))
+        return 0
     env = Path(a.env_file) if a.env_file else HERE.parent / "scripts" / ".env"
     if env.is_file():
         from dotenv import load_dotenv  # noqa: PLC0415
@@ -509,6 +613,8 @@ def main(argv=None) -> int:
         raise SystemExit(f"{a.env_file} がない")
     if not a.base_url and not os.environ.get("OPENAI_API_KEY"):
         raise SystemExit("OPENAI_API_KEY がない（../scripts/.env に書く）")
+    if a.why:
+        return why(a)
     if a.verify:
         return verify(a)
     if a.no_tools:

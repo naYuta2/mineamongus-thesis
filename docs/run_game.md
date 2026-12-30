@@ -654,6 +654,15 @@ cd /root/MineLand/brain && python check_reasoning.py --diagnose
 cd /root/MineLand/brain && python check_reasoning.py --verify
 ```
 
+12/30 の結果：コードは正しい。要約は、かけ算では毎回出るが（会議の指示文を付けても 10/10）、会議の発言ではほとんど出ない。
+殺人も嘘もない打ち合わせでも 1/10 なので、中身のせいではない。残りは、考えた量か、発言を作るという仕事の種類。
+
+その 2 つを分けるのが `--why`（6 つの条件を 10 回ずつ。これまでの結果もまとめて数える）。`--stats` は API を呼ばずに、これまでの結果だけを数え直す。
+
+```bash
+cd /root/MineLand/brain && python check_reasoning.py --why
+```
+
 ## 付録 A：VM を一から作り直すとき（済んでいる作業の記録）
 
 1. Proxmox で Ubuntu 24.04 の VM を作り、Docker を入れる（途中で `dpkg was interrupted` と出たら

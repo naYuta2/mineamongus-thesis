@@ -45,7 +45,7 @@ def server():
                                   {"type": "message", "id": "m", "role": "assistant", "status": "completed", "content": [
                                       {"type": "output_text", "annotations": [], "text": ARGS if "text" in body else "Medbay にいたよ"}]}],
                        "usage": {"input_tokens": 100, "output_tokens": 60, "total_tokens": 160,
-                                 "input_tokens_details": {"cached_tokens": 0}, "output_tokens_details": {"reasoning_tokens": 40}}}
+                                 "input_tokens_details": {"cached_tokens": 0}, "output_tokens_details": {"reasoning_tokens": conf["think"](body) if "think" in conf else 40}}}
             data = json.dumps(res).encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
@@ -184,3 +184,36 @@ def test_verify_catches_a_reading_bug(server, tmp_path, monkeypatch, capsys):
     real = cr.read_response
     monkeypatch.setattr(cr, "read_response", lambda res: {**real(res), "summary": ""})
     assert "コード：間違いあり" in verify(server, tmp_path, monkeypatch, capsys, lambda b: True)[0]
+
+
+def test_why_separates_amount_from_kind(server, tmp_path, monkeypatch, capsys):
+    url, seen, conf = server
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    talk = lambda b: "発言する" in b["input"][-1]["content"] or "友だち" in b["input"][-1]["content"]      # noqa: E731
+    conf["think"] = lambda b: 300 if b["input"][-1]["content"] == cr.HARD or (talk(b) and b["reasoning"]["effort"] == "medium"
+                                                                          and "友だち" not in b["input"][-1]["content"]) else 40
+
+    def go():
+        cr.main(["--why", "--repeat", "5", "--base-url", url, "--logs", str(logs), "--out", str(tmp_path / "w.json")])
+        return capsys.readouterr().out
+    conf["when"] = lambda b: not talk(b)
+    assert "仕事の種類が関係" in go()
+    assert sum(b["reasoning"]["effort"] == "low" for _, b in seen) == 5
+    conf["when"] = lambda b: conf["think"](b) < 100
+    assert "考えた量が関係" in go()
+
+
+def test_stats_counts_saved_results_without_calling_the_api(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    rows = [{"case": "sum", "model": "gpt-6-luna", "reasoning": 34, "summary": "x"}] * 3 + [
+        {"case": "scene", "model": "gpt-6-luna", "reasoning": 250, "summary": ""}] * 4 + [
+        {"case": "scene", "model": "gpt-6.1-terra", "reasoning": 250, "summary": "x"},
+        {"case": "scene", "model": "gpt-6-luna", "error": "e"},
+        {"mode": "now", "reasoning": 200, "summary": ""}, {"mode": "summary", "reasoning": 100, "summary": ""}]
+    (tmp_path / "reasoning_check_1.json").write_text(json.dumps({"model": "gpt-6-luna", "rows": rows}), encoding="utf-8")
+    (tmp_path / "reasoning_check_2.json").write_text("{broken", encoding="utf-8")
+    assert cr.main(["--stats", "--logs", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "合わせて 8 回" in out and "| 問題を解く | 3/3 | — | — |" in out and "| 発言を作る | — | 0/1 | 0/4 |" in out and "まだ言えない" in out
