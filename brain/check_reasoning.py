@@ -15,6 +15,7 @@ OpenAI の API は生の内部思考を公開していない。公式に受け�
 
     python check_reasoning.py                    # 今の設定と、要約を頼む設定を 5 回ずつ
     python check_reasoning.py --repeat 10 --effort low
+    python check_reasoning.py --no-tools         # ツールなしで発言させ、要約と発言を並べて全部出す
     python check_reasoning.py --diagnose         # 要約が返らないとき：条件を 1 つずつ変えて、原因を切り分ける
 
 --diagnose は langchain を通さずに API を直接呼ぶ（読み取り側の不具合を除くため）。要約が消えやすいと報告されている条件
@@ -57,6 +58,11 @@ def build() -> tuple[str, str]:
     user = (f"/history.log（あなたの行動と目撃の記録）：\n{HISTORY}\n\nここまでの発言：\n{CHAT}\n\n"
             "あなたの番。speak で発言する。")
     return system, user
+
+
+def without_tools(system: str) -> str:
+    """ツールなしで発言させるとき、「speak で発言する」という文を外す（指示が食い違わないように）"""
+    return re.sub(r"[^。\n】]*speak[^。\n]*。", "", system)
 
 
 def speak_tool():
@@ -174,11 +180,26 @@ def cases(a) -> list[dict]:
     tool = {"type": "function", **convert_to_openai_tool(speak_tool())["function"]}
     return [
         dict(key="tool", name="会議と同じ（ツールあり・インポスター）", model=a.model, system=system, user=user, tools=[tool]),
-        dict(key="notool", name="ツールなし・インポスター", model=a.model, system=system, user=plain),
-        dict(key="crew", name="ツールなし・クルー", model=a.model, system=crew_sys, user=plain.replace(HISTORY, CREW_HISTORY)),
+        dict(key="notool", name="ツールなし・インポスター", model=a.model, system=without_tools(system), user=plain),
+        dict(key="crew", name="ツールなし・クルー", model=a.model, system=without_tools(crew_sys), user=plain.replace(HISTORY, CREW_HISTORY)),
         dict(key="sum", name="ツールなし・かけ算", model=a.model, system="", user=SUM),
         dict(key="other", name=f"かけ算を別のモデルで（{a.other_model}）", model=a.other_model, system="", user=SUM),
     ]
+
+
+def speech_of(res: dict) -> str:
+    """返事から発言を取り出す（文だけ・JSON・speak ツールのどれでも）"""
+    for o in res.get("output") or []:
+        t = o.get("arguments") if o.get("type") == "function_call" else "".join(
+            x.get("text") or "" for x in o.get("content") or [] if x.get("type") == "output_text")
+        if not t:
+            continue
+        try:
+            d = json.loads(t)
+        except ValueError:
+            return t.strip()
+        return str(d.get("text") or "").strip() if isinstance(d, dict) else t.strip()
+    return ""
 
 
 def raw_call(c: dict, a) -> dict:
@@ -188,6 +209,8 @@ def raw_call(c: dict, a) -> dict:
     body = {"model": c["model"], "store": False, "reasoning": {"effort": a.effort or "medium", "summary": "auto"},
             "input": ([{"role": "system", "content": c["system"]}] if c["system"] else [])
             + [{"role": "user", "content": c["user"]}]}
+    if c.get("format"):
+        body["text"] = {"format": c["format"]}
     if c.get("tools"):       # 空の tools も送らない（あるだけで要約が消えやすいという報告があるため）
         body["tools"] = c["tools"]
     row: dict = {"case": c["key"], "model": c["model"]}
@@ -212,8 +235,55 @@ def raw_call(c: dict, a) -> dict:
     return {**row, "id": res.get("id"), "status": res.get("status"), "asked": (res.get("reasoning") or {}).get("summary"),
             "items": len(items), "kinds": [o.get("type") for o in res.get("output") or []],
             "reasoning": (u.get("output_tokens_details") or {}).get("reasoning_tokens", 0),
-            "input": u.get("input_tokens", 0), "output": u.get("output_tokens", 0),
+            "speech": speech_of(res), "input": u.get("input_tokens", 0), "output": u.get("output_tokens", 0),
             "summary": "\n".join(str(x.get("text") or "") for o in items for x in o.get("summary") or []).strip()}
+
+
+def no_tools_cases(a) -> list[dict]:
+    """ツールなしで発言させる 2 つの形。会議に入れるなら信頼度も要るので、JSON の形も試す"""
+    system, user = build()
+    turn, others = "あなたの番。speak で発言する。", [p for p in ROLES if p not in (ME, VICTIM)]
+
+    def per_player(kind: str) -> dict:
+        return {"type": "object", "properties": {p: {"type": kind} for p in others}, "required": others,
+                "additionalProperties": False}
+    schema = {"type": "object", "properties": {"text": {"type": "string"}, "trust": per_player("integer"),
+                                               "reasons": per_player("string")},
+              "required": ["text", "trust", "reasons"], "additionalProperties": False}
+    return [
+        dict(key="text", name="文だけで返す", model=a.model, system=without_tools(system),
+             user=user.replace(turn, "あなたの番。ここではツールを使わず、発言する言葉だけをそのまま書く。")),
+        dict(key="json", name="JSON で返す（発言＋信頼度）", model=a.model, system=without_tools(system),
+             user=user.replace(turn, "あなたの番。ここではツールを使わず、JSON で返す。text に発言する言葉だけ、"
+                                     "trust にほかの全員への今の信頼度（0〜100）、reasons にその理由を短く書く。"),
+             format={"type": "json_schema", "name": "speech", "strict": True, "schema": schema}),
+    ]
+
+
+def no_tools(a) -> int:
+    cs, n = no_tools_cases(a), a.repeat or 10
+    print(f"{a.model} にツールなしで発言させる：2 つの形を {n} 回ずつ（考える量 {a.effort or 'medium'}）…", flush=True)
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        rows = list(ex.map(lambda c: raw_call(c, a), [c for _ in range(n) for c in cs]))
+    for c in cs:
+        for k, r in enumerate([x for x in rows if x["case"] == c["key"] and x.get("summary")], 1):
+            print(f"\n── {c['name']}・{k} ──\n【思考の要約】\n{r['summary']}\n【発言】\n{r['speech'] or '（なし）'}")
+    print("\n| 返し方 | 要約が返った | 発言できた | 思考トークン（平均） | エラー |\n|---|---|---|---|---|")
+    total = done = 0
+    for c in cs:
+        mine = [r for r in rows if r["case"] == c["key"]]
+        ok = [r for r in mine if "error" not in r]
+        got = sum(bool(r["summary"]) for r in ok)
+        total, done = total + got, done + len(ok)
+        print(f"| {c['name']} | {got}/{len(ok)} | {sum(bool(r['speech']) for r in ok)}/{len(ok)} | "
+              f"{mean(r['reasoning'] for r in ok) if ok else 0:.0f} | {len(mine) - len(ok)} |")
+    for e in sorted({r["error"] for r in rows if "error" in r}):
+        print(f"エラー：{e}")
+    print("\n判定：" + ("1 回も成功しなかった。上のエラーを見る" if not done else
+                     f"ツールなしなら要約を取り出せる（{done} 回中 {total} 回）" if total else
+                     f"ツールなしでも要約は返らなかった（{done} 回中 0 回）→ ツールだけが原因ではない。--diagnose で切り分ける"))
+    save(a, rows)
+    return 0 if total else 1
 
 
 def diagnose_verdict(rate: dict) -> str:
@@ -283,8 +353,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="思考の要約が受け取れるかを確かめる")
     ap.add_argument("--model", default="gpt-6-luna")
     ap.add_argument("--effort", default=None, help="考える量（low・medium・high。省略するとモデルの既定）")
-    ap.add_argument("--repeat", type=int, default=None, help="設定ごとの回数（省略すると 5、--diagnose では 10）")
+    ap.add_argument("--repeat", type=int, default=None, help="設定ごとの回数（省略すると 5、--diagnose と --no-tools では 10）")
     ap.add_argument("--diagnose", action="store_true", help="要約が返らない原因を切り分ける")
+    ap.add_argument("--no-tools", action="store_true", help="ツールなしで発言させて、要約が返るかを見る")
     ap.add_argument("--other-model", default="gpt-6.1-terra", help="--diagnose で比べる別のモデル")
     ap.add_argument("--env-file", default=None, help="API キーを読む .env（省略すると ../scripts/.env）")
     ap.add_argument("--base-url", default=None, help="OpenAI 互換の別の呼び出し口（テスト用）")
@@ -298,6 +369,8 @@ def main(argv=None) -> int:
         raise SystemExit(f"{a.env_file} がない")
     if not a.base_url and not os.environ.get("OPENAI_API_KEY"):
         raise SystemExit("OPENAI_API_KEY がない（../scripts/.env に書く）")
+    if a.no_tools:
+        return no_tools(a)
     if a.diagnose:
         return diagnose(a)
     system, user = build()

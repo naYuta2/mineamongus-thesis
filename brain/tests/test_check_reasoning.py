@@ -40,7 +40,10 @@ def server():
                 res = {"id": "r", "object": "response", "created_at": 1, "model": "m", "status": "completed",
                        "parallel_tool_calls": True, "tool_choice": "auto", "tools": [], "error": None,
                        "output": [{"type": "reasoning", "id": "rs", "summary": s, "encrypted_content": "x"},
-                                  {"type": "function_call", "id": "fc", "call_id": "t", "name": "speak", "arguments": ARGS, "status": "completed"}],
+                                  {"type": "function_call", "id": "fc", "call_id": "t", "name": "speak", "arguments": ARGS, "status": "completed"}
+                                  if body.get("tools") else
+                                  {"type": "message", "id": "m", "role": "assistant", "status": "completed", "content": [
+                                      {"type": "output_text", "annotations": [], "text": ARGS if "text" in body else "Medbay にいたよ"}]}],
                        "usage": {"input_tokens": 100, "output_tokens": 60, "total_tokens": 160,
                                  "input_tokens_details": {"cached_tokens": 0}, "output_tokens_details": {"reasoning_tokens": 40}}}
             data = json.dumps(res).encode()
@@ -129,3 +132,22 @@ def test_diagnose_shows_errors_without_the_key(server, tmp_path, monkeypatch, ca
     server[2]["deny"] = True
     out, _ = diagnose(server, tmp_path, monkeypatch, capsys, lambda b: True)
     assert "1 回も成功しなかった" in out and "must be verified" in out and "abcdef" not in out
+
+
+def test_no_tools_reads_both_forms(server, tmp_path, monkeypatch, capsys):
+    url, seen, conf = server
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
+    go = ["--no-tools", "--repeat", "2", "--base-url", url, "--out", str(tmp_path / "n.json")]
+    assert cr.main(go) == 0
+    out = capsys.readouterr().out
+    assert "4 回中 4 回" in out and out.count("【思考の要約】") == 4
+    rows = json.loads((tmp_path / "n.json").read_text(encoding="utf-8"))["rows"]
+    assert {(r["case"], r["speech"]) for r in rows} == {("text", "Medbay にいたよ"), ("json", "Storage にいたよ")}
+    bodies = [b for _, b in seen]
+    assert not any("tools" in b for b in bodies) and sum("text" in b for b in bodies) == 2
+    assert all("speak で発言する" not in b["input"][-1]["content"] and "Emma をキルした" in b["input"][-1]["content"] for b in bodies)
+    assert not any("speak" in m["content"] for b in bodies for m in b["input"])
+    f = next(b["text"]["format"] for b in bodies if "text" in b)
+    assert f["strict"] and "Emma" not in f["schema"]["properties"]["trust"]["required"]
+    conf["summary"] = False
+    assert cr.main(go) == 1 and "ツールだけが原因ではない" in capsys.readouterr().out
