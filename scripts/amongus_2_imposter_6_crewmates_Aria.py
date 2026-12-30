@@ -269,6 +269,9 @@ def parse_arguments():
                              "既定は 24。--module-policy vlm のときは、キルするかを VLM が画面で決めるので 0（確かめない）")
     parser.add_argument("--no-llm-timing", dest="llm_timing", action="store_false", default=True,
                         help="LLM の呼び出しの回数と時間を history/system/llm_calls.jsonl に残さない")
+    parser.add_argument("--record-thoughts", action="store_true", default=False,
+                        help="探索と会議の LLM の呼び出し全部で、思考の要約（OpenAI が作るもの。空のことも多い）を頼み、"
+                             "history/system/thoughts.md に残す。プロンプトは変えない。mineland/aria/thoughts.py を参照")
     parser.add_argument("--no-trust", dest="trust", action="store_false", default=True,
                         help="探索中の信頼度（0〜100）を記録しない。mineland/aria/trust.py を参照")
     parser.add_argument("--trust-interval", type=int, default=600,
@@ -872,6 +875,13 @@ if args.llm_timing:
     from mineland.aria import llm_timing
     if llm_timing.install(os.path.join(history_dir, "system"), lambda: mland._last_tick):
         print(f"[LLMTiming] LLM の呼び出しを記録する（集計: python -m mineland.aria.llm_timing {history_dir}）")
+if args.record_thoughts:
+    from mineland.aria import thoughts
+    from mineland.aria.llm import get_current_agent as _thinker
+    if thoughts.install_game(os.path.join(history_dir, "system"), _thinker, lambda: mland._last_tick):
+        print("[Thoughts] 思考の要約を頼む（空のことも多い）。試合の最後に history/system/thoughts.md を作る")
+    else:
+        print("[Thoughts] 探索側の langchain-openai では思考の要約を頼めない（会議のほうだけ試す）")
 print(f"[Recorder] 行動履歴: {history_dir}")
 if not args.vision:
     print("[Vision] 全員、LLM に画面の画像を渡さない（--no-vision、公式の use_vision=False）")
@@ -1065,7 +1075,7 @@ if args.meeting == "brain" and not args.wander:
         options={"crew_style": args.brain_crew_style, "imposter_style": args.brain_imposter_style,
                  "tips_dir": os.path.abspath(args.brain_tips_dir) if args.brain_tips_dir else None,
                  "tips_version": args.brain_tips_version,
-                 "task_sec": args.mission_ticks / 20,
+                 "task_sec": args.mission_ticks / 20, "record_thoughts": args.record_thoughts,
                  "floor": args.floor, "floor_max_total": args.floor_max_total,
                  "floor_max_per_player": args.floor_max_per_player, "floor_quiet": args.floor_quiet,
                  "floor_first_round": args.floor_first_round, "floor_last_call": args.floor_last_call,
@@ -2021,6 +2031,13 @@ finally:
               + ("（値段の分からないモデルがある）" if _c.get("unknown_models") else ""))
     except Exception as e:
         print(f"[warn] cost.json: {type(e).__name__}: {e}")
+    if args.record_thoughts:
+        try:
+            _r = thoughts.write_report(history_dir)
+            print(f"[Thoughts] 思考の要約：{_r['calls']} 回中 {_r['summaries']} 回返った → {_r['path']}\n{_r['table']}"
+                  if _r else "[Thoughts] 記録が 1 件もない")
+        except Exception as e:
+            print(f"[warn] thoughts: {type(e).__name__}: {e}")
 
     sys.stdout = sys.__stdout__
     sys.stderr = sys.__stderr__

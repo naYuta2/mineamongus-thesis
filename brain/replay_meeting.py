@@ -367,6 +367,9 @@ def run_once(log: GameLog, no: int, out: Path, model: dict, options: dict, poll:
             errs = sorted({v["error"] for v in votes.values() if v.get("error")})
             say(f"  ── 投票 {len(votes)} 人のうち {rec['vote_errors']} 人がエラー（{'; '.join(errs)[:200]}）。"
                 "この回は数えない")
+        if options.get("record_thoughts"):
+            th = ms.core.load_aria("thoughts").write_report(out)
+            say(f"  思考の要約：{th['calls']} 回中 {th['summaries']} 回返った（{th['path']}）" if th else "  思考の要約：記録がない")
         usage = out / "system" / "brain" / "usage.json"
         if usage.is_file():
             rec["usage"] = json.loads(usage.read_text(encoding="utf-8"))
@@ -763,6 +766,8 @@ def main(argv=None) -> int:
     ap.add_argument("--tips-dir", default=None, help="tips の置き場所（<役職>.json。省略すると brain/tips）")
     ap.add_argument("--no-emergency", action="store_true",
                     help="緊急会議の処理（全員への知らせ・開いた人の理由・クルーの進め方）を入れない（12/23 より前と同じ。比べる用）")
+    ap.add_argument("--record-thoughts", action="store_true",
+                    help="思考の要約を頼み、回ごとの system/thoughts.md に残す（空のことも多い）")
     ap.add_argument("--no-saving", action="store_true",
                     help="費用の節約（記録をターンの初めに渡す・話したい度を聞くときの考える量を減らす）を入れない"
                          "（12/23 より前と同じ。比べる用）")
@@ -809,6 +814,8 @@ def main(argv=None) -> int:
         options.update(embed_records=False, bid_effort=None)
     if a.no_emergency:
         options["emergency"] = False
+    if a.record_thoughts:
+        options["record_thoughts"] = True
     tips_note = "なし"
     if "tips" in (a.crew_style, a.imposter_style):
         options.update(crew_style=a.crew_style, imposter_style=a.imposter_style, tips_version=a.tips_version,

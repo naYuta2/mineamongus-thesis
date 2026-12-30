@@ -32,22 +32,21 @@ from langchain_core.tools import StructuredTool, tool
 from pydantic import BaseModel, Field, create_model
 
 
-def _load_trust_store():
-    """信頼度の記録の形（mineland/aria/trust_store.py）を、mineland のパッケージを読み込まずに読み込む。
+def load_aria(name: str):
+    """mineland/aria/<name>.py を、mineland のパッケージを読み込まずに読み込む（trust_store・thoughts）。
     会議サーバーは deepagents の環境で動き、mineland の依存（MineLand 本体）がないことがあるため"""
     import importlib.util
     import sys as _sys
-    if "aria_trust_store" in _sys.modules:
-        return _sys.modules["aria_trust_store"]
-    path = Path(__file__).resolve().parent.parent / "mineland" / "aria" / "trust_store.py"
-    spec = importlib.util.spec_from_file_location("aria_trust_store", path)
-    mod = importlib.util.module_from_spec(spec)
-    _sys.modules["aria_trust_store"] = mod
-    spec.loader.exec_module(mod)
-    return mod
+    key = f"aria_{name}"
+    if key not in _sys.modules:
+        path = Path(__file__).resolve().parent.parent / "mineland" / "aria" / f"{name}.py"
+        spec = importlib.util.spec_from_file_location(key, path)
+        _sys.modules[key] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_sys.modules[key])
+    return _sys.modules[key]
 
 
-trust_store = _load_trust_store()
+trust_store = load_aria("trust_store")
 
 import sys as _sys  # noqa: E402
 if str(Path(__file__).resolve().parent) not in _sys.path:
@@ -992,7 +991,7 @@ def wait_seconds(e: Exception) -> float | None:
 def make_real_model(provider: str, model: Optional[str] = None, effort: Optional[str] = None,
                     base_url: Optional[str] = None, api_key: Optional[str] = None,
                     temperature: Optional[float] = None, extra_body: Optional[dict] = None,
-                    callbacks: Optional[list] = None):
+                    callbacks: Optional[list] = None, metadata: Optional[dict] = None):
     """本物のモデルを作る。callbacks はモデルの呼び出しごとに呼ばれる（トークンを数える UsageCounter.handler など）。
 
     provider:
@@ -1032,6 +1031,8 @@ def make_real_model(provider: str, model: Optional[str] = None, effort: Optional
             kw["extra_body"] = extra_body
         if callbacks:
             kw["callbacks"] = callbacks
+        if metadata:
+            kw["metadata"] = metadata
         return ChatOpenAI(**kw)
 
     from langchain_groq import ChatGroq

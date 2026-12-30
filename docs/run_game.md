@@ -665,6 +665,20 @@ cd /root/MineLand/brain && python check_reasoning.py --verify
 cd /root/MineLand/brain && python check_reasoning.py --why
 ```
 
+### 実際の試合で確かめる（`--record-thoughts`）
+
+試合の LLM の呼び出し全部（探索と会議）で思考の要約を頼み、返ったかどうかを数える。プロンプトと考える量は変えない。
+④ の試合のコマンドの最後に付ける（会議サーバーの起動は今までどおり）。
+
+```
+  --record-thoughts
+```
+
+- 起動時に `[Thoughts] 思考の要約を頼む…` と出る。試合の最後に、種類ごとの表が出る
+- `history/system/thoughts.md` に、表と返ってきた要約の全文（そのときの答えと並べたもの）が残る。空だった呼び出しも `thoughts.jsonl`（探索）と `brain/thoughts.jsonl`（会議）に数として残る
+- 要約を頼む呼び方が 3 回続けて失敗したら、自動で今までの呼び方に戻る（試合は止まらない）
+- 要約は他のエージェントには見せない。会議だけなら `replay_meeting.py` にも `--record-thoughts` を付けられる
+
 ## 付録 A：VM を一から作り直すとき（済んでいる作業の記録）
 
 1. Proxmox で Ubuntu 24.04 の VM を作り、Docker を入れる（途中で `dpkg was interrupted` と出たら

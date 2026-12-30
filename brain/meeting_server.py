@@ -136,6 +136,7 @@ class GameOptions(BaseModel):
     qa_max_per_player: int = 2     # 質疑で 1 人が話せる回数（名指しへの回答とパスは数えない）
     qa_threshold: float = 5.0      # 話したい度がこれ以上の人だけが話す（0〜10）
     task_sec: float = 60.0         # 1 つのタスクの秒数（試合の --mission-ticks）。タスクの説明のある版（v9 から）だけが使う
+    record_thoughts: bool = False  # 思考の要約を頼んで system/brain/thoughts.jsonl に残す（mineland/aria/thoughts.py）
     # 信頼度（mineland/aria/trust_store.py）。false なら以前の update_belief（疑い 0.0〜1.0）を使う
     trust: bool = True
     # 人間のプレイヤー（試合側の --human-name）。プレイヤーとして数え、チャットの発言は会議の記録に入れるが、
@@ -542,11 +543,24 @@ def _system_prompt(g: Game, name: str, st: MeetingState, phase: str) -> str:
     return text + core.FREE_RULE if g.opts.floor == "free" else text
 
 
-def real_model(g: Game, spec: ModelSpec, kind: str):
+def thoughts_tag(g: Game, spec: ModelSpec, kind: str, name: str, st: Optional[MeetingState]) -> Optional[dict]:
+    """思考の要約を残す試合なら、誰の何の呼び出しかの印を返す"""
+    if not g.opts.record_thoughts or spec.provider != "openai":
+        return None
+    thoughts = core.load_aria("thoughts")
+    if not thoughts._patch():
+        print("[Thoughts] この langchain-openai では思考の要約を頼めない（pip install -U langchain-openai）", flush=True)
+        g.opts.record_thoughts = False
+        return None
+    return thoughts.tag(g.root, name, kind, st.meeting if st else 0, st.tick if st else 0)
+
+
+def real_model(g: Game, spec: ModelSpec, kind: str, name: str = "", st: Optional[MeetingState] = None):
     """本物のモデル。呼び出しのトークンは、この試合の usage（system/brain/usage.json と usage_kinds.json）に数える"""
     return core.make_real_model(spec.provider, spec.name, spec.effort, base_url=spec.base_url,
                                 temperature=spec.temperature, extra_body=spec.extra_body,
-                                callbacks=[g.usage.handler(spec.name or "unknown"), g.usage_kinds.handler(kind)])
+                                callbacks=[g.usage.handler(spec.name or "unknown"), g.usage_kinds.handler(kind)],
+                                metadata=thoughts_tag(g, spec, kind, name, st))
 
 
 def make_model(g: Game, name: str, st: MeetingState, phase: str, qa: str = ""):
@@ -554,7 +568,7 @@ def make_model(g: Game, name: str, st: MeetingState, phase: str, qa: str = ""):
         return FakeBrainModel(owner=name, phase=phase, others=[p for p in (st.alive or g.players) if p != name],
                               floor=g.opts.floor == "bid", trust=g.opts.trust, qa=qa, callbacks=[g.usage.handler("fake"), g.usage_kinds.handler(phase)])
     spec = st.model or g.model
-    return real_model(g, spec, phase)
+    return real_model(g, spec, phase, name, st)
 
 
 def records_text(g: Game, name: str, m: Meeting) -> str:
@@ -813,7 +827,7 @@ def trust_model(g: Game, name: str, st: MeetingState):
     if FAKE:
         return FakeTrustModel(name, [p for p in (st.alive or g.players) if p != name])
     spec = st.model or g.model
-    return real_model(g, spec, "trust")
+    return real_model(g, spec, "trust", name, st)
 
 
 # ──────────────────────────────────────────────
@@ -893,7 +907,7 @@ class FakeBidModel:
 def bid_model(g: Game, name: str, st: MeetingState):
     if FAKE:
         return FakeBidModel(name, f"{g.run_id}:{st.meeting}")
-    return real_model(g, bid_spec(st.model or g.model, g.opts.bid_effort), "bid")
+    return real_model(g, bid_spec(st.model or g.model, g.opts.bid_effort), "bid", name, st)
 
 
 def bid_spec(spec: ModelSpec, effort: Optional[str]) -> ModelSpec:
