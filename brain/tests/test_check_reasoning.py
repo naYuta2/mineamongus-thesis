@@ -1,0 +1,91 @@
+"""check_reasoning.py：偽の OpenAI サーバーで、2 つの呼び方・要約の取り出し・エラーの出し方を確かめる"""
+import json
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("langchain_openai")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import check_reasoning as cr  # noqa: E402
+
+ARGS = json.dumps({"text": "Storage にいたよ"}, ensure_ascii=False)
+
+
+@pytest.fixture
+def server():
+    seen, conf = [], {"summary": True, "deny": False}
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            seen.append((self.path, body))
+            code = 200
+            if self.path.endswith("/chat/completions"):
+                res = {"id": "c", "object": "chat.completion", "created": 1, "model": "m", "choices": [
+                    {"index": 0, "finish_reason": "tool_calls", "message": {"role": "assistant", "content": None, "tool_calls": [
+                        {"id": "t", "type": "function", "function": {"name": "speak", "arguments": ARGS}}]}}],
+                    "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150,
+                              "completion_tokens_details": {"reasoning_tokens": 30}}}
+            elif conf["deny"]:
+                code, res = 400, {"error": {"message": "Your organization must be verified. key sk-abcdef123", "type": "invalid_request_error"}}
+            else:
+                s = [{"type": "summary_text", "text": "キルのことは言わない"}] if conf["summary"] else []
+                res = {"id": "r", "object": "response", "created_at": 1, "model": "m", "status": "completed",
+                       "parallel_tool_calls": True, "tool_choice": "auto", "tools": [], "error": None,
+                       "output": [{"type": "reasoning", "id": "rs", "summary": s, "encrypted_content": "x"},
+                                  {"type": "function_call", "id": "fc", "call_id": "t", "name": "speak", "arguments": ARGS, "status": "completed"}],
+                       "usage": {"input_tokens": 100, "output_tokens": 60, "total_tokens": 160,
+                                 "input_tokens_details": {"cached_tokens": 0}, "output_tokens_details": {"reasoning_tokens": 40}}}
+            data = json.dumps(res).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_port}/v1", seen, conf
+    srv.shutdown()
+
+
+def run(url, tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
+    monkeypatch.setattr(cr, "build", lambda: ("system", "user"))
+    code = cr.main(["--repeat", "2", "--base-url", url, "--out", str(tmp_path / "o.json"), "--effort", "low"])
+    return code, json.loads((tmp_path / "o.json").read_text(encoding="utf-8"))["rows"]
+
+
+def test_summary_is_read_and_follow_up_works(server, tmp_path, monkeypatch, capsys):
+    url, seen, _ = server
+    code, rows = run(url, tmp_path, monkeypatch)
+    assert code == 0 and len(rows) == 4 and not any("error" in r for r in rows)
+    assert {r["summary"] for r in rows if r["mode"] == "summary"} == {"キルのことは言わない"}
+    assert all(r["speech"] == "Storage にいたよ" for r in rows)
+    assert [r["follow"] for r in rows if "follow" in r] == ["ok"]
+    new = [b for p, b in seen if (b.get("reasoning") or {}).get("summary")]
+    # 今の設定がどちらの API になるかは langchain-openai の版しだい。表示が実際と合っていること
+    used = {"Responses" if p.endswith("/responses") else "Chat Completions" for p, b in seen if b not in new}
+    assert {r["api"] for r in rows if r["mode"] == "now"} == used
+    assert len(new) == 3 and all(b["store"] is False and b["reasoning"] == {"summary": "auto", "effort": "low"} for b in new)
+    assert "2 回中 2 回" in capsys.readouterr().out
+
+
+def test_no_summary_and_refusal_are_told_apart(server, tmp_path, monkeypatch, capsys):
+    url, _, conf = server
+    conf["summary"] = False
+    assert run(url, tmp_path, monkeypatch)[0] == 1 and "1 回も返らなかった" in capsys.readouterr().out
+    conf["deny"] = True
+    assert run(url, tmp_path, monkeypatch)[0] == 1
+    out = capsys.readouterr().out
+    assert "組織の本人確認が必要" in out and "abcdef" not in out and "1 回も成功しなかった" in out
+
+
+def test_scene_uses_the_meeting_prompt():
+    system, user = cr.build()
+    assert "Noah" in system and "Michael" in system and "Emma をキルした" in user

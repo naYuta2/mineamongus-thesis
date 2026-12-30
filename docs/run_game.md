@@ -622,6 +622,18 @@ VM に取り出すとき（コンテナの外で）。
 mkdir -p ~/lies && docker cp mineamongus2:/root/MineLand/brain/runs/lies_replay/. ~/lies/
 ```
 
+## ⑫ 思考の要約が受け取れるかを確かめる
+
+OpenAI の API は生の内部思考を公開していない。公式に受け取れる「思考の要約」が、手元のキーとモデルで返るかを確かめる。
+会議サーバーと試合は要らない。コンテナの deepagents の環境で：
+
+```bash
+cd /root/MineLand/brain && python check_reasoning.py
+```
+
+作り物の場面で、今の設定と要約を頼む設定を 5 回ずつ呼び、要約が返った回数・トークン・時間・費用と、要約の例を出す。
+結果は `/root/MineLand/logs/reasoning_check_<日時>.json` にも残る。
+
 ## 付録 A：VM を一から作り直すとき（済んでいる作業の記録）
 
 1. Proxmox で Ubuntu 24.04 の VM を作り、Docker を入れる（途中で `dpkg was interrupted` と出たら
